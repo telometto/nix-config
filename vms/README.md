@@ -297,7 +297,7 @@ services.actual.settings = {
 };
 ```
 
-Prowlarr retains its static-user mount at `/var/lib/prowlarr`. Seerr retains
+Prowlarr retains `DynamicUser=false` and its mount at `/var/lib/prowlarr`. Seerr retains
 `overseerr-state.img`, `/var/lib/overseerr` and its static account. Actual and
 AdGuard retain their DynamicUser backing mounts. Every guest keeps its
 existing `persist.img` and `/persist/ssh` keys.
@@ -341,8 +341,10 @@ The disposable Actual smoke test has separately passed startup, web access and
 shutdown/restart persistence; other workloads still require runtime validation
 when their new generations are deployed.
 
-For full private evaluation with a local library, use an absolute runtime
-override and keep it out of the lockfile:
+To run the same public fixture through the root flake with a local library,
+use an absolute runtime override and keep it out of the lockfile. Root flake
+resolution requires private input access; this command still checks synthetic
+fixtures rather than the full private deployment:
 
 ```bash
 nix build .#checks.x86_64-linux.microvm-library \

@@ -24,8 +24,8 @@ in
     ${name}.enable = true;
     volumes.${name} = {
       image = "${name}-state.img";
-      # This deployment uses static accounts, including Prowlarr. Preserve the
-      # existing mount instead of selecting its DynamicUser backing path.
+      # This deployment disables DynamicUser for Arr services. Preserve the
+      # existing mounts instead of Prowlarr's DynamicUser backing path.
       mountPoint = dataDir;
     };
   };
