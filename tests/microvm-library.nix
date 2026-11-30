@@ -303,7 +303,19 @@ let
       )
     ];
   };
+  guestCases = import ./microvm-guest-profiles.nix {
+    inputs = publicInputs;
+    inherit system;
+  };
 in
+assert lib.assertMsg guestCases.usesLibraryProfiles
+  "Deployment guests must use the compatible library profiles";
+assert lib.assertMsg (lib.all (name: guestCases.${name}) (builtins.attrNames guestCases))
+  "Guest profile contracts failed: ${
+    builtins.concatStringsSep ", " (
+      builtins.filter (name: !guestCases.${name}) (builtins.attrNames guestCases)
+    )
+  }";
 assert lib.assertMsg (lib.all assemblyMatches expectedNames)
   "All guest outputs must use the library constructor without an opt-in argument";
 assert

@@ -11,4 +11,11 @@ args:
       // args
     ))
   ];
+
+  # Registry allocations are deployment policy, not library convenience defaults.
+  # Retain their original priority when the library's guest baseline is imported.
+  microvm = {
+    inherit (args) mem;
+    vcpu = args.vcpu or 1;
+  };
 }
