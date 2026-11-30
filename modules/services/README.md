@@ -36,22 +36,27 @@ ______________________________________________________________________
 
 ### Service catalog
 
+Rows marked **Host wrapper** describe retained `sys.services.*` modules for
+host consumers. Their linked VM configurations use library profiles and native
+`services.*` options; configure those guests in `vms/`. See the
+[MicroVM deployment note](#microvm-deployment-note) for the boundary.
+
 #### Media — PVR / Arr stack
 
 | Module file | Option prefix | Typical location | Purpose |
 |-------------|--------------|-----------------|---------|
-| [sonarr.nix](sonarr.nix) | `sys.services.sonarr` | MicroVM | TV show PVR |
-| [radarr.nix](radarr.nix) | `sys.services.radarr` | MicroVM | Movie PVR |
-| [prowlarr.nix](prowlarr.nix) | `sys.services.prowlarr` | MicroVM | Indexer aggregator |
-| [bazarr.nix](bazarr.nix) | `sys.services.bazarr` | MicroVM | Subtitle management |
-| [readarr.nix](readarr.nix) | `sys.services.readarr` | MicroVM | Books PVR |
-| [lidarr.nix](lidarr.nix) | `sys.services.lidarr` | MicroVM | Music PVR |
+| [sonarr.nix](sonarr.nix) | `sys.services.sonarr` | Host wrapper; [VM config](../../vms/sonarr.nix) | TV show PVR |
+| [radarr.nix](radarr.nix) | `sys.services.radarr` | Host wrapper; [VM config](../../vms/radarr.nix) | Movie PVR |
+| [prowlarr.nix](prowlarr.nix) | `sys.services.prowlarr` | Host wrapper; [VM config](../../vms/prowlarr.nix) | Indexer aggregator |
+| [bazarr.nix](bazarr.nix) | `sys.services.bazarr` | Host wrapper; [VM config](../../vms/bazarr.nix) | Subtitle management |
+| [readarr.nix](readarr.nix) | `sys.services.readarr` | Host wrapper; [VM config](../../vms/readarr.nix) | Books PVR |
+| [lidarr.nix](lidarr.nix) | `sys.services.lidarr` | Host wrapper; [VM config](../../vms/lidarr.nix) | Music PVR |
 | [qbittorrent.nix](qbittorrent.nix) | `sys.services.qbittorrent` | MicroVM (WG-routed) | Torrent client |
 | [cross-seed.nix](cross-seed.nix) | `sys.services.cross-seed` | MicroVM | Automatic complete-content cross-seeding; [provisioning](../../docs/cross-seed.md) |
 | [sabnzbd.nix](sabnzbd.nix) | `sys.services.sabnzbd` | MicroVM (WG-routed) | Usenet client |
-| [ombi.nix](ombi.nix) | `sys.services.ombi` | MicroVM | Media request portal (legacy) |
-| [seerr.nix](seerr.nix) | `sys.services.seerr` | MicroVM (`overseerr-vm`) | Media request portal; [migration](../../docs/seerr.md) |
-| [tautulli.nix](tautulli.nix) | `sys.services.tautulli` | MicroVM | Plex statistics |
+| [ombi.nix](ombi.nix) | `sys.services.ombi` | Host wrapper; [VM config](../../vms/ombi.nix) | Media request portal (legacy) |
+| [seerr.nix](seerr.nix) | `sys.services.seerr` | Host wrapper; [VM config](../../vms/overseerr.nix) | Media request portal; [migration](../../docs/seerr.md) |
+| [tautulli.nix](tautulli.nix) | `sys.services.tautulli` | Host wrapper; [VM config](../../vms/tautulli.nix) | Plex statistics |
 | [jellyfin.nix](jellyfin.nix) | `sys.services.jellyfin` | Host → MicroVM (blizzard) | Staged media server migration; [Jellyfin operations](../../docs/jellyfin-vps.md) |
 | [plex.nix](plex.nix) | `sys.services.plex` | Host (blizzard) | Plex media server |
 
@@ -60,7 +65,7 @@ ______________________________________________________________________
 | Module file | Option prefix | Typical location | Purpose |
 |-------------|--------------|-----------------|---------|
 | [firefly.nix](firefly.nix) | `sys.services.firefly` | MicroVM | Firefly III personal finance |
-| [actual.nix](actual.nix) | `sys.services.actual` | MicroVM | Actual Budget (personal finance) |
+| [actual.nix](actual.nix) | `sys.services.actual` | Host wrapper; [VM config](../../vms/actual.nix) | Actual Budget (personal finance) |
 | [paperless.nix](paperless.nix) | `sys.services.paperless` | MicroVM | Document management |
 | [protonmail-bridge.nix](protonmail-bridge.nix) | `sys.services.protonmail-bridge` | Host | Proton Mail IMAP/SMTP bridge |
 | [glance.nix](glance.nix) | `sys.services.glance` | Not currently deployed | Self-hosted dashboard |
@@ -174,10 +179,21 @@ ______________________________________________________________________
 ### MicroVM deployment note
 
 Most Arr-stack, search, finance, Matrix, Paperless, Gitea, and Immich services
-run inside MicroVMs rather than directly on the host. The service module in
-`modules/services/` defines the NixOS options and configuration; the VM
-definition in `vms/<name>.nix` imports the module and wires it into the MicroVM
-network.
+run inside MicroVMs rather than directly on the host. All guest constructors
+and shared infrastructure come from the required `nix-microvms` library;
+`vms/<name>.nix` supplies deployment policy and service settings.
+
+The six Arr guests, Actual, Ombi, Tautulli and Seerr select library profiles
+through `microvmServices.*` and configure native NixOS `services.*` options.
+Their retained `modules/services/` wrappers are available for host consumers;
+editing those wrappers does not configure these guests. The six Arr entry
+files share [`vms/mkArrVm.nix`](../../vms/mkArrVm.nix).
+
+AdGuard selects a library profile for persistence while still importing its
+local `adguardhome.nix` wrapper. Specialized guests such as Matrix, Paperless,
+Gitea and Immich retain local service composition. See
+[reusable library integration](../../vms/README.md#reusable-library-integration)
+for profile selection, native overrides and the policies owned by this repository.
 
 See [vms/README.md](../../vms/README.md) for the full VM inventory, IP
 addressing, network topology, and deployment details.
