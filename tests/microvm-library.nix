@@ -1,8 +1,7 @@
-# Public-only compatibility contract. Import this file directly with public
-# inputs; evaluating nix-config's root flake is unnecessary.
+# Real public-only deployment contracts; this file never imports private inputs.
 {
   inputs,
-  nixMicrovms,
+  nixMicrovms ? inputs.nix-microvms,
   system ? "x86_64-linux",
 }:
 let
@@ -10,6 +9,7 @@ let
   pkgs = inputs.nixpkgs.legacyPackages.${system};
   publicInputs = {
     inherit (inputs) nixpkgs microvm;
+    nix-microvms = nixMicrovms;
   };
   consts = import ../lib/constants.nix;
   registry = import ../vms/vm-registry.nix { inherit consts; };
@@ -51,7 +51,7 @@ let
     mac = "02:00:00:00:03:00";
     ip = "10.100.0.200";
     mem = 768;
-    port = 18080; # Registry metadata is accepted without becoming a helper option.
+    port = 18080;
   };
   overrides = fixture // {
     name = "dedicated";
@@ -91,21 +91,19 @@ let
       }
     ];
   };
-
-  # Both branches use the genuine upstream NixOS and MicroVM modules. The
-  # default branch intentionally omits the new specialArg to cover old callers.
   evaluateWith =
     library: args:
-    (inputs.nixpkgs.lib.nixosSystem {
+    (library.lib.mkMicrovm {
+      inputs = publicInputs // {
+        nix-microvms = library;
+      };
       inherit system;
-      specialArgs = lib.optionalAttrs (library != null) { nixMicrovms = library; };
       modules = [
-        inputs.microvm.nixosModules.microvm
         (import ../vms/mkMicrovmConfig.nix args)
         { system.stateVersion = "24.11"; }
       ];
     }).config;
-  evaluate = useLibrary: evaluateWith (if useLibrary then nixMicrovms else null);
+  evaluate = evaluateWith nixMicrovms;
 
   assertionsHold =
     label: cfg:
@@ -135,75 +133,80 @@ let
       == builtins.toJSON { inherit networkDefaults dns; }
     ) "deployment adapter did not forward defaults/DNS through the injected helper";
 
-  isStoreShare = share: share.tag == "ro-store" && share.mountPoint == "/nix/.ro-store";
-  readOnlyStore =
-    cfg:
+  registryMatches =
+    name:
     let
-      shares = lib.filter isStoreShare cfg.microvm.shares;
+      reg = registry.${name};
+      cfg = evaluate reg;
+      nic = builtins.head cfg.microvm.interfaces;
+      net = cfg.systemd.network.networks."20-lan";
     in
-    builtins.length shares == 1 && (builtins.head shares).readOnly;
-
-  snapshot = cfg: {
-    microvm = {
-      inherit (cfg.microvm)
-        hypervisor
-        mem
-        vcpu
-        volumes
-        ;
-      # Only the library's explicit store-export hardening may differ. Keep
-      # every field of additional shares, including readOnly, in the comparison.
-      shares = map (
-        share: if isStoreShare share then builtins.removeAttrs share [ "readOnly" ] else share
-      ) cfg.microvm.shares;
-      inherit (cfg.microvm.vsock) cid;
-      interfaces = map (interface: {
-        inherit (interface)
-          type
-          id
-          mac
-          bridge
+    assertionsHold "${name} (registry)" cfg
+    && cfg.microvm.hypervisor == "cloud-hypervisor"
+    && cfg.microvm.vsock.cid == reg.cid
+    && cfg.microvm.mem == reg.mem
+    && cfg.microvm.vcpu == (reg.vcpu or 1)
+    && cfg.networking.hostName == "${reg.name}-vm"
+    && !cfg.networking.useDHCP
+    && cfg.networking.useNetworkd
+    && cfg.networking.firewall.enable
+    && builtins.length cfg.microvm.interfaces == 1
+    && nic.type == "tap"
+    && nic.id == (reg.tapId or "vm-${reg.name}")
+    && nic.mac == reg.mac
+    && cfg.systemd.network.links."10-microvm-primary".linkConfig.Name == "microvm0"
+    && net.matchConfig.MACAddress == reg.mac
+    && net.networkConfig.Address == [ "${reg.ip}/${toString (reg.prefixLength or 24)}" ]
+    && net.networkConfig.Gateway == (reg.gateway or "10.100.0.1")
+    && net.networkConfig.DNS == [ (reg.dns or "1.1.1.1") ]
+    && net.linkConfig.RequiredForOnline == "routable"
+    && cfg.systemd.network.wait-online.enable
+    && cfg.systemd.network.networks."99-docker-ignore".linkConfig.Unmanaged
+    &&
+      map (v: { inherit (v) image mountPoint size; }) cfg.microvm.volumes == [
+        {
+          image = "persist.img";
+          mountPoint = "/persist";
+          size = 64;
+        }
+      ]
+    &&
+      map (s: {
+        inherit (s)
+          source
+          mountPoint
+          tag
+          proto
+          readOnly
           ;
-      }) cfg.microvm.interfaces;
-    };
-    networking = {
-      inherit (cfg.networking)
-        hostName
-        useDHCP
-        useNetworkd
-        ;
-      inherit (cfg.networking.firewall) enable;
-    };
-    primaryLink = {
-      inherit (cfg.systemd.network.links."10-microvm-primary") matchConfig linkConfig;
-    };
-    primaryNetwork = {
-      inherit (cfg.systemd.network.networks."20-lan")
-        matchConfig
-        linkConfig
-        networkConfig
-        routes
-        ;
-    };
-    dockerNetwork = {
-      inherit (cfg.systemd.network.networks."99-docker-ignore") matchConfig linkConfig;
-    };
-    waitOnline = cfg.systemd.network.wait-online.enable;
-  };
-  compatible =
+      }) cfg.microvm.shares == [
+        {
+          source = "/nix/store";
+          mountPoint = "/nix/.ro-store";
+          tag = "ro-store";
+          proto = "virtiofs";
+          readOnly = true;
+        }
+      ];
+  customized = evaluate overrides;
+  vpn = evaluate (registry.qbittorrent // { extraRoutes = networkDefaults.vpnReturnRoutes; });
+  helperAssertions =
     args:
-    let
-      original = evaluate false args;
-      extracted = evaluate true args;
-    in
-    assertionsHold "${args.name} (legacy)" original
-    && assertionsHold "${args.name} (library)" extracted
-    && lib.assertMsg (readOnlyStore extracted) "${args.name}: library store export must be read-only"
-    && lib.assertMsg (
-      snapshot original == snapshot extracted
-    ) "${args.name}: legacy and library infrastructure differ";
-  customized = evaluate true overrides;
-
+    # Evaluate the adapter as a module, including assertions from nested imports.
+    # Ignore unrelated options so malformed network inputs remain inspectable.
+    (lib.evalModules {
+      specialArgs.inputs = publicInputs;
+      modules = [
+        {
+          config._module.check = false;
+          options.assertions = lib.mkOption {
+            type = lib.types.listOf lib.types.unspecified;
+            default = [ ];
+          };
+        }
+        (import ../vms/mkMicrovmConfig.nix args)
+      ];
+    }).config.assertions;
   negativeCases = [
     { ip = "300.0.0.1"; }
     { gateway = "invalid"; }
@@ -221,70 +224,31 @@ let
       gateway = "192.0.2.1";
     }
   ];
-  rejectCompatibly =
-    change:
-    let
-      # Evaluate the adapter as a NixOS module, so imported or nested library
-      # modules remain valid implementations. Only rejection matters, not the
-      # order or wording of successful and failed assertion records.
-      rejects =
-        useLibrary: lib.any (check: !check.assertion) (evaluate useLibrary (fixture // change)).assertions;
-    in
-    lib.assertMsg (rejects false && rejects true) "both helpers must reject ${builtins.toJSON change}";
-
-  # Record constructor calls without importing personal service modules, then
-  # evaluate a separate real guest below. No upstream options are mocked.
-  recordConstruction = arguments: arguments;
-  legacyAssembled = import ../vms/flake-microvms.nix {
+  # The library constructor is the boundary under test. Record its arguments to
+  # verify that callers need only the normal flake inputs, with no opt-in arg.
+  assembled = import ../vms/flake-microvms.nix {
     inputs = publicInputs // {
-      nixpkgs = inputs.nixpkgs // {
-        lib = lib // {
-          nixosSystem = recordConstruction;
+      nix-microvms = nixMicrovms // {
+        lib = nixMicrovms.lib // {
+          mkMicrovm = arguments: arguments;
         };
       };
     };
     inherit system consts;
-    VARS = {
-      fixture = "public-only";
-    };
-  };
-  assembled = import ../vms/flake-microvms.nix {
-    inputs = publicInputs;
-    inherit system consts;
-    VARS = {
-      fixture = "public-only";
-    };
-    nixMicrovms = {
-      lib = nixMicrovms.lib // {
-        mkMicrovm = recordConstruction;
-      };
-    };
+    VARS.fixture = "public-only";
   };
   assemblyMatches =
     name:
     let
       call = assembled."${name}-vm";
-      legacyCall = legacyAssembled."${name}-vm";
       serviceModules = lib.tail call.modules;
-      expected = [ ../vms/${name}.nix ];
     in
-    call.system == system
-    && legacyCall.system == system
-    && legacyCall.specialArgs.nixMicrovms == null
-    && builtins.head legacyCall.modules == builtins.head call.modules
-    && builtins.elemAt legacyCall.modules 1 == inputs.microvm.nixosModules.microvm
-    && lib.drop 2 legacyCall.modules == serviceModules
-    &&
-      builtins.attrNames call.inputs == [
-        "microvm"
-        "nixpkgs"
-      ]
+    call ? system
+    && call.system == system
     && call.specialArgs.VARS == { fixture = "public-only"; }
     && call.specialArgs.consts == consts
-    && call.specialArgs.system == system
     && call.specialArgs.jellyfinSettings == import ../vms/jellyfin-settings.nix
-    && builtins.isFunction call.specialArgs.nixMicrovms.lib.mkMicrovm
-    && builtins.head serviceModules == builtins.head expected
+    && builtins.head serviceModules == ../vms/${name}.nix
     && (
       if name == "matrix-synapse" then
         builtins.length serviceModules == 2
@@ -292,7 +256,6 @@ let
       else
         builtins.length serviceModules == 1
     );
-
   # Distinguishable caller dependencies expose a constructor that silently
   # substitutes its own Nixpkgs or MicroVM input. Both still use real modules.
   constructorInputs = publicInputs // {
@@ -341,9 +304,10 @@ let
     ];
   };
 in
+assert lib.assertMsg (lib.all assemblyMatches expectedNames)
+  "All guest outputs must use the library constructor without an opt-in argument";
 assert
   builtins.attrNames assembled == lib.sort builtins.lessThan (map (name: "${name}-vm") expectedNames);
-assert lib.all assemblyMatches expectedNames;
 assert assertionsHold "marked default" markedDefault;
 assert assertionsHold "marked override" markedOverride;
 assert dispatchMatches markedDefault "1.1.1.1";
@@ -360,22 +324,62 @@ assert constructed.config.microvm.vsock.cid == fixture.cid;
 assert constructed.config.networking.firewall.allowedTCPPorts == [ 18081 ];
 assert
   constructed.config.environment.etc."public-fixture".text == "constructor arguments forwarded";
-assert lib.all (name: compatible registry.${name}) expectedNames;
-assert compatible overrides;
-assert lib.all rejectCompatibly negativeCases;
-assert customized.microvm.mem == 768;
-assert customized.microvm.vcpu == 2;
-assert (builtins.head customized.microvm.interfaces).type == "tap";
+assert assertionsHold "customized guest" customized;
+assert assertionsHold "VPN guest" vpn;
+assert lib.assertMsg (lib.all registryMatches expectedNames)
+  "Registry identities, state and network policy must be preserved";
+assert lib.all (
+  change: lib.any (check: !check.assertion) (helperAssertions (fixture // change))
+) negativeCases;
+assert lib.all (check: check.assertion) (helperAssertions overrides);
+assert customized.microvm.mem == 768 && customized.microvm.vcpu == 2;
 assert (builtins.head customized.microvm.interfaces).id == "fixture-tap";
-assert (builtins.head customized.microvm.interfaces).mac == fixture.mac;
 assert
-  map (volume: volume.image) customized.microvm.volumes == [
-    "compatibility-state.img"
-    "compatibility-persist.img"
+  map (v: { inherit (v) image mountPoint size; }) customized.microvm.volumes == [
+    {
+      image = "compatibility-state.img";
+      mountPoint = "/var/lib/compatibility";
+      size = 512;
+    }
+    {
+      image = "compatibility-persist.img";
+      mountPoint = "/persist";
+      size = 128;
+    }
   ];
-assert customized.systemd.network.links."10-microvm-primary".linkConfig.Name == "microvm0";
+assert
+  map (share: {
+    inherit (share)
+      source
+      mountPoint
+      tag
+      proto
+      readOnly
+      ;
+  }) customized.microvm.shares == [
+    {
+      source = "/nix/store";
+      mountPoint = "/nix/.ro-store";
+      tag = "ro-store";
+      proto = "virtiofs";
+      readOnly = true;
+    }
+  ]
+  ++ overrides.extraShares;
+assert (builtins.head customized.microvm.volumes).direct == false;
 assert customized.systemd.network.networks."20-lan".networkConfig.Address == [ "192.0.2.2/30" ];
 assert customized.systemd.network.networks."20-lan".networkConfig.Gateway == "192.0.2.1";
-pkgs.runCommand "microvm-library-compatibility" { } ''
-  touch "$out"
-''
+assert customized.systemd.network.networks."20-lan".routes == overrides.extraRoutes;
+assert vpn.systemd.network.networks."20-lan".networkConfig.Gateway == "10.100.0.11";
+assert
+  vpn.systemd.network.networks."20-lan".routes == [
+    {
+      Gateway = "10.100.0.1";
+      Destination = "192.168.0.0/16";
+    }
+    {
+      Gateway = "10.100.0.1";
+      Destination = "10.100.0.0/24";
+    }
+  ];
+pkgs.runCommand "microvm-library-deployment" { } "touch $out"

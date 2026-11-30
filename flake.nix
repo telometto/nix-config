@@ -83,6 +83,15 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    nix-microvms = {
+      url = "github:telometto/nix-microvms";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        microvm.follows = "microvm";
+        treefmt-nix.follows = "treefmt-nix";
+      };
+    };
+
     disko = {
       url = "github:nix-community/disko/latest";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -169,6 +178,10 @@
         nixpkgs.legacyPackages.${system}.callPackage ./packages/security-log-archive
           { };
       checks.${system} = {
+        microvm-library = import ./tests/microvm-library.nix {
+          inherit inputs system;
+        };
+
         formatting = treefmtEval.config.build.check inputs.self;
 
         actual-pilot = import ./tests/actual-pilot-check.nix {
