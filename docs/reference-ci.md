@@ -177,6 +177,15 @@ builds, credentials, or runner behavior; use current CI for that evidence.
 Parallelism may reduce wall time but can increase runner minutes. No timing
 improvement has been measured for this workflow.
 
+The reusable MicroVM library is an opt-in dependency while its initial
+implementation is reviewed and a public revision is selected for pinning. The default guest factory retains its legacy path, so
+existing CI does not require the sibling checkout. The public-only
+[`microvm-library-dev.nix`](../tests/microvm-library-dev.nix) check accepts its
+source explicitly; see the [local library workflow](../vms/README.md#local-reusable-library-integration).
+It exercises helper compatibility and constructor assembly, without importing
+the root flake or the private input. A reviewed, locked public revision and private CI validation are
+prerequisites for making the library mandatory in the root flake and CI.
+
 ______________________________________________________________________
 
 ### Scheduled Workflows

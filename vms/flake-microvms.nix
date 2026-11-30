@@ -3,6 +3,7 @@
   system,
   VARS,
   consts,
+  nixMicrovms ? null,
   ...
 }:
 let
@@ -47,21 +48,33 @@ let
 
   mkMicrovm =
     modules:
-    nixpkgs.lib.nixosSystem {
-      inherit system;
-      modules = [
-        fromInputsOverlays
-        # ../modules/core/nixpkgs-module-overrides.nix
-        microvmModule
-      ]
-      ++ modules;
-
+    let
       specialArgs = {
-        inherit inputs system VARS;
+        inherit
+          inputs
+          system
+          VARS
+          nixMicrovms
+          ;
         inherit consts;
         jellyfinSettings = import ./jellyfin-settings.nix;
       };
-    };
+    in
+    if nixMicrovms == null then
+      nixpkgs.lib.nixosSystem {
+        inherit system specialArgs;
+        modules = [
+          fromInputsOverlays
+          # ../modules/core/nixpkgs-module-overrides.nix
+          microvmModule
+        ]
+        ++ modules;
+      }
+    else
+      nixMicrovms.lib.mkMicrovm {
+        inherit inputs system specialArgs;
+        modules = [ fromInputsOverlays ] ++ modules;
+      };
 in
 {
   adguard-vm = mkMicrovm [

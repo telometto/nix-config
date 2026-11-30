@@ -42,6 +42,12 @@ The existing flake constructor adds the common MicroVM module to every output.
 Only the four VPN-routed guests select `vpnReturnRoutes` from
 [`microvm-network-defaults.nix`](microvm-network-defaults.nix).
 
+The reusable constructor, infrastructure helper, and optional service profiles
+are being extracted into the independent `nix-microvms` repository. Personal
+guest entry files, registry allocations, SOPS declarations, state filenames,
+media host paths, monitoring, backups, and host network/publication policy stay
+here. The library does not depend on this repository or its private inputs.
+
 ______________________________________________________________________
 
 ### Guest compressed swap
@@ -255,6 +261,56 @@ nixosConfigurations = {
   # hosts ...
 } // microvmConfigurations;
 ```
+
+### Local reusable-library integration
+
+Library integration is an explicit opt-in while the initial implementation is
+reviewed. The normal flake keeps its existing constructor and the implementation
+in [`legacy-microvm-config.nix`](legacy-microvm-config.nix), so normal checkout
+and CI do not require a sibling repository. Once a reviewed library revision is
+selected, add a pinned input and validate the full private deployment in CI
+before removing the compatibility fallback.
+
+An external development flake can select the library for all 28 guests by
+passing its flake output explicitly:
+
+```nix
+microvmConfigurations = import ./vms/flake-microvms.nix {
+  inherit inputs system VARS consts;
+  nixMicrovms = inputs.nix-microvms;
+};
+```
+
+That factory forwards `nixMicrovms` through guest `specialArgs`. The existing
+[`mkMicrovmConfig.nix`](mkMicrovmConfig.nix) import interface then calls the
+library with this deployment's network defaults and resolver. Guest names,
+service-module lists, storage filenames, and registry values retain their
+existing definitions. Callers constructing a guest directly can provide the
+same `specialArgs.nixMicrovms` value.
+
+Run the public compatibility check with an explicit local source, from this
+checkout:
+
+```bash
+nix build --impure --file ./tests/microvm-library-dev.nix \
+  --argstr nixMicrovmsSource "$(realpath ../nix-microvms)" \
+  --no-link --print-build-logs
+```
+
+This evaluates real NixOS and upstream MicroVM modules for all 28 registry
+infrastructure fixtures, compares the legacy and extracted helpers, checks
+storage/network overrides and invalid configurations, verifies the 28 guest
+constructor calls, and constructs a public guest using the reusable helper.
+It does not import the root flake, read `nix-secrets`, evaluate the personal
+service configurations, or boot a guest. Full private host and service
+evaluation remains the responsibility of current CI.
+
+Sibling inputs such as `path:../nix-microvms` are not a portable default for a
+Git flake: the copied flake source has no sibling checkout in the Nix store.
+For a development flake input, supply its absolute local path at invocation
+time with `--override-input nix-microvms "path:$(realpath ../nix-microvms)"`
+and `--no-write-lock-file`, or use the explicit-source check above. Keep such
+machine-local paths out of the committed root lockfile.
 
 ______________________________________________________________________
 
