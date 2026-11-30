@@ -177,16 +177,23 @@ builds, credentials, or runner behavior; use current CI for that evidence.
 Parallelism may reduce wall time but can increase runner minutes. No timing
 improvement has been measured for this workflow.
 
-The reusable MicroVM library is an opt-in dependency while its initial
-implementation is reviewed and a public revision is selected for pinning. The default guest factory retains its legacy path, so
-existing CI does not require the sibling checkout. The public-only
-[`microvm-library-dev.nix`](../tests/microvm-library-dev.nix) check accepts its
-flake reference explicitly; use `git+file://` for checkouts as described in the
-[local library workflow](../vms/README.md#local-reusable-library-integration).
-It checks evaluated guest assertions, helper selection, the library's read-only
-store export, constructor assembly and caller-selected public dependencies,
-without importing the root flake or the private input. A reviewed, locked public revision and private CI validation are
-prerequisites for making the library mandatory in the root flake and CI.
+The reusable MicroVM library is a required, locked public flake input; normal
+CI and checkouts do not need a sibling repository. Its package, upstream
+MicroVM and formatter inputs follow the deployment inputs.
+`checks.x86_64-linux.microvm-library` covers the real public infrastructure,
+constructor assembly and compatible guest profile contracts. It also enforces
+positive guest assertions, observable helper selection and caller-selected
+constructor dependencies. Shared VM/flake
+changes select the full suite, which discovers this check automatically.
+
+The public-only [`microvm-library-dev.nix`](../tests/microvm-library-dev.nix)
+entry point selects only public nodes from the deployment lockfile. It can
+also accept an explicit library flake reference (`git+file://` for a checkout);
+see the
+[library workflow](../vms/README.md#reusable-library-integration). It never
+imports the root flake or private payloads. Public fixtures supplement full
+private host/guest evaluation in CI; neither their evaluation nor the separate
+Actual smoke test establishes runtime acceptance for every workload.
 
 ______________________________________________________________________
 

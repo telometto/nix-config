@@ -18,6 +18,7 @@ Information reference for this repo's moving parts, options, and commands.
 | `checks.x86_64-linux.blackbox-observability` | Rendered public HTTP/TLS probe, alert, exporter-hardening, and dashboard contract tests |
 | `checks.x86_64-linux.matrix-baseline` | Matrix publication, listener, firewall, routing, authentication, systemd-ordering, service-hardening, and runtime-secret-path contract tests |
 | `checks.x86_64-linux.matrix-whatsapp-bridge` | Opt-in Matrix–WhatsApp listener, registration, secret-ownership, PostgreSQL, and systemd contract tests |
+| `checks.x86_64-linux.microvm-library` | Public contracts for library-backed guest assembly, registry/state/network policy and compatible service profiles |
 | `checks.x86_64-linux.microvm-network-policy` | NixOS integration test for MicroVM identity, lateral, gateway, and bridge isolation |
 | `checks.x86_64-linux.microvm-publication` | Rendered publication contract and failure-case evaluation tests |
 | `checks.x86_64-linux.sandfly-target` | Sandfly target policy, Tailscale, account, and sudo contract tests |
@@ -234,11 +235,11 @@ ______________________________________________________________________
 
 ## VM Registry & MicroVM Helper
 
-VMs do **not** use `system-loader.nix`. They are built with a minimal module set assembled by `vms/flake-microvms.nix::mkMicrovm`, which provides only what a VM needs. The physical hosts that run VMs use `microvm.host` (injected by `mkHost`).
+VMs do **not** use `system-loader.nix`. They are assembled by `vms/flake-microvms.nix` using the required public `nix-microvms.lib.mkMicrovm` constructor and this deployment's inputs. The physical hosts that run VMs use `microvm.host` (injected by `mkHost`).
 
 - [`vms/vm-registry.nix`](../vms/vm-registry.nix): Central data registry. Single source of truth for CID, MAC, IP, prefix, gateway, optional dedicated host bridge, port, memory, vCPU, and DNS per VM. Import-time validation rejects duplicate allocations, invalid subnets, tap/bridge collisions, and overlapping dedicated networks.
-- [`vms/mkMicrovmConfig.nix`](../vms/mkMicrovmConfig.nix): Helper function that generates common MicroVM infrastructure config (hypervisor, networking, volumes, shares) from a registry entry. Each VM file imports this and passes its registry entry plus any extra volumes or shares.
-- [`vms/base.nix`](../vms/base.nix): Shared hardened base config for all VMs. Includes SSH host keys, admin user, firewall, and stateVersion.
+- [`vms/mkMicrovmConfig.nix`](../vms/mkMicrovmConfig.nix): Thin adapter around the published library's infrastructure helper. Supplies deployment network defaults, resolver and authoritative registry RAM/CPU allocations; preserves existing state images and guest interfaces. The legacy implementation and opt-in fallback have been removed.
+- [`vms/base.nix`](../vms/base.nix): Composes the public library baseline and profiles with local AppArmor, SSH key paths, tooling and deployment policy. Keeps the existing `/persist` disk instead of creating a separate SSH image. Compatible services use library profiles and native NixOS overrides; custom/staged workloads and shared storage manifests remain local.
 
 See [`vms/README.md`](../vms/README.md) for the full VM list and per-VM details.
 

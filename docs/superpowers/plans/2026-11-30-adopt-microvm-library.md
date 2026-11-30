@@ -32,10 +32,10 @@
 
 **Interfaces:** Consume `inputs.nix-microvms.lib.mkMicrovm` and `lib.mkMicrovmConfig`; produce the same 28 guest output names and the existing import-shaped registry adapter.
 
-- [ ] Replace the fallback comparison with independent public contracts for registry infrastructure, custom volume/share/routes, invalid networks, constructor argument forwarding and library-backed guest composition. Confirm required-library construction fails before wiring it.
-- [ ] Add the published input pinned to the tested revision, following deployment inputs; make construction and the adapter require it, and delete the legacy implementation.
-- [ ] Register the public check, keep an explicit public-only local entry point, and run it with real upstream modules.
-- [ ] Commit the required integration once the contracts pass.
+- [x] Replace the fallback comparison with independent public contracts for registry infrastructure, custom volume/share/routes, invalid networks, constructor argument forwarding and library-backed guest composition. Confirm required-library construction fails before wiring it.
+- [x] Add the published input pinned to the tested revision, following deployment inputs; make construction and the adapter require it, and delete the legacy implementation.
+- [x] Register the public check, keep an explicit public-only local entry point, and run it with real upstream modules.
+- [x] Commit the required integration once the contracts pass.
 
 ### Task 2: Reusable guest baseline and compatible profiles
 
@@ -43,10 +43,10 @@
 
 **Interfaces:** Consume the library's `nixosModules` and `microvmServices` options; preserve native service settings, existing state images, and the local deployment interface from Task 1.
 
-- [ ] Add public evaluation contracts for migrated service state, ports, service ownership and SSH keys. Check library-profile enablement against the pre-migration guests.
-- [ ] Use the library baseline for common hardening, administrative account and zram. Preserve the local SSH key layout and avoid duplicate store/SSH volumes.
-- [ ] Replace equivalent service-volume boilerplate and simple wrappers with profiles/native overrides. Keep custom service compositions and shared storage manifests; explicitly preserve static-user backing mounts and legacy names.
-- [ ] Run the public guest contracts and affected existing checks; commit the compatible cleanup.
+- [x] Add public evaluation contracts for migrated service state, ports, service ownership and SSH keys. Check library-profile enablement against the pre-migration guests.
+- [x] Use the library baseline for common hardening, administrative account and zram. Preserve the local SSH key layout and avoid duplicate store/SSH volumes.
+- [x] Replace equivalent service-volume boilerplate and simple wrappers with profiles/native overrides. Keep custom service compositions and shared storage manifests; explicitly preserve static-user backing mounts and legacy names.
+- [x] Run the public guest contracts and affected existing checks; commit the compatible cleanup.
 
 ### Task 3: Documentation, review and PR
 

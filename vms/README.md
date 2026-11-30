@@ -13,10 +13,10 @@ ______________________________________________________________________
 ```mermaid
 flowchart TD
     A["vms/vm-registry.nix\n(CID · MAC · IP · prefix · port · mem · vcpu · gateway)"]
-    B["vms/mkMicrovmConfig.nix\n(NixOS module: microvm + networking)"]
-    C["vms/base.nix\n(standard kernel · sysctl · AppArmor\nOpenSSH · admin user · firewall)"]
+    B["nix-microvms.lib.mkMicrovmConfig\n(local registry/network adapter)"]
+    C["nix-microvms baseline + vms/base.nix\n(shared defaults + deployment policy)"]
     D["vms/<name>.nix\n(service-specific config)"]
-    E["vms/flake-microvms.nix\nmkMicrovm helper"]
+    E["nix-microvms.lib.mkMicrovm\n(vms/flake-microvms.nix)"]
     F["nixosConfigurations.*-vm"]
 
     A --> B
@@ -42,11 +42,11 @@ The existing flake constructor adds the common MicroVM module to every output.
 Only the four VPN-routed guests select `vpnReturnRoutes` from
 [`microvm-network-defaults.nix`](microvm-network-defaults.nix).
 
-The reusable constructor, infrastructure helper, and optional service profiles
-are being extracted into the independent `nix-microvms` repository. Personal
-guest entry files, registry allocations, SOPS declarations, state filenames,
-media host paths, monitoring, backups, and host network/publication policy stay
-here. The library does not depend on this repository or its private inputs.
+The reusable constructor, infrastructure helper and compatible service profiles
+come from the locked public [nix-microvms](https://github.com/telometto/nix-microvms)
+flake. Personal registry allocations, secret declarations, state filenames,
+media paths, monitoring, backups and host networking/publication stay here.
+The library has no dependency on this repository or its private inputs.
 
 ______________________________________________________________________
 
@@ -227,11 +227,14 @@ ______________________________________________________________________
 
 ### Base configuration (vms/base.nix)
 
-[base.nix](base.nix) provides a hardened-but-compatible foundation for every VM:
+[base.nix](base.nix) composes the library baseline with this deployment's
+additional hardening and administration policy. Common SSH account defaults,
+zram, core-dump policy and shared sysctls come from the library; local settings
+retain both SSH host keys in the existing `/persist` image, without a new SSH
+disk. The resulting foundation provides:
 
 - **Standard kernel** (`pkgs.linuxPackages`) — intentionally not the hardened
-  variant; chosen for broad driver compatibility. The comment at line 19 of
-  `base.nix` makes this explicit.
+  variant; chosen for broad driver compatibility.
 - **sysctl hardening** — rp_filter=1 (strict; trigger-vm overrides to 2 via `sys.services.trigger.looseRpFilter` in `modules/services/trigger.nix`), no ICMP redirects/broadcasts, no source
   routing, kptr_restrict=2, dmesg_restrict=1, core dumps disabled
   (`kernel.core_pattern = "|/bin/false"`)
@@ -262,36 +265,67 @@ nixosConfigurations = {
 } // microvmConfigurations;
 ```
 
-### Local reusable-library integration
+### Reusable-library integration
 
-Library integration is an explicit opt-in while the initial implementation is
-reviewed. The normal flake keeps its existing constructor and the implementation
-in [`legacy-microvm-config.nix`](legacy-microvm-config.nix), so normal checkout
-and CI do not require a sibling repository. Once a reviewed library revision is
-selected, add a pinned input and validate the full private deployment in CI
-before removing the compatibility fallback.
-
-In a development copy of nix-config's own root `flake.nix`, add a
-`nix-microvms` input and pass its output to the existing factory call to select
-the library for all 28 guests. The import below is relative to that root; keep
-the existing deployment inputs and arguments:
+The root flake requires the published `nix-microvms` input, pinned in
+`flake.lock`. Its nixpkgs, upstream MicroVM and treefmt inputs follow this
+repository's inputs; it adds no independent package pins. The guest factory
+uses its constructor for all 28 outputs:
 
 ```nix
-microvmConfigurations = import ./vms/flake-microvms.nix {
-  inherit inputs system VARS consts;
-  nixMicrovms = inputs.nix-microvms;
+inputs.nix-microvms.lib.mkMicrovm {
+  inherit inputs system specialArgs;
+  modules = [ fromInputsOverlays ] ++ modules;
+}
+```
+
+[`mkMicrovmConfig.nix`](mkMicrovmConfig.nix) is now a thin adapter supplying
+this deployment's network defaults, resolver and authoritative registry RAM/CPU
+allocations. The legacy infrastructure implementation and optional constructor
+branch have been removed. Store sharing is explicitly read-only in the library.
+
+The local baseline imports the library modules. Actual, AdGuard, the six Arr
+services, Ombi, Tautulli, Seerr and Pocket ID select compatible profiles.
+Guest files pass native NixOS settings and named-volume overrides, for example:
+
+```nix
+microvmServices.actual.enable = true;
+microvmServices.volumes.actual.image = "actual-state.img";
+services.actual.settings = {
+  port = reg.port;
+  dataDir = "/var/lib/actual";
 };
 ```
 
-That factory forwards `nixMicrovms` through guest `specialArgs`. The existing
-[`mkMicrovmConfig.nix`](mkMicrovmConfig.nix) import interface then calls the
-library with this deployment's network defaults and resolver. Guest names,
-service-module lists, storage filenames, and registry values retain their
-existing definitions. Callers constructing a guest directly can provide the
-same `specialArgs.nixMicrovms` value.
+Prowlarr retains its static-user mount at `/var/lib/prowlarr`. Seerr retains
+`overseerr-state.img`, `/var/lib/overseerr` and its static account. Actual and
+AdGuard retain their DynamicUser backing mounts. Every guest keeps its
+existing `persist.img` and `/persist/ssh` keys.
 
-Run the public compatibility check with an explicit Git checkout reference,
-from this checkout:
+Custom qBittorrent/SABnzbd units, Quadlet browsers, staged services, specialized
+application composition and shared Matrix/Immich storage manifests stay local.
+Their stock profiles remain disabled. Host service wrappers still used outside
+the guests remain available; this migration removes equivalent guest imports.
+
+#### Validation and local overrides
+
+The public deployment check uses real locked NixOS and MicroVM modules, with
+synthetic public fixture values. It checks constructor assembly, all 28 registry
+identities, dedicated/VPN networking, state-volume overrides, baseline resource
+allocations and compatible guest service/SSH contracts. It never imports the
+private root flake or reads private payloads. All registry, customized and VPN
+fixtures must pass their NixOS assertions. Helper markers prove the adapter
+selects the supplied library and forwards network defaults and DNS overrides;
+constructor markers independently verify caller-selected Nixpkgs and MicroVM
+inputs. The library's store export must remain read-only, and the additional
+share's source, mount, tag, protocol and permissions must match the fixture:
+
+```bash
+nix build --impure --file ./tests/microvm-library-dev.nix \
+  --no-link --print-build-logs
+```
+
+To test a local library checkout against the same deployment pins:
 
 ```bash
 nix build --impure --file ./tests/microvm-library-dev.nix \
@@ -299,41 +333,36 @@ nix build --impure --file ./tests/microvm-library-dev.nix \
   --no-link --print-build-logs
 ```
 
-This evaluates real NixOS and upstream MicroVM modules for all 28 registry
-infrastructure fixtures and requires their NixOS assertions to pass. It
-compares the legacy and extracted helpers, checks storage/network overrides
-and rejection of invalid configurations through evaluated modules, verifies
-the 28 guest constructor calls, and constructs a public guest with observable
-caller-selected Nixpkgs and MicroVM inputs. A helper marker also proves the
-adapter selects the library and forwards deployment defaults and DNS overrides.
+The same check is registered as `checks.x86_64-linux.microvm-library` in the
+root flake. Full root/host/guest evaluation needs the private input and runs in
+CI, alongside the existing lifecycle, publication, network, Matrix and Jellyfin
+checks. The public fixtures do not boot guests or validate private integration.
+The disposable Actual smoke test has separately passed startup, web access and
+shutdown/restart persistence; other workloads still require runtime validation
+when their new generations are deployed.
 
-The library explicitly exports the `ro-store` share at `/nix/.ro-store` with
-`readOnly = true`; the legacy export defaults to writable on the host side.
-The check requires the library's read-only export and allows only this one
-permission difference. All other store-share fields and all fields of
-additional shares must match exactly.
+For full private evaluation with a local library, use an absolute runtime
+override and keep it out of the lockfile:
 
-The public check was validated against nix-microvms revision
-`7c072054b2b537ac1bdd3649e05133ba24f4f195`. Its default public fixtures use the
-companion's locked Nixpkgs and MicroVM dependencies, rather than this
-repository's deployment baseline.
-It does not import the root flake, read `nix-secrets`, evaluate the personal
-service configurations, or boot a guest. Full private host and service
-evaluation remains the responsibility of current CI.
+```bash
+nix build .#checks.x86_64-linux.microvm-library \
+  --override-input nix-microvms "git+file://$(realpath ../nix-microvms)" \
+  --no-write-lock-file
+```
 
-A copied flake source has no sibling checkout in the Nix store. For a
-development flake input, supply the absolute Git reference at invocation time
-with `--override-input nix-microvms "git+file://$(realpath ../nix-microvms)"`
-and `--no-write-lock-file`, or use the explicit-source check above. Keep such
-machine-local references out of the committed root lockfile.
+Both checkout commands use Git references, which include tracked files and
+local edits while excluding `.git` and untracked files, including ignored local
+files. Stage new source files before checking them. Keep machine-local
+references out of the committed lockfile.
 
-Both checkout commands use the Git fetcher, which includes tracked files and
-local edits while excluding `.git` and untracked files, including ignored
-local files. Stage new source files before checking them. For a non-Git archive, the explicit-source
-check also accepts `--argstr nixMicrovmsSource "path:/absolute/clean-export"`.
-Use `path:` only with an explicitly clean export containing intended public
-source files: it copies the entire directory into the shared Nix store,
-including any local-only files or Git metadata present.
+For a non-Git archive, the explicit-source check also accepts
+`--argstr nixMicrovmsSource "path:/absolute/clean-export"`. Use `path:` only with
+an explicitly clean export containing intended public source files: it copies
+the entire directory into the shared Nix store, including any local-only files
+or Git metadata present.
+
+Update the public pin with `nix flake update nix-microvms`, review its changes
+and run the checks before deployment. No sibling checkout is required normally.
 
 ______________________________________________________________________
 
