@@ -8,8 +8,56 @@ let
   consts = import ../lib/constants.nix;
   registry = import ../vms/vm-registry.nix { inherit consts; };
   fixtureKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA public-fixture";
+  # Model runtime declarations only: these fixtures never read a secret file or
+  # import the private input, and do not install/decrypt credentials.
+  fixtureInputs = inputs // {
+    nix-secrets.secrets.secretsFile = "/public-fixture/unused.yaml";
+    sops-nix.nixosModules.sops =
+      { lib, ... }:
+      {
+        options.sops = {
+          defaultSopsFile = lib.mkOption { type = lib.types.str; };
+          defaultSopsFormat = lib.mkOption { type = lib.types.str; };
+          useSystemdActivation = lib.mkOption { type = lib.types.bool; };
+          age.sshKeyPaths = lib.mkOption { type = lib.types.listOf lib.types.str; };
+          secrets = lib.mkOption {
+            default = { };
+            type = lib.types.attrsOf (
+              lib.types.submodule (
+                { name, ... }:
+                {
+                  options = {
+                    path = lib.mkOption {
+                      type = lib.types.str;
+                      default = "/run/secrets/${name}";
+                    };
+                    mode = lib.mkOption {
+                      type = lib.types.str;
+                      default = "0400";
+                    };
+                    owner = lib.mkOption {
+                      type = lib.types.str;
+                      default = "root";
+                    };
+                    group = lib.mkOption {
+                      type = lib.types.str;
+                      default = "root";
+                    };
+                    restartUnits = lib.mkOption {
+                      type = lib.types.listOf lib.types.str;
+                      default = [ ];
+                    };
+                  };
+                }
+              )
+            );
+          };
+        };
+      };
+  };
   guests = import ../vms/flake-microvms.nix {
-    inherit inputs system consts;
+    inputs = fixtureInputs;
+    inherit system consts;
     VARS = {
       users.zeno.sshPubKey = fixtureKey;
       domains.public = "example.invalid";
@@ -32,6 +80,8 @@ let
   ];
   migrated = arrNames ++ [
     "actual"
+    "adguard"
+    "pocket-id"
     "ombi"
     "tautulli"
     "overseerr"
@@ -74,7 +124,7 @@ let
     && (builtins.head (builtins.filter (s: s.tag == "ro-store") cfg.microvm.shares)).readOnly
     && !(builtins.any (v: v.image == "ssh-host-keys.img") cfg.microvm.volumes);
   stateMatches =
-    name: mountPoint:
+    name: mountPoint: size:
     let
       cfg = cfgs.${name};
       volumes = map (v: { inherit (v) image mountPoint size; }) cfg.microvm.volumes;
@@ -82,8 +132,7 @@ let
     lib.sort (a: b: a.image < b.image) volumes == lib.sort (a: b: a.image < b.image) [
       {
         image = "${name}-state.img";
-        inherit mountPoint;
-        size = 10240;
+        inherit mountPoint size;
       }
       {
         image = "persist.img";
@@ -110,7 +159,7 @@ let
     && unit.DynamicUser == false
     && unit.UMask == "002"
     && builtins.elem "users" unit.SupplementaryGroups
-    && stateMatches name "/var/lib/${name}"
+    && stateMatches name "/var/lib/${name}" 10240
     && (
       if name == "prowlarr" then
         builtins.length cfg.microvm.shares == 1
@@ -154,22 +203,42 @@ in
         "sabnzbd"
       ];
   actualState =
-    stateMatches "actual" "/var/lib/private/actual"
+    stateMatches "actual" "/var/lib/private/actual" 10240
     && actual.services.actual.settings.dataDir == "/var/lib/actual"
     && actual.services.actual.settings.port == 11051
     && actual.systemd.services.actual.serviceConfig.DynamicUser
     && actual.systemd.services.actual.serviceConfig.StateDirectory == "actual";
+  adguardState =
+    stateMatches "adguard" "/var/lib/private/AdGuardHome" 10240
+    && cfgs.adguard.services.adguardhome.enable
+    && cfgs.adguard.services.adguardhome.port == 11010
+    && cfgs.adguard.services.adguardhome.mutableSettings
+    && cfgs.adguard.services.adguardhome.settings.dns.bind_hosts == [ "10.100.0.10" ]
+    && cfgs.adguard.systemd.services.adguardhome.serviceConfig.DynamicUser
+    && cfgs.adguard.systemd.services.adguardhome.serviceConfig.StateDirectory == "AdGuardHome";
+  pocketIdState =
+    stateMatches "pocket-id" "/var/lib/pocket-id" 2048
+    && cfgs.pocket-id.services.pocket-id.enable
+    && cfgs.pocket-id.services.pocket-id.dataDir == "/var/lib/pocket-id"
+    && cfgs.pocket-id.services.pocket-id.settings.PORT == 11081
+    && cfgs.pocket-id.services.pocket-id.settings.APP_URL == "https://id.example.invalid"
+    &&
+      cfgs.pocket-id.services.pocket-id.settings.DB_CONNECTION_STRING == "/var/lib/pocket-id/pocket-id.db"
+    && cfgs.pocket-id.services.pocket-id.settings.UPLOAD_PATH == "/var/lib/pocket-id/uploads"
+    && cfgs.pocket-id.systemd.services.pocket-id.serviceConfig.User == "pocket-id"
+    && cfgs.pocket-id.systemd.services.pocket-id.serviceConfig.Group == "pocket-id"
+    && cfgs.pocket-id.systemd.services.pocket-id.serviceConfig.WorkingDirectory == "/var/lib/pocket-id";
   arrStateAndOwnership = lib.all arrMatches arrNames;
   ombiState =
-    stateMatches "ombi" "/var/lib/ombi"
+    stateMatches "ombi" "/var/lib/ombi" 10240
     && cfgs.ombi.services.ombi.port == 11041
     && !cfgs.ombi.services.ombi.openFirewall;
   tautulliState =
-    stateMatches "tautulli" "/var/lib/tautulli"
+    stateMatches "tautulli" "/var/lib/tautulli" 10240
     && cfgs.tautulli.services.tautulli.port == 11042
     && cfgs.tautulli.services.tautulli.configFile == "/var/lib/tautulli/config.ini";
   seerrLegacyState =
-    stateMatches "overseerr" "/var/lib/overseerr"
+    stateMatches "overseerr" "/var/lib/overseerr" 10240
     && seerr.services.seerr.port == 11040
     && seerr.services.seerr.configDir == "/var/lib/overseerr"
     && !seerr.systemd.services.seerr.serviceConfig.DynamicUser
