@@ -739,6 +739,32 @@
         "type": "github"
       }
     },
+    "nix-microvms": {
+      "inputs": {
+        "microvm": [
+          "microvm"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "treefmt-nix": [
+          "treefmt-nix"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796051614,
+        "narHash": "sha256-oIBygfHAfqEiieDL4ds8vVZ1wFO3v/Z1N8RrQSJ1Qqo=",
+        "owner": "telometto",
+        "repo": "nix-microvms",
+        "rev": "7c072054b2b537ac1bdd3649e05133ba24f4f195",
+        "type": "github"
+      },
+      "original": {
+        "owner": "telometto",
+        "repo": "nix-microvms",
+        "type": "github"
+      }
+    },
     "nix-secrets": {
       "locked": {
         "lastModified": 1794993246,
@@ -1073,6 +1099,7 @@
         "lanzaboote": "lanzaboote",
         "microvm": "microvm",
         "nix-colors": "nix-colors",
+        "nix-microvms": "nix-microvms",
         "nix-secrets": "nix-secrets",
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs_4",

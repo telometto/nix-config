@@ -47,6 +47,11 @@ let
           cfg.services.bazarr.listenPort
         else
           cfg.services.${name}.settings.server.port;
+      guestPort =
+        if name == "bazarr" then
+          guest.services.bazarr.listenPort
+        else
+          guest.services.${name}.settings.server.port;
       state = lib.findFirst (v: v.image == "${name}-state.img") null guest.microvm.volumes;
       mediaShares = lib.filter (s: s.tag == "media-data") guest.microvm.shares;
       exporter = guest.sys.services.arrExporter.${name};
@@ -74,7 +79,7 @@ let
     )
     && exporter.enable
     && exporter.openFirewall
-    && exporter.arrPort == guest.sys.services.${name}.port
+    && exporter.arrPort == guestPort
     &&
       exporter.configFile
       == "/var/lib/${name}/${if name == "bazarr" then "config/config.ini" else "config.xml"}"

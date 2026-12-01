@@ -6,8 +6,6 @@
   ...
 }:
 let
-  inherit (inputs) nixpkgs;
-  microvmModule = inputs.microvm.nixosModules.microvm;
 
   fromInputsOverlays = {
     imports = [ ../modules/core/overlays.nix ];
@@ -47,20 +45,20 @@ let
 
   mkMicrovm =
     modules:
-    nixpkgs.lib.nixosSystem {
-      inherit system;
-      modules = [
-        fromInputsOverlays
-        # ../modules/core/nixpkgs-module-overrides.nix
-        microvmModule
-      ]
-      ++ modules;
-
+    let
       specialArgs = {
-        inherit inputs system VARS;
+        inherit
+          inputs
+          system
+          VARS
+          ;
         inherit consts;
         jellyfinSettings = import ./jellyfin-settings.nix;
       };
+    in
+    inputs.nix-microvms.lib.mkMicrovm {
+      inherit inputs system specialArgs;
+      modules = [ fromInputsOverlays ] ++ modules;
     };
 in
 {
