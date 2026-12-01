@@ -313,8 +313,8 @@ The public deployment check uses real locked NixOS and MicroVM modules, with
 synthetic public fixture values. It checks constructor assembly, all 28 registry
 identities, dedicated/VPN networking, state-volume overrides, baseline resource
 allocations and compatible guest service/SSH contracts. It never imports the
-private root flake or reads private payloads. All registry, customized and VPN
-fixtures must pass their NixOS assertions. Helper markers prove the adapter
+private root flake or reads private payloads. All registry, customized, VPN and
+profile fixtures must pass their NixOS assertions. Helper markers prove the adapter
 selects the supplied library and forwards network defaults and DNS overrides;
 constructor markers independently verify caller-selected Nixpkgs and MicroVM
 inputs. The library's store export must remain read-only, and the additional

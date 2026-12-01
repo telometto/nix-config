@@ -183,14 +183,13 @@ MicroVM and formatter inputs follow the deployment inputs.
 `checks.x86_64-linux.microvm-library` covers the real public infrastructure,
 constructor assembly and compatible guest profile contracts. It also enforces
 positive guest assertions, observable helper selection and caller-selected
-constructor dependencies. Shared VM/flake
-changes select the full suite, which discovers this check automatically.
+constructor dependencies. Shared VM/flake changes select the full suite,
+which discovers this check automatically.
 
 The public-only [`microvm-library-dev.nix`](../tests/microvm-library-dev.nix)
 entry point selects only public nodes from the deployment lockfile. It can
 also accept an explicit library flake reference (`git+file://` for a checkout);
-see the
-[library workflow](../vms/README.md#reusable-library-integration). It never
+see the [library workflow](../vms/README.md#reusable-library-integration). It never
 imports the root flake or private payloads. Public fixtures supplement full
 private host/guest evaluation in CI; neither their evaluation nor the separate
 Actual smoke test establishes runtime acceptance for every workload.

@@ -133,6 +133,15 @@ let
       == builtins.toJSON { inherit networkDefaults dns; }
     ) "deployment adapter did not forward defaults/DNS through the injected helper";
 
+  readOnlyStore =
+    cfg:
+    let
+      shares = lib.filter (
+        share: share.tag == "ro-store" && share.mountPoint == "/nix/.ro-store"
+      ) cfg.microvm.shares;
+    in
+    builtins.length shares == 1 && (builtins.head shares).readOnly;
+
   registryMatches =
     name:
     let
@@ -308,22 +317,13 @@ let
     inherit system;
   };
 in
-assert lib.assertMsg guestCases.usesLibraryProfiles
-  "Deployment guests must use the compatible library profiles";
-assert lib.assertMsg (lib.all (name: guestCases.${name}) (builtins.attrNames guestCases))
-  "Guest profile contracts failed: ${
-    builtins.concatStringsSep ", " (
-      builtins.filter (name: !guestCases.${name}) (builtins.attrNames guestCases)
-    )
-  }";
-assert lib.assertMsg (lib.all assemblyMatches expectedNames)
-  "All guest outputs must use the library constructor without an opt-in argument";
-assert
-  builtins.attrNames assembled == lib.sort builtins.lessThan (map (name: "${name}-vm") expectedNames);
 assert assertionsHold "marked default" markedDefault;
 assert assertionsHold "marked override" markedOverride;
 assert dispatchMatches markedDefault "1.1.1.1";
 assert dispatchMatches markedOverride "192.0.2.1";
+assert lib.assertMsg (
+  readOnlyStore markedDefault && readOnlyStore markedOverride
+) "library store export must be read-only";
 assert assertionsHold "constructed guest" constructed.config;
 assert lib.assertMsg (
   (constructed.config.environment.etc."caller-nixpkgs".text or null) == "consumer Nixpkgs selected"
@@ -338,10 +338,25 @@ assert
   constructed.config.environment.etc."public-fixture".text == "constructor arguments forwarded";
 assert assertionsHold "customized guest" customized;
 assert assertionsHold "VPN guest" vpn;
+assert lib.assertMsg guestCases.usesLibraryProfiles
+  "Deployment guests must use the compatible library profiles";
+assert lib.assertMsg (lib.all (name: guestCases.${name}) (builtins.attrNames guestCases))
+  "Guest profile contracts failed: ${
+    builtins.concatStringsSep ", " (
+      builtins.filter (name: !guestCases.${name}) (builtins.attrNames guestCases)
+    )
+  }";
+assert lib.assertMsg (lib.all assemblyMatches expectedNames)
+  "All guest outputs must use the library constructor without an opt-in argument";
+assert
+  builtins.attrNames assembled == lib.sort builtins.lessThan (map (name: "${name}-vm") expectedNames);
 assert lib.assertMsg (lib.all registryMatches expectedNames)
   "Registry identities, state and network policy must be preserved";
 assert lib.all (
-  change: lib.any (check: !check.assertion) (helperAssertions (fixture // change))
+  change:
+  lib.assertMsg (lib.any (check: !check.assertion) (
+    helperAssertions (fixture // change)
+  )) "library must reject ${builtins.toJSON change}"
 ) negativeCases;
 assert lib.all (check: check.assertion) (helperAssertions overrides);
 assert customized.microvm.mem == 768 && customized.microvm.vcpu == 2;

@@ -98,9 +98,16 @@ let
         (import ../vms/mkMicrovmConfig.nix reg)
       ];
     }).config;
+  assertionsHold =
+    cfg:
+    let
+      failures = map (check: check.message) (lib.filter (check: !check.assertion) cfg.assertions);
+    in
+    lib.assertMsg (failures == [ ]) "${cfg.networking.hostName}: ${lib.concatStringsSep "; " failures}";
   baseline =
     cfg:
-    cfg ? microvmServices
+    assertionsHold cfg
+    && cfg ? microvmServices
     && cfg.microvmServices.admin.enable
     && cfg.users.users.admin.isNormalUser
     && cfg.users.users.admin.openssh.authorizedKeys.keys == [ fixtureKey ]
@@ -193,7 +200,8 @@ in
         let
           cfg = guest name;
         in
-        !cfg.microvmServices.${name}.enable
+        assertionsHold cfg
+        && !cfg.microvmServices.${name}.enable
         && !cfg.services.${name}.enable
         && cfg.systemd.services.${name}.wantedBy == [ "multi-user.target" ]
         && cfg.systemd.services.${name}.serviceConfig.Group == "users"
