@@ -181,9 +181,11 @@ The reusable MicroVM library is an opt-in dependency while its initial
 implementation is reviewed and a public revision is selected for pinning. The default guest factory retains its legacy path, so
 existing CI does not require the sibling checkout. The public-only
 [`microvm-library-dev.nix`](../tests/microvm-library-dev.nix) check accepts its
-source explicitly; see the [local library workflow](../vms/README.md#local-reusable-library-integration).
-It exercises helper compatibility and constructor assembly, without importing
-the root flake or the private input. A reviewed, locked public revision and private CI validation are
+flake reference explicitly; use `git+file://` for checkouts as described in the
+[local library workflow](../vms/README.md#local-reusable-library-integration).
+It checks evaluated guest assertions, helper selection, the library's read-only
+store export, constructor assembly and caller-selected public dependencies,
+without importing the root flake or the private input. A reviewed, locked public revision and private CI validation are
 prerequisites for making the library mandatory in the root flake and CI.
 
 ______________________________________________________________________

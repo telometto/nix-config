@@ -1,7 +1,8 @@
-# Explicit local source; deliberately does not import nix-config's private flake.
+# Explicit flake reference (git+file:// for a checkout).
+# Deliberately does not import nix-config's private flake.
 { nixMicrovmsSource }:
 let
-  nixMicrovms = builtins.getFlake "path:${toString nixMicrovmsSource}";
+  nixMicrovms = builtins.getFlake nixMicrovmsSource;
 in
 import ./microvm-library.nix {
   inherit nixMicrovms;

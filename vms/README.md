@@ -271,8 +271,10 @@ and CI do not require a sibling repository. Once a reviewed library revision is
 selected, add a pinned input and validate the full private deployment in CI
 before removing the compatibility fallback.
 
-An external development flake can select the library for all 28 guests by
-passing its flake output explicitly:
+In a development copy of nix-config's own root `flake.nix`, add a
+`nix-microvms` input and pass its output to the existing factory call to select
+the library for all 28 guests. The import below is relative to that root; keep
+the existing deployment inputs and arguments:
 
 ```nix
 microvmConfigurations = import ./vms/flake-microvms.nix {
@@ -288,29 +290,50 @@ service-module lists, storage filenames, and registry values retain their
 existing definitions. Callers constructing a guest directly can provide the
 same `specialArgs.nixMicrovms` value.
 
-Run the public compatibility check with an explicit local source, from this
-checkout:
+Run the public compatibility check with an explicit Git checkout reference,
+from this checkout:
 
 ```bash
 nix build --impure --file ./tests/microvm-library-dev.nix \
-  --argstr nixMicrovmsSource "$(realpath ../nix-microvms)" \
+  --argstr nixMicrovmsSource "git+file://$(realpath ../nix-microvms)" \
   --no-link --print-build-logs
 ```
 
 This evaluates real NixOS and upstream MicroVM modules for all 28 registry
-infrastructure fixtures, compares the legacy and extracted helpers, checks
-storage/network overrides and invalid configurations, verifies the 28 guest
-constructor calls, and constructs a public guest using the reusable helper.
+infrastructure fixtures and requires their NixOS assertions to pass. It
+compares the legacy and extracted helpers, checks storage/network overrides
+and rejection of invalid configurations through evaluated modules, verifies
+the 28 guest constructor calls, and constructs a public guest with observable
+caller-selected Nixpkgs and MicroVM inputs. A helper marker also proves the
+adapter selects the library and forwards deployment defaults and DNS overrides.
+
+The library explicitly exports the `ro-store` share at `/nix/.ro-store` with
+`readOnly = true`; the legacy export defaults to writable on the host side.
+The check requires the library's read-only export and allows only this one
+permission difference. All other store-share fields and all fields of
+additional shares must match exactly.
+
+The public check was validated against nix-microvms revision
+`7c072054b2b537ac1bdd3649e05133ba24f4f195`. Its default public fixtures use the
+companion's locked Nixpkgs and MicroVM dependencies, rather than this
+repository's deployment baseline.
 It does not import the root flake, read `nix-secrets`, evaluate the personal
 service configurations, or boot a guest. Full private host and service
 evaluation remains the responsibility of current CI.
 
-Sibling inputs such as `path:../nix-microvms` are not a portable default for a
-Git flake: the copied flake source has no sibling checkout in the Nix store.
-For a development flake input, supply its absolute local path at invocation
-time with `--override-input nix-microvms "path:$(realpath ../nix-microvms)"`
+A copied flake source has no sibling checkout in the Nix store. For a
+development flake input, supply the absolute Git reference at invocation time
+with `--override-input nix-microvms "git+file://$(realpath ../nix-microvms)"`
 and `--no-write-lock-file`, or use the explicit-source check above. Keep such
-machine-local paths out of the committed root lockfile.
+machine-local references out of the committed root lockfile.
+
+Both checkout commands use the Git fetcher, which includes tracked files and
+local edits while excluding `.git` and untracked files, including ignored
+local files. Stage new source files before checking them. For a non-Git archive, the explicit-source
+check also accepts `--argstr nixMicrovmsSource "path:/absolute/clean-export"`.
+Use `path:` only with an explicitly clean export containing intended public
+source files: it copies the entire directory into the shared Nix store,
+including any local-only files or Git metadata present.
 
 ______________________________________________________________________
 
