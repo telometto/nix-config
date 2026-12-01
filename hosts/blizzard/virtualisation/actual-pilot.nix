@@ -1,8 +1,9 @@
 { ... }:
 {
-  # Additive private pilot. Production MicroVMs and host ingress stay configured.
+  # TODO: temporary: keep disabled until pilot networking is validated
+  # alongside the production MicroVMs.
   sys.virtualisation.actualPilot = {
-    enable = true;
+    enable = false;
     nodeIP = "192.168.2.100";
   };
 }
