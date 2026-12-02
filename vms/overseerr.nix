@@ -10,6 +10,9 @@ in
 
   networking.firewall.allowedTCPPorts = [ reg.port ];
 
+  virtualisation.podman.enable = true; # TODO: temporary
+  security.sudo.wheelNeedsPassword = lib.mkForce false; # TODO: temporary
+
   microvmServices = {
     seerr.enable = true;
     # Seerr uses the existing Overseerr disk and a static service account.
