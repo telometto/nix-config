@@ -6,20 +6,16 @@
     nixpkgs-rustdesk.url = "github:telometto/nixpkgs/add-rustdesk-nightly";
 
     # Primary channel - most packages come from here
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     # Bleeding edge
     nixpkgs-master.url = "github:NixOS/nixpkgs/master";
     # Latest stable alias (same target as nixpkgs; kept for symmetry and future bumps)
-    nixpkgs-beta.url = "github:NixOS/nixpkgs/nixos-26.05";
-    nixpkgs-stable-small.url = "github:NixOS/nixpkgs/nixos-26.05-small";
+    nixpkgs-beta.url = "github:NixOS/nixpkgs/27.05-pre";
+    nixpkgs-stable-small.url = "github:NixOS/nixpkgs/nixos-26.11-small";
     # Unstable forward-pin: use sys.overlays.fromInputs for packages that need nixos-unstable
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     # Bleeding-edge forward-pin: use sys.overlays.fromInputs to pull individual packages from here
     nixpkgs-unstable-small.url = "github:NixOS/nixpkgs/nixos-unstable-small";
-
-    # Temporary cloudflared 2026.10.3 pin for the eMudhra certificate compromise.
-    # https://github.com/NixOS/nixpkgs/pull/576762
-    nixpkgs-cloudflared.url = "github:NixOS/nixpkgs/6ed958b166ece07c2ef51894610b876cbcda6a93";
 
     nixos-hardware.url = "github:NixOS/nixos-hardware/master";
 
@@ -42,12 +38,7 @@
     };
 
     hm-stable = {
-      url = "github:nix-community/home-manager/release-26.05";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    hm-master = {
-      url = "github:nix-community/home-manager/master";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -60,11 +51,10 @@
     };
 
     lanzaboote = {
-      url = "github:nix-community/lanzaboote/v1.0.0";
+      url = "github:nix-community/lanzaboote/v1.2.0";
       inputs = {
         nixpkgs.follows = "nixpkgs";
         pre-commit.inputs.flake-compat.follows = "flake-compat";
-        pre-commit.inputs.gitignore.follows = "gitignore";
       };
     };
 
