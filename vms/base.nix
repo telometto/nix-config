@@ -64,10 +64,10 @@
   services = {
     udisks2.enable = false;
 
-    journald.extraConfig = ''
-      SystemMaxUse=100M
-      RuntimeMaxUse=50M
-    '';
+    journald.settings.Journal = {
+      SystemMaxUse = "100M";
+      RuntimeMaxUse = "50M";
+    };
 
     openssh = {
       enable = true;
