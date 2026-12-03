@@ -10,7 +10,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -44,7 +44,7 @@ class ProtocolTests(unittest.TestCase):
             identities = []
             # --time is interpreted in the restic process's local timezone.
             for age in (archive.YEAR + 1, archive.YEAR, archive.YEAR - 1):
-                created = datetime.fromtimestamp(now - age, timezone.utc).strftime(
+                created = datetime.fromtimestamp(now - age, UTC).strftime(
                     "%Y-%m-%d %H:%M:%S"
                 )
                 with patch.dict("os.environ", {"TZ": "UTC"}):

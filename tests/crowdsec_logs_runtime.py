@@ -2,7 +2,6 @@
 
 import argparse
 import json
-from pathlib import Path
 import re
 import socket
 import subprocess
@@ -10,6 +9,7 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 
 def free_port():
