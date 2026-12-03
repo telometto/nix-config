@@ -55,7 +55,7 @@ in
         cfg.settings
       ];
 
-      networkd-dispatcher = {
+      networkd-dispatcher = lib.mkIf config.systemd.network.enable {
         enable = lib.mkDefault true;
 
         rules."50-tailscale" = {
