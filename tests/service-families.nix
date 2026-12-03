@@ -44,12 +44,12 @@ let
       disabled = mkArr name { enable = false; };
       upstreamPort =
         if name == "bazarr" then
-          cfg.services.bazarr.listenPort
+          cfg.services.bazarr.settings.general.port
         else
           cfg.services.${name}.settings.server.port;
       guestPort =
         if name == "bazarr" then
-          guest.services.bazarr.listenPort
+          guest.services.bazarr.settings.general.port
         else
           guest.services.${name}.settings.server.port;
       state = lib.findFirst (v: v.image == "${name}-state.img") null guest.microvm.volumes;
