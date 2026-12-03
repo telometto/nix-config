@@ -2,10 +2,10 @@
 let
   cfg = blizzard.config;
   inherit (pkgs) lib;
-  sources = cfg.services.crowdsec.localConfig.acquisitions;
+  sources = cfg.services.crowdsec.settings.acquisitions;
   bouncer = import ../packages/crowdsec-bouncer { inherit pkgs; };
   jobs = map (job: job.job_name) cfg.services.prometheus.scrapeConfigs;
-  contexts = cfg.services.crowdsec.localConfig.contexts;
+  contexts = cfg.services.crowdsec.settings.contexts;
   health = lib.findFirst (
     g: g.name == "crowdsec-health"
   ) null cfg.services.grafana.provision.alerting.rules.settings.groups;
@@ -102,7 +102,7 @@ pkgs.runCommand "crowdsec-observability-tests"
     runtimeSettings = pkgs.writeText "crowdsec-runtime-settings.json" (
       builtins.toJSON {
         appsec = cfg.environment.etc."crowdsec/appsec-configs/blizzard-observe.yaml".source;
-        inherit (cfg.services.crowdsec.localConfig) contexts profiles;
+        inherit (cfg.services.crowdsec.settings) contexts profiles;
         logAlertQueries = map (r: (builtins.head r.data).model.expr) (
           lib.filter (r: (builtins.head r.data).datasourceUid == "security-logs") health.rules
         );
