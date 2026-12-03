@@ -161,7 +161,7 @@ let
     && !service.openFirewall
     && service.dataDir == "/var/lib/${name}"
     &&
-      (if name == "bazarr" then service.listenPort else service.settings.server.port)
+      (if name == "bazarr" then service.settings.general.port else service.settings.server.port)
       == registry.${name}.port
     && unit.DynamicUser == false
     && unit.UMask == "002"
