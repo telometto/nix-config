@@ -1,5 +1,7 @@
 # Security roadmap implementation order
 
+> Last reviewed: 2026-12-04
+
 This document defines the implementation and pull-request order for the
 MicroVM network hardening, Matrix hardening, service-mail, backup, and Pocket ID
 OIDC work. It is an execution index for the more detailed plans; it does not
@@ -10,18 +12,38 @@ secret change, or merge.
 
 | Field | Value |
 |---|---|
+| Reviewed source | `main` at `ba644bb5208cc2d8bc763dd85cc5d4df6318a327`; source/test-contract review, not new runtime acceptance |
 | Current implementation branch | `main` (PRs #6499, #6577, #6581, and #6582 are merged) |
-| Current runtime priority | R-03 is Done by explicit operator approval on 2026-10-12, with the remaining baseline observation waived; proceed only with separately approved follow-up work |
+| Current priority | P1: R-02 retention/HTTP/audit acceptance, R-07 source scope, R-09 deployment-record contract, then R-12 controlled deployment and R-13 baseline acceptance |
 | Next runtime branch | Create a separate branch from current `main` for the selected approved follow-up; optional Matrix backup work is not a prerequisite |
-| Open-PR snapshot | 2026-08-13, live GitHub metadata |
-| Planning status | Matrix baseline closed on operator evidence and explicit observation waiver. Matrix backup/restore is optional under R-04; bridge and OIDC retain their own acceptance and activation requirements |
+| PR evidence | Historical table: 2026-08-13. Follow-up #7228, #7298 and #5894 observations: 2026-12-04; refresh before reuse |
+| Planning status | R-03 remains Done with its explicit observation waiver. R-08 is Ready for narrow checks; R-05 is Shaping pending recovery-policy reconciliation; R-06 cutovers remain blocked on R-05; R-15 is source-enabled with acceptance unverified |
+
+Use the [project roadmap](roadmap.md#active-initiatives) for all 14 active
+entries, relative effort and dependencies. R-08's prepared documentation and
+regression checks and R-09's small record contract are the lowest-effort
+starting points. R-07 inventory and R-13 policy/test preparation can start
+before their controlled-rollout dependencies pass. Preserve R-12's
+post-cutover auto-upgrade and rollback-retention gates when reconciling draft
+work.
 
 R-02's [HTTP detection and client-attribution source work](crowdsec-http-detection.md)
 can proceed independently of the closed Matrix baseline. Message-only
 acquisition, tunnel-only proxy trust, and a focused flake regression check are
-implemented; live acceptance and the rest of R-02's retention/audit work remain.
+implemented. The [append-only archive](security-log-archive.md) is also
+implemented but disabled pending capacity, provider restrictions, independent
+recovery and notification acceptance. Live HTTP attribution/remediation and
+auditd execution capture remain incomplete.
 Because Traefik/CrowdSec is shared with Matrix, coordinate any eventual edge
 deployment and rerun affected Matrix checks after a material change.
+
+R-15's [production Matrix output](../vms/flake-microvms.nix) enables the
+WhatsApp bridge, despite the bridge runbook's disabled-by-default description.
+Its registration gate is a Synapse startup dependency. Reconcile source,
+runbook and recorded deployment state before another Matrix deployment; add
+disposable systemd lifecycle/rotation coverage before live registration,
+login, reconnect and recovery acceptance. This is a separate follow-up to the
+closed baseline, and R-04 remains optional.
 
 R-03 closure removes its baseline wait. Matrix backup/restore is a nice-to-have
 under R-04 and does not block the bridge, Pocket ID foundation, or Matrix OIDC.
@@ -105,11 +127,13 @@ work package B in the
 
 As currently designed, this is one cohesive PR that:
 
-- extracts the existing Immich Borg and ZFS mechanism into a reusable module;
-- proves that the generated Immich job preserves its existing behavior;
-- adds Matrix as the second caller with separate repository, SSH key, and
-  passphrase;
-- adds the Matrix backup and restore runbook;
+- extracts the duplicated Immich and Matrix Borg/ZFS lifecycle into a reusable
+  module; both jobs and the Matrix runbook already exist;
+- proves that generated jobs preserve image-selection differences, separate
+  repositories/credentials and restart-before-upload behavior;
+- adds failure, interruption and cleanup coverage;
+- verifies repository restrictions, independent recovery credentials and the
+  first accepted Matrix archive;
 - completes a full isolated Matrix restore rehearsal.
 
 If implementation reveals that this is too large to review safely, it may be
@@ -120,6 +144,16 @@ completion gate.
 ### 4. Establish the Pocket ID foundation
 
 R-03 is closed and optional Matrix backup work does not block this foundation.
+R-05 is now Shaping: [Pocket ID operations](pocket-id.md#onboard-users)
+intentionally documents SMTP-free, administrator-assisted recovery and token
+invitations, while the migration plan requires a mail-enabled recovery/signup
+model. Token invitations are restricted signup, not unrestricted public
+registration. Resolve and document that policy discrepancy before marking the
+foundation Ready or implementing new mail/provider wiring. This review selects
+neither model and waives no recovery gate. The mail-enabled checklist below
+records the existing proposed contract and must be reconciled with that
+decision before execution.
+
 Create `security/pocket-id-foundation` from updated `main` when implementation
 is selected. Before adding a new relying service:
 
@@ -167,16 +201,31 @@ For every activated service:
 1. Exercise rollback, update the migration record, and merge before starting
    the next service.
 
-Do not collect all service migrations on the existing local
-`security/oidc-migration` branch. That branch currently contains documentation
-only. Password removal is also not part of these migration PRs; any recommended
-password removal requires fresh evidence, explicit approval, and its own
-service-specific hardening PR.
+Refresh the stale support-report digest, version evidence and current guest
+interfaces before preparing configuration. In particular, Actual now consumes
+its native guest settings rather than the older service wrapper described in
+the plan. Do not combine all service migrations on one branch. Password removal
+is also not part of these migration PRs; any recommended password removal
+requires fresh evidence, explicit approval, and its own service-specific
+hardening PR.
 
 ## Pull-request snapshot
 
 This is a dated decision aid, not a permanent status board. Refresh GitHub
 metadata before acting.
+
+### Follow-up observations on 2026-12-04
+
+| PR | Observed state | Reuse boundary |
+| --- | --- | --- |
+| [#7228 — security boundaries](https://github.com/telometto/nix-config/pull/7228) | Open, draft, unmerged | Reconcile its NFS, image, builder/store and Paperless work with current library/upstream changes and the accepted deployment gates; source fixes are not private evaluation or live acceptance |
+| [#7298 — architecture documentation](https://github.com/telometto/nix-config/pull/7298) | Open, unmerged | Reuse prepared R-08 inventory/role/FlareSolverr documentation; registry-exception, role-assertion and host-discovery regressions still need implementation |
+| [#5894 — KubeVirt base](https://github.com/telometto/nix-config/pull/5894) | Open, draft, unmerged | A separate platform decision; consider overlap before R-16 guest-flake extraction, without treating this draft as deployed infrastructure |
+
+### Historical snapshot on 2026-08-13
+
+The following states and pending-baseline notes are historical. R-03's later
+closure record above supersedes their baseline acceptance reminders.
 
 | PR | State on 2026-08-13 | Roadmap decision |
 |---|---|---|
@@ -197,7 +246,7 @@ onto current `main`, include the new VM in the host-owned policy review, and
 repeat the relevant positive and negative reachability checks. Do not treat its
 existing PR checks as evidence for the current baseline or observation gate.
 
-No other currently open PR is a prerequisite for the Matrix baseline gates.
+The archived PR snapshot adds no prerequisite to the now-closed Matrix baseline.
 
 ## Pull-request boundaries
 
