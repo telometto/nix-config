@@ -16,8 +16,10 @@ from unittest.mock import MagicMock, patch
 
 SOURCE = Path(__file__).resolve().parents[1] / "packages/security-log-archive"
 sys.path.insert(0, str(SOURCE))
-import archive  # noqa: E402 - Load the fixture package from the source tree.
-from model import GIB, MAX_BATCH, BufferFull, Spool, encoded, normalize  # noqa: E402
+from datetime import UTC
+
+import archive
+from model import GIB, MAX_BATCH, BufferFull, Spool, encoded, normalize
 
 
 def journal(message, cursor="cursor-1", unit="traefik.service", **fields):
@@ -845,11 +847,11 @@ class DiagnosticsTests(unittest.TestCase):
 
 class RetentionTests(unittest.TestCase):
     def snapshot(self, age, identity="a", **fields):
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         return {
             "id": identity * 64,
-            "time": datetime.fromtimestamp(self.now - age, timezone.utc).isoformat(),
+            "time": datetime.fromtimestamp(self.now - age, UTC).isoformat(),
             "hostname": "blizzard",
             "tags": [archive.PROFILE],
             **fields,
