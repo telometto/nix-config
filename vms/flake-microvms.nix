@@ -59,7 +59,7 @@ let
       modules = [ fromInputsOverlays ] ++ modules;
     };
 in
-{
+import ./validate-vm-outputs.nix (import ./vm-registry.nix { inherit consts; }) {
   adguard-vm = mkMicrovm [
     ./adguard.nix
   ];
