@@ -11,7 +11,8 @@ let
   configFile = yamlFormat.generate "autotidy-config.yaml" cfg.settings;
 in
 {
-  imports = [ # TODO: temporary
+  imports = [
+    # TODO: temporary
     (
       { pkgs, ... }@args:
       # Upstream still uses deprecated platform aliases. Scope this adapter to
