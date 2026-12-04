@@ -102,6 +102,7 @@ pkgs.runCommand "crowdsec-observability-tests"
     runtimeSettings = pkgs.writeText "crowdsec-runtime-settings.json" (
       builtins.toJSON {
         appsec = cfg.environment.etc."crowdsec/appsec-configs/blizzard-observe.yaml".source;
+        alloyExtraFlags = cfg.services.alloy.extraFlags;
         inherit (cfg.services.crowdsec.settings) contexts profiles;
         logAlertQueries = map (r: (builtins.head r.data).model.expr) (
           lib.filter (r: (builtins.head r.data).datasourceUid == "security-logs") health.rules

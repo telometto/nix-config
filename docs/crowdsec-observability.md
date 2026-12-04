@@ -70,8 +70,10 @@ by changing future reporting.
 - Alloy reads only the Traefik and alert-archive journals, then forwards only
   the two structured security event types. Regular access logs are discarded.
   Event timestamps retain the original detection/enforcement time.
-  A local WAL supports delivery recovery; the initial journal read is limited
-  to 24 hours. This is not an off-host forensic archive or an exactly-once log.
+  A local WAL supports delivery recovery. Alloy runs with
+  `--stability.level=experimental`, as required by `loki.write` WAL support.
+  The initial journal read is limited to 24 hours. This is not an off-host
+  forensic archive or an exactly-once log.
 - VictoriaLogs listens on `127.0.0.1:9428`; Grafana accesses it through its
   backend. Retention is 90 days with a 10 GiB disk retention target and 5 GiB
   free-space reserve. The size target deletes older daily partitions; it is
