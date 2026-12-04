@@ -59,32 +59,31 @@
     };
 
     ## Pull specific packages from different nixpkgs inputs
-    overlays = {
-      fromInputs = {
-        #   nixpkgs-small = [
-        #     "pipx"
-        #     "openrazer"
-        #   ];
-        nixpkgs-unstable = [
-          "tailscale"
-          "atuin"
-        ];
-      };
+    # overlays = {
+    #   fromInputs = {
+    #     nixpkgs-small = [
+    #       "pipx"
+    #     ];
+    #     nixpkgs-unstable = [
+    #       "tailscale"
+    #       "atuin"
+    #     ];
+    #   };
 
-      ## Add custom overlays
-      custom = [
-        (final: prev: {
-          # openldap = prev.openldap.overrideAttrs {
-          #   doCheck = !prev.stdenv.hostPlatform.isi686; # temporary fix for 513245
-          # };
+    #   ## Add custom overlays
+    #   custom = [
+    #     (final: prev: {
+    #       openldap = prev.openldap.overrideAttrs {
+    #         doCheck = !prev.stdenv.hostPlatform.isi686; # temporary fix for 513245
+    #       };
 
-          pipx = prev.pipx.overrideAttrs {
-            # Issues on master
-            doInstallCheck = false;
-          };
-        })
-      ];
-    };
+    #       pipx = prev.pipx.overrideAttrs {
+    #         # Issues on master
+    #         doInstallCheck = false;
+    #       };
+    #     })
+    #   ];
+    # };
 
     services = {
       k3s.enable = false;

@@ -1,33 +1,33 @@
 """Stage and review music without exposing retained sources to the importer."""
 
-from collections import defaultdict
-from contextlib import ExitStack, contextmanager, redirect_stdout
-from dataclasses import asdict, replace
 import argparse
 import fcntl
 import hashlib
 import json
 import os
-from pathlib import Path
 import shutil
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import unicodedata
+from collections import defaultdict
+from contextlib import ExitStack, contextmanager, redirect_stdout
+from dataclasses import asdict, replace
+from pathlib import Path
 
 import metadata as media_checks
+from beetsplug.import_policy import SINGLETON_POLICY_VERSION
 from metadata import (
     Approval,
     SourceRecord,
     VerifiedFile,
-    sha256,
-    source_metadata,
     plan_destination,
     prepare_candidate,
+    sha256,
+    source_metadata,
     verify_candidate,
 )
-from beetsplug.import_policy import SINGLETON_POLICY_VERSION
 
 
 def read_json(path: Path) -> dict:

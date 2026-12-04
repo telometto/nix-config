@@ -3,7 +3,7 @@ let
   inherit (pkgs) lib;
   # The dispatcher is real Linux PAM; exclude kernel audit transport in the
   # hermetic build sandbox. The normal audited PAM is also tested locally.
-  fixturePam = pkgs.pam.override { withAudit = false; };
+  fixturePam = pkgs.linux-pam.override { withAudit = false; };
   evaluate =
     settings:
     (import (pkgs.path + "/nixos/lib/eval-config.nix") {

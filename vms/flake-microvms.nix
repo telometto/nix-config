@@ -10,38 +10,36 @@ let
   fromInputsOverlays = {
     imports = [ ../modules/core/overlays.nix ];
 
-    sys.overlays.fromInputs = {
-      nixpkgs-unstable = [
-        "gitea"
-        "firefly-iii"
-        "firefly-iii-data-importer"
-        "pocket-id"
-        "seerr"
-        "jellyfin"
-        "jellyfin-web"
-        "jellyfin-ffmpeg"
-      ];
+    # sys.overlays.fromInputs = {
+    #   nixpkgs-unstable = [
+    #     "gitea"
+    #     "firefly-iii"
+    #     "firefly-iii-data-importer"
+    #     "pocket-id"
+    #     "seerr"
+    #     "jellyfin"
+    #     "jellyfin-web"
+    #     "jellyfin-ffmpeg"
+    #   ];
 
-      nixpkgs-master = [
-        "immich"
-        "immich-cli"
-        "immich-machine-learning"
-      ];
-    };
+    #   nixpkgs-master = [
+    #     "immich"
+    #     "immich-cli"
+    #     "immich-machine-learning"
+    #   ];
+    # };
   };
 
-  /*
-    paperlessBuildWorkaround = {
-      nixpkgs.overlays = [
-        (_final: prev: {
-          "paperless-ngx" = prev."paperless-ngx".overrideAttrs (_old: {
-            doCheck = false;
-            doInstallCheck = false;
-          });
-        })
-      ];
-    };
-  */
+  # paperlessBuildWorkaround = {
+  #   nixpkgs.overlays = [
+  #     (_final: prev: {
+  #       "paperless-ngx" = prev."paperless-ngx".overrideAttrs (_old: {
+  #         doCheck = false;
+  #         doInstallCheck = false;
+  #       });
+  #     })
+  #   ];
+  # };
 
   mkMicrovm =
     modules:

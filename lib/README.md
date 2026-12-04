@@ -6,6 +6,21 @@ Reusable Nix functions and data shared across the configuration.
 
 ______________________________________________________________________
 
+### codex-generators.nix
+
+Wraps the selected Home Manager input's mutable configuration merger with
+ownership and POSIX ACL preservation and conflict checks. Only the native
+[Codex module](../home/programs/codex.nix) receives this repair; other programs
+keep the upstream generator. Script replacements must each match exactly once
+so input updates fail visibly when the repair needs review.
+
+The [Codex mutable-settings check](../tests/codex-mutable-settings.nix) exercises
+the generated activation script with temporary public fixtures. See the
+[Codex configuration notes](../home/README.md#codex) for directory behavior,
+concurrent-writer limits and validation commands.
+
+______________________________________________________________________
+
 ### user-registry.nix
 
 Normalizes role-keyed `VARS.users` metadata for the user-option, account, and
