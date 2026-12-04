@@ -107,7 +107,15 @@ class ProtocolTests(unittest.TestCase):
             password = root / "password"
             password.write_text("disposable-fixture-password")
             repo = root / "repository"
-            admin = ["restic", "--repo", str(repo), "--password-file", str(password)]
+            admin = [
+                "restic",
+                "--cache-dir",
+                str(root / "admin-cache"),
+                "--repo",
+                str(repo),
+                "--password-file",
+                str(password),
+            ]
             subprocess.run([*admin, "init"], check=True, capture_output=True)
             identity = json.loads(subprocess.check_output([*admin, "cat", "config"]))[
                 "id"
