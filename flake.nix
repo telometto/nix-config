@@ -178,10 +178,9 @@
           inherit nixpkgs system;
         };
 
-        codex-adapter = import ./tests/codex-check.nix {
+        codex-mutable-settings = import ./tests/codex-mutable-settings.nix {
           inherit nixpkgs system;
-          hmStable = inputs.hm-stable;
-          hmMaster = inputs.hm-master;
+          homeManager = inputs.hm-stable;
         };
 
         package-scopes =
