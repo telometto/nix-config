@@ -19,6 +19,7 @@ in
     extraFlags = [
       "--server.http.listen-addr=127.0.0.1:12345"
       "--disable-reporting"
+      "--stability.level=experimental" # Required by loki.write's WAL.
     ];
   };
   environment.etc."alloy/crowdsec.alloy".text = ''
