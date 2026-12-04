@@ -180,9 +180,9 @@ let
       overlayFunctionsAdd =
         builtins.length extra.sys.overlays.custom == builtins.length desktop.sys.overlays.custom + 1;
       overlaySelectionsAdd =
-        lib.all (
-          name: lib.elem name extra.sys.overlays.fromInputs.nixpkgs-unstable
-        ) desktop.sys.overlays.fromInputs.nixpkgs-unstable
+        lib.all (name: lib.elem name extra.sys.overlays.fromInputs.nixpkgs-unstable) (
+          desktop.sys.overlays.fromInputs.nixpkgs-unstable or [ ]
+        )
         && lib.elem "role-defaults-fixture" extra.sys.overlays.fromInputs.nixpkgs-unstable;
       inactiveRolesAddNothing =
         inactive.environment.systemPackages == [ ]

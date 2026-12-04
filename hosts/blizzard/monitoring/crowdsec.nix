@@ -1,8 +1,6 @@
 { config, pkgs, ... }:
 let
-  csConfig =
-    (pkgs.formats.yaml { }).generate "crowdsec.yaml"
-      config.services.crowdsec.settings.general;
+  csConfig = "${config.services.crowdsec.settings.config.config_paths.config_dir}/config.yaml";
 in
 {
   # Investigation storage is local-only. No raw HTTP access logs are forwarded:
@@ -21,6 +19,7 @@ in
     extraFlags = [
       "--server.http.listen-addr=127.0.0.1:12345"
       "--disable-reporting"
+      "--stability.level=experimental" # Required by loki.write's WAL.
     ];
   };
   environment.etc."alloy/crowdsec.alloy".text = ''
@@ -75,7 +74,7 @@ in
       StateDirectory = "crowdsec-alert-archive";
       StateDirectoryMode = "0700";
       # cscli opens the engine database through SQLite, including its WAL/SHM.
-      ReadWritePaths = [ (builtins.dirOf config.services.crowdsec.settings.general.db_config.db_path) ];
+      ReadWritePaths = [ (builtins.dirOf config.services.crowdsec.settings.config.db_config.db_path) ];
       ExecStart = "${pkgs.python3}/bin/python3 ${../../../packages/crowdsec-observability/alerts.py} /var/lib/crowdsec-alert-archive/seen.sqlite ${config.services.crowdsec.package}/bin/cscli ${csConfig}";
       NoNewPrivileges = true;
       ProtectSystem = "strict";

@@ -1,13 +1,12 @@
 """Exercise the runtime writer with synthetic public keys only."""
 
-from pathlib import Path
 import resource
 import signal
 import subprocess
 import sys
 import tempfile
 import unittest
-
+from pathlib import Path
 
 WRITER = Path(sys.argv.pop(1))
 SERVER = "blizzard.example.invalid"

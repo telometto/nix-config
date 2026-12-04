@@ -112,6 +112,8 @@ in
 
       fzf = {
         enable = lib.mkDefault true;
+        # Atuin already owns Ctrl-R; keep fzf's other shell bindings.
+        historyWidget.command = lib.mkIf config.programs.atuin.enable (lib.mkDefault "");
         tmux.enableShellIntegration = lib.mkDefault true;
       };
 

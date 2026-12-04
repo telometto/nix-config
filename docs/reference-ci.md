@@ -43,9 +43,11 @@ Nix and reports whether it is missing, invalid, or lacks push access.
 `auto-format.yml` also uses `PAT_TOKEN` for checkout and formatting pushes so
 validation runs automatically on the corrected commit. Formatting commits do
 not include a CI skip marker. The formatter runs when supported source files
-or `flake.lock` change, since lock updates can change formatter versions even
-when no source files change. A follow-up run stops without committing when
-the files are already formatted.
+(including Python), `ruff.toml`, or `flake.lock` change, since lock updates can
+change formatter versions even when no source files change. Formatter failures
+fail the job before any commit or push. A follow-up run stops without committing
+when the files are already formatted. `ruff.toml` keeps the Python lint rule
+selection explicit across formatter upgrades.
 
 ______________________________________________________________________
 
@@ -158,10 +160,9 @@ lock-update workflow continues to require this check on the exact PR head SHA.
 
 The separate host and Home Manager validation workflow remains in place.
 Daily health-check host builds supplement the nightly explicit check builds.
-Auto-format's Python filter omission, tolerated formatter failures, and bot
-commits that do not trigger another CI run make it insufficient as a strict
-formatting gate. Conditional Flake Check therefore builds the formatting check
-when relevant changes select it.
+Conditional Flake Check independently builds the formatting check against the
+tracked PR snapshot when relevant changes select it, even when Auto Format
+succeeds.
 
 For local classifier and gate validation without Nix or the private input:
 
@@ -172,8 +173,10 @@ git diff --check
 
 These tests cover real multi-commit Git histories, divergent PR bases, renames,
 deletions, missing history, conservative selection, future check discovery, and
-final-gate success/failure behavior. They do not validate Linux Nix evaluation,
-builds, credentials, or runner behavior; use current CI for that evidence.
+final-gate success/failure behavior. They also execute Auto Format's shell step
+to verify formatter failure propagation and success without changes. They do not
+validate Linux Nix evaluation, builds, credentials, or runner behavior; use
+current CI for that evidence.
 Parallelism may reduce wall time but can increase runner minutes. No timing
 improvement has been measured for this workflow.
 
