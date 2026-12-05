@@ -293,3 +293,5 @@ explicitly waived baseline observation.
 
 Documentation may merge independently because it changes no runtime state.
 Runtime implementation must retain the dependency and observation order above.
+
+R-14 now has a [source persistence manifest and recovery design](persistence-recovery-design.md). Recovery objectives, authorized topology and a public-only lab need selection; no installer, tmpfs/noexec policy or physical migration is implemented.
