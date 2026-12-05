@@ -24,7 +24,7 @@ let
     self:
     (import (pkgs.path + "/nixos/lib/eval-config.nix") {
       inherit pkgs;
-        specialArgs.inputs = { inherit self; };
+      specialArgs.inputs = { inherit self; };
       modules = [ ../modules/core/configuration-revision.nix ];
     }).config.system.configurationRevision;
   cases = {
