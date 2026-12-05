@@ -4,7 +4,6 @@ import argparse
 import json
 import os
 import re
-import shlex
 import stat
 import subprocess
 import sys
@@ -14,6 +13,7 @@ MAX_LINE = 65536
 HEADER = re.compile(
     r"^(?:node=\S+ )?type=SYSCALL msg=audit\(([0-9]+\.[0-9]+):([0-9]+)\): (.*)$"
 )
+TOKEN = re.compile(r'([^"\s=]+)(?:=(?:"([^"]*)"|([^"\s]*)))?(?:\s+|$)')
 NUMBERS = ("pid", "ppid", "uid", "euid", "auid", "ses", "syscall", "exit")
 KERNEL = {
     "enabled": "kernel_enabled",
@@ -45,7 +45,18 @@ def execution_record(line, key):
     match = HEADER.fullmatch(line)
     if not match:
         return None
-    fields = dict(part.split("=", 1) for part in shlex.split(match[3]) if "=" in part)
+    # audit_log_n_string quotes literal bytes without shell escaping.
+    fields = {}
+    position = 0
+    while position < len(match[3]):
+        token = TOKEN.match(match[3], position)
+        if token is None:
+            raise ValueError
+        name, quoted, bare = token.groups()
+        # Unkeyed LSM annotations, such as (enforce), are not fields.
+        if quoted is not None or bare is not None:
+            fields[name] = quoted if quoted is not None else bare
+        position = token.end()
     if fields.get("key") != key:
         return None
     record = {"event": "execution", "audit_time": match[1], "serial": int(match[2])}

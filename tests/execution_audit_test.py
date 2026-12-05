@@ -57,6 +57,10 @@ class ExecutionTests(unittest.TestCase):
         self.assertEqual(stream(enriched), stream(SYSCALL))
         self.assertNotIn("SECRET", json.dumps(stream(enriched)))
 
+    def test_native_subject_annotations_do_not_drop_execution(self):
+        data = SYSCALL.replace(b"key=", b"subj=public-profile (enforce) key=")
+        self.assertEqual(stream(data), stream(SYSCALL))
+
     def test_failed_exec_and_hex_executable(self):
         record = stream(
             SYSCALL.replace(b"success=yes exit=0", b"success=no exit=-13").replace(
@@ -66,6 +70,53 @@ class ExecutionTests(unittest.TestCase):
         self.assertEqual(record["success"], "no")
         self.assertEqual(record["exit"], -13)
         self.assertEqual(record["exe"], "/bin/tool")
+
+    def test_native_quoted_values_preserve_literal_bytes(self):
+        original_exe = b"/nix/store/public-tool/bin/tool"
+        for name in (b"public\\tool", b"public\\\\tool", b"public\\", b"public'tool"):
+            for field, original in ((b"comm", b"SECRET"), (b"exe", original_exe)):
+                value = name if field == b"comm" else b"/tmp/" + name
+                data = SYSCALL.replace(
+                    field + b'="' + original + b'"', field + b'="' + value + b'"'
+                )
+                expected_exe = original_exe if field == b"comm" else value
+                for suffix in (b"", b'\x1dUID="SECRET" exe="/untrusted"'):
+                    with self.subTest(field=field, name=name, suffix=suffix):
+                        records = stream(data.rstrip(b"\n") + suffix + b"\n")
+                        self.assertEqual([r["event"] for r in records], ["execution"])
+                        self.assertEqual(records[0]["exe"], expected_exe.decode())
+                        self.assertNotIn("SECRET", json.dumps(records))
+
+    def test_hex_executable_preserves_native_string_bytes(self):
+        for exe in (
+            b"/tmp/public\\\\tool",
+            b"/tmp/public\\",
+            b"/tmp/public tool",
+            b'/tmp/public"tool',
+        ):
+            with self.subTest(exe=exe):
+                records = stream(
+                    SYSCALL.replace(
+                        b'"/nix/store/public-tool/bin/tool"', exe.hex().upper().encode()
+                    )
+                )
+                self.assertEqual(records[0]["event"], "execution")
+                self.assertEqual(records[0]["exe"], exe.decode())
+                self.assertNotIn("SECRET", json.dumps(records))
+
+    def test_malformed_native_quotes_drop_without_input_and_resume(self):
+        for original, malformed in (
+            (b'comm="SECRET"', b'comm="SECRET'),
+            (b'"/nix/store/public-tool/bin/tool"', b'"/tmp/SECRET'),
+            (b'"/nix/store/public-tool/bin/tool"', b'"/tmp/SECRET"suffix'),
+        ):
+            with self.subTest(malformed=malformed):
+                records = stream(SYSCALL.replace(original, malformed) + SYSCALL)
+                self.assertEqual(
+                    [r["event"] for r in records], ["execution_audit_drop", "execution"]
+                )
+                self.assertEqual(records[0]["reason"], "malformed_record")
+                self.assertNotIn("SECRET", json.dumps(records))
 
     def test_bad_records_never_echo_input_and_resume_after_oversize(self):
         records = stream(
