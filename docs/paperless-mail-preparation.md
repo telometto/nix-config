@@ -23,6 +23,13 @@ the same key. The existing VM SOPS key declaration restarts the ordered key
 gates and application services on rotation. OCR/consumer private networking
 is retained; the native task queue retains the network access needed for mail.
 
+The key file can also be provisioned independently. The renderer requires the
+SOPS installation service only when that service exists and supplies the
+selected regular secret. SOPS activation-script mode, early user secrets and
+independently provisioned files add no SOPS service dependency. For another
+service that creates the key asynchronously, configure the renderer's
+`after`/`requires` ordering against that provider.
+
 The renderer accepts one nonempty UTF-8 line, with an optional final line
 terminator. It escapes shell and systemd double-quoted metacharacters, writes
 an atomic mode-0640 generation, and preserves the previous complete file on

@@ -7,6 +7,13 @@
 let
   cfg = config.sys.services.paperless;
   traefikLib = import ../../lib/traefik.nix { inherit lib; };
+  # User secrets are installed before services; regular secrets may need a producer unit.
+  sopsProvidesKey = lib.any (
+    secret: secret.path == cfg.secretKeyFile && !(secret.neededForUsers or false)
+  ) (lib.attrValues (config.sops.secrets or { }));
+  keyFileUnits = lib.optional (
+    sopsProvidesKey && config.systemd.services ? sops-install-secrets
+  ) "sops-install-secrets.service";
   secretConsumers = [
     "paperless-secret-key"
     "paperless-scheduler"
@@ -22,6 +29,7 @@ let
     source = cfg.secretKeyFile;
     group = config.services.paperless.group;
     requiredBy = map (name: "${name}.service") secretConsumers;
+    requiredUnits = keyFileUnits;
   };
 in
 {

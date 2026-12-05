@@ -186,6 +186,7 @@
 
         paperless-preparation = import ./tests/paperless-preparation.nix {
           pkgs = nixpkgs.legacyPackages.${system};
+          sopsModule = inputs.sops-nix.nixosModules.sops;
         };
 
         package-scopes =

@@ -1,4 +1,4 @@
-{ pkgs }:
+{ pkgs, sopsModule }:
 let
   inherit (pkgs) lib;
   evaluateWith =
@@ -41,6 +41,80 @@ let
       secretKeyFile = null;
     };
   };
+  evaluateWithSops =
+    useSystemdActivation: extraModules:
+    evaluateWith { paperless.enable = true; } (
+      [
+        sopsModule
+        (
+          { config, ... }:
+          {
+            sys.services.paperless.secretKeyFile = lib.mkDefault config.sops.secrets."paperless/key".path;
+            sops = {
+              inherit useSystemdActivation;
+              # Exercise the locked module's actual producer selection without secrets or SOPS tooling.
+              package = pkgs.coreutils;
+              validationPackage = pkgs.coreutils;
+              validateSopsFiles = false;
+              defaultSopsFile = pkgs.writeText "paperless-synthetic-secrets.yaml" ''
+                paperless:
+                  key: synthetic-placeholder
+              '';
+              secrets."paperless/key" = { };
+            };
+          }
+        )
+      ]
+      ++ extraModules
+    );
+  activationScript = evaluateWithSops false [ ];
+  systemdSops = evaluateWithSops true [ ];
+  unrelatedSops = evaluateWithSops true [
+    { sys.services.paperless.secretKeyFile = "/run/independent/paperless-key"; }
+  ];
+  noSopsSecrets = evaluateWithSops true [
+    {
+      sops.secrets = lib.mkForce { };
+      sys.services.paperless.secretKeyFile = "/run/independent/paperless-key";
+    }
+  ];
+  earlySopsKey = evaluateWithSops true [
+    {
+      sops.secrets = {
+        "paperless/key".neededForUsers = true;
+        "unrelated/key" = { };
+      };
+    }
+  ];
+  sopsUnit = "sops-install-secrets.service";
+  hasNoSopsDependency =
+    configuration:
+    let
+      service = configuration.systemd.services.paperless-secret-environment;
+    in
+    !(lib.elem sopsUnit service.requires) && !(lib.elem sopsUnit service.after);
+  providerContracts = {
+    independentFile =
+      !(configured.systemd.services ? sops-install-secrets) && hasNoSopsDependency configured;
+    activationScript =
+      !activationScript.sops.useSystemdActivation
+      && activationScript.system.activationScripts.setupSecrets.text != ""
+      && !(activationScript.systemd.services ? sops-install-secrets)
+      && hasNoSopsDependency activationScript;
+    systemdSops =
+      systemdSops.systemd.services ? sops-install-secrets
+      && lib.elem sopsUnit systemdSops.systemd.services.paperless-secret-environment.requires
+      && lib.elem sopsUnit systemdSops.systemd.services.paperless-secret-environment.after;
+    unrelatedSops =
+      unrelatedSops.systemd.services ? sops-install-secrets && hasNoSopsDependency unrelatedSops;
+    noSopsSecrets =
+      !(noSopsSecrets.systemd.services ? sops-install-secrets) && hasNoSopsDependency noSopsSecrets;
+    earlySopsKey =
+      earlySopsKey.systemd.services ? sops-install-secrets && hasNoSopsDependency earlySopsKey;
+  };
+  failedProviderContracts = builtins.attrNames (
+    lib.filterAttrs (_: passed: !passed) providerContracts
+  );
   path = "/run/paperless-secret-environment/environment";
   consumers = [
     "paperless-secret-key"
@@ -70,6 +144,8 @@ let
     };
   };
 in
+assert lib.assertMsg (failedProviderContracts == [ ])
+  "Paperless key-file provider contracts failed: ${lib.concatStringsSep ", " failedProviderContracts}";
 assert lib.elem "paperless-exporter.service"
   exporter.systemd.services.paperless-secret-environment.requiredBy;
 assert

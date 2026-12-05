@@ -6,6 +6,7 @@
   source,
   group,
   requiredBy,
+  requiredUnits ? [ ],
 }:
 let
   directory = "${name}-secret-environment";
@@ -19,8 +20,8 @@ in
     # Management and exporter commands must retain this file when app units stop.
     partOf = [ ];
     before = requiredBy;
-    after = [ "sops-install-secrets.service" ];
-    requires = [ "sops-install-secrets.service" ];
+    after = requiredUnits;
+    requires = requiredUnits;
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
