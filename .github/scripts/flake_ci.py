@@ -13,6 +13,7 @@ SYSTEM = "x86_64-linux"
 LIFECYCLE = "microvm-lifecycle"
 CROWDSEC = {"crowdsec-http", "crowdsec-observability"}
 ARCHIVE = {"security-log-archive", "security-log-archive-runtime"}
+DOWNLOADERS = {"downloader-sandbox", "downloader-sandbox-runtime"}
 MATRIX = {
     "matrix-baseline",
     "matrix-whatsapp-bridge",
@@ -45,11 +46,15 @@ CHECKS = {
     "user-accounts",
     "victoriametrics",
     *ARCHIVE,
+    *DOWNLOADERS,
 }
 # Exact file mappings only: new files under auto-loaded trees default to full.
 # Shared Traefik, Cloudflared, Prometheus, Grafana, loaders, lib helpers, and
 # common VM infrastructure deliberately remain unmapped.
 DEPENDENCIES = {
+    "lib/downloader-service-sandbox.nix": DOWNLOADERS,
+    "modules/services/qbittorrent.nix": DOWNLOADERS,
+    "modules/services/sabnzbd.nix": DOWNLOADERS,
     "tests/architecture-inventory-check.nix": {"architecture-inventory"},
     "tests/host_workflows.py": {"architecture-inventory"},
     "modules/security/kwallet-tpm.nix": {"kwallet-tpm"},
