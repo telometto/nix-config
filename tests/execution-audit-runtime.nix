@@ -1,6 +1,13 @@
 # Disposable kernel integration only. No host audit data or private inputs.
 { pkgs }:
 let
+  collector = pkgs.callPackage ../packages/execution-audit { };
+  pressure = "${pkgs.python3}/bin/python3 -B ${./execution_audit_pressure.py}";
+  recovered =
+    pkgs.runCommand "execution-audit-recovery-marker" { nativeBuildInputs = [ pkgs.stdenv.cc ]; }
+      ''
+        $CC -x c ${pkgs.writeText "marker.c" "int main(void) { return 0; }"} -o "$out"
+      '';
   probe = pkgs.writeText "execution-audit-probe.py" ''
     import os
     fd = os.open("${pkgs.coreutils}/bin/true", os.O_RDONLY)
@@ -12,6 +19,7 @@ pkgs.testers.runNixOSTest {
   nodes.machine = {
     imports = [ ../modules/security/execution-audit.nix ];
     system.stateVersion = "26.11";
+    environment.etc."execution-audit-fixture".text = "public-synthetic-fixture\n";
     sys.security.executionAudit = {
       enable = true;
       scope = "all";
@@ -35,6 +43,16 @@ pkgs.testers.runNixOSTest {
   };
   testScript = ''
     import json
+
+    status_command = "${collector}/bin/execution-audit status --auditctl ${pkgs.lib.getExe' pkgs.audit "auditctl"} --state "
+
+    def read_status(path: str = "/run/audit/auditd.state") -> dict:
+        return json.loads(machine.succeed(status_command + path))
+
+    def request_status() -> dict:
+        machine.succeed("auditctl --signal state")
+        machine.wait_until_succeeds("test -s /run/audit/auditd.state", timeout=30)
+        return read_status()
 
     start_all()
     machine.wait_for_unit("auditd.service")
@@ -63,5 +81,54 @@ pkgs.testers.runNixOSTest {
         assert status["active_plugins"] >= 1 and status["dispatcher_overflow"] == 0
         assert status["dispatcher_limit"] == 8192
         assert 0 < status["dispatcher_peak"] <= status["dispatcher_limit"]
+
+    with subtest("blocked plugin exposes overflow and resumes actual delivery"):
+        # Keep auditd running: only its disposable plugin descendants stop.
+        machine.succeed("systemctl stop execution-audit-status.timer")
+        try:
+            machine.succeed("${pressure} stop $(systemctl show auditd.service --property=MainPID --value)")
+            machine.succeed("timeout 90 ${pressure} flood ${pkgs.coreutils}/bin/true 2000")
+            for attempt in range(30):
+                pressure_status = request_status()
+                if pressure_status.get("dispatcher_overflow") == 1:
+                    break
+                machine.sleep(1)
+            assert pressure_status["status_complete"] == 1
+            assert pressure_status["dispatcher_overflow"] == 1
+            assert pressure_status["kernel_lost"] >= 0
+            assert pressure_status["active_plugins"] >= 1
+            assert 0 < pressure_status["dispatcher_peak"] <= pressure_status["dispatcher_limit"]
+        finally:
+            machine.succeed("${pressure} resume")
+        for attempt in range(30):
+            drained = request_status()
+            if drained.get("dispatcher_depth", 8192) < 128 and drained.get("kernel_backlog", 8192) < 128:
+                break
+            machine.sleep(1)
+        assert drained["status_complete"] == 1
+        assert drained["dispatcher_depth"] < 128 and drained["kernel_backlog"] < 128, drained
+        machine.succeed("runuser -u execution-fixture -- ${recovered}")
+        select = "journalctl --quiet --no-pager -o cat _SYSTEMD_UNIT=auditd.service SYSLOG_IDENTIFIER=execution-audit"
+        machine.wait_until_succeeds(select + " | grep -Fq execution-audit-recovery-marker", timeout=120)
+        # Sticky overflow evidence must not silently become an invented zero.
+        assert request_status()["dispatcher_overflow"] == 1
+
+    with subtest("native kernel status stays incomplete for unusable dispatcher state"):
+        path = "/run/execution-audit-fixture-incomplete.state"
+        machine.succeed("printf '%s' 'unsupported synthetic dispatcher state' > " + path)
+        incomplete = read_status(path)
+        assert incomplete["kernel_enabled"] == 1
+        assert incomplete["status_complete"] == 0 and incomplete["state_fresh"] == 1
+        assert "dispatcher_overflow" not in incomplete
+        machine.succeed("cp /run/audit/auditd.state " + path)
+        machine.succeed("touch -d @1 " + path)
+        stale = read_status(path)
+        assert stale["status_complete"] == 0 and stale["state_fresh"] == 0
+        assert "dispatcher_overflow" not in stale
+        machine.succeed("rm " + path)
+        missing = read_status(path)
+        assert missing["status_complete"] == 0 and missing["state_fresh"] == 0
+        assert missing["kernel_enabled"] == 1
+        assert "dispatcher_overflow" not in missing
   '';
 }

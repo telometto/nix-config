@@ -117,6 +117,18 @@ with `kernel_lost=0` and `dispatcher_overflow=0`.
 This is synthetic CI evidence, not workload sizing or a live acceptance record.
 The VM has not run locally because `/dev/kvm` is unavailable.
 
+The extended public fixture also stops only the disposable audit daemon's
+plugin descendants, bounds synthetic execution pressure, and requires a reported
+dispatcher overflow followed by delivery of a previously unused executable
+after resumption. Cleanup resumes saved processes even on test failure and
+checks process start identity before signalling. Normal-boot zero-loss
+assertions remain required before fault injection. Separate fresh-but-unsupported,
+stale and missing synthetic dispatcher files must retain native kernel status
+while reporting incomplete coverage without invented dispatcher zeros.
+The expanded system/driver builds and type/lint checks pass; full execution of
+these new fault cases remains pending KVM CI. This is fault visibility evidence,
+not a production capacity or zero-loss guarantee.
+
 Before a separately authorized deployment:
 
 1. Choose host/guest coverage and raw-argument privacy/readership/retention.
