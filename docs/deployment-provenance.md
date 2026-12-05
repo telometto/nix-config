@@ -4,6 +4,10 @@ Status: source implementation prepared, 2026-12-05. Runtime image acceptance
 and a real deployment record remain unverified. R-12 consumes this contract;
 no deployment is required to review or test it.
 
+[R-12 preparation](controlled-deployment.md) now consumes this contract with a
+pinned deployment declaration, explicit CI checks and a target-free prepared
+record command. It does not establish successful deployment or recovery.
+
 ## Deployment record version 1
 
 The canonical [JSON schema](../lib/deployment-record.schema.json) defines a

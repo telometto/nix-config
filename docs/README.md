@@ -81,6 +81,7 @@ flowchart LR
   Password, SSH key, SOPS recipient, and service secret lifecycle policy
 - [roadmap.md](roadmap.md) —
   Curated repo-wide initiatives, priorities, dependencies, relevant paths, and planning links
+- [controlled-deployment.md](controlled-deployment.md) — Pinned deploy-rs preparation, R-09 records, CI boundaries and R-12 acceptance decisions
 - [crowdsec-observability.md](crowdsec-observability.md) —
   Source/decision investigation, local security-event retention, bouncer reporting and health alerts
 - [crowdsec-http-detection.md](crowdsec-http-detection.md) —
