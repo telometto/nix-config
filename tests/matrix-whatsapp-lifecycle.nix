@@ -169,7 +169,8 @@ pkgs.testers.runNixOSTest {
         # Each fault is independent. Successful starts also count toward the
         # native limit; do not carry a previous scenario's rapid rotations into
         # the next one or weaken the production rate limits in this fixture.
-        machine.succeed("systemctl reset-failed mautrix-whatsapp-db-init.service mautrix-whatsapp-registration.service mautrix-whatsapp.service mautrix-whatsapp-stack-reconcile.service")
+        participants = units + ["mautrix-whatsapp-stack-reconcile"]
+        machine.succeed("systemctl reset-failed " + " ".join(unit + ".service" for unit in participants))
 
     with subtest("first boot and actual registration permissions"):
         healthy()
