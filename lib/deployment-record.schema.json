@@ -153,7 +153,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^[a-z0-9.-]+(?::[0-9]+)?/[a-zA-Z0-9._/-]+@sha256:[0-9a-f]{64}$"
+            "pattern": "^[a-z0-9.-]+(?::[0-9]+)?/[a-zA-Z0-9._/-]+(?::[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$"
           }
         }
       },
@@ -405,7 +405,7 @@
           },
           "manifest": {
             "type": "string",
-            "pattern": "^[a-z0-9.-]+(?::[0-9]+)?/[a-zA-Z0-9._/-]+@sha256:[0-9a-f]{64}$"
+            "pattern": "^[a-z0-9.-]+(?::[0-9]+)?/[a-zA-Z0-9._/-]+(?::[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$"
           },
           "platformDigest": {
             "type": "string",
@@ -673,8 +673,20 @@
       },
       "then": {
         "properties": {
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "rollback": {
             "properties": {
+              "toplevel": {
+                "type": "string",
+                "pattern": "^/nix/store/[0-9a-z]{32}-[^/\\s]+$"
+              },
+              "generation": {
+                "type": "integer",
+                "minimum": 1
+              },
               "result": {
                 "const": "pass"
               },
