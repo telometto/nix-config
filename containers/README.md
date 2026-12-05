@@ -46,7 +46,8 @@ flowchart LR
 
 ______________________________________________________________________
 
-Image defaults and explicit overrides use reviewed manifest digests. See the
+Image defaults and explicit overrides require fully qualified registry/repository
+references with reviewed manifest digests. See the
 [OCI inventory and update policy](../docs/deployment-provenance.md#oci-inventory-and-updates);
 new Immich versions require a matching version/backend pin.
 

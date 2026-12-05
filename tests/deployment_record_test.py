@@ -22,6 +22,9 @@ class RecordContract(unittest.TestCase):
         cls.example = json.loads(
             (ROOT / "docs/examples/deployment-record.json").read_text()
         )
+        cls.image_references = json.loads(
+            (ROOT / "tests/oci-image-references.json").read_text()
+        )
 
     def rolled_back_record(self):
         record = copy.deepcopy(self.example)
@@ -162,25 +165,15 @@ class RecordContract(unittest.TestCase):
                 record["rollback"]["result"] = result
                 self.assertEqual(self.module.validate(record), [])
 
-    def test_digest_qualified_images_accept_optional_tags(self):
-        for repository in [
-            "docker.io/ollama/ollama",
-            "docker.io/ollama/ollama:latest",
-            "registry.example.test:5000/team/image:release_1.2-3",
-        ]:
-            with self.subTest(repository=repository):
-                record = self.image_record(repository + "@sha256:" + "0" * 64)
+    def test_image_fields_accept_fully_qualified_digest_references(self):
+        for reference in self.image_references["accepted"]:
+            with self.subTest(reference=reference):
+                record = self.image_record(reference)
                 self.assertEqual(self.module.validate(record), [])
 
-    def test_image_fields_reject_mutable_or_malformed_references(self):
+    def test_image_fields_reject_short_mutable_or_malformed_references(self):
         record = self.image_record("docker.io/ollama/ollama@sha256:" + "0" * 64)
-        for reference in [
-            "docker.io/ollama/ollama:latest",
-            "docker.io/ollama/ollama:latest@sha256:" + "0" * 63,
-            "docker.io/ollama/ollama:latest@sha256:" + "0" * 65,
-            "docker.io/ollama/ollama:latest@sha256:" + "G" * 64,
-            "docker.io/ollama/ollama:@sha256:" + "0" * 64,
-        ]:
+        for reference in self.image_references["rejected"]:
             for field in ["intended", "observedContainers"]:
                 with self.subTest(reference=reference, field=field):
                     bad = copy.deepcopy(record)

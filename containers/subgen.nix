@@ -4,7 +4,7 @@
 { lib, config, ... }:
 let
   images = import ../lib/oci-images.nix;
-  pinnedImage = lib.types.strMatching ".+@sha256:[0-9a-f]{64}";
+  pinnedImage = lib.types.strMatching (import ../lib/oci-image-reference.nix);
   mediaStorage = import ../vms/media-storage.nix;
   cfg = config.services.subgen-container;
   hasPlex = cfg.plexServer != null;
@@ -41,7 +41,7 @@ in
     image = lib.mkOption {
       type = lib.types.nullOr pinnedImage;
       default = null;
-      description = "Container image to use. Defaults to the reviewed AMD or CPU digest from lib/oci-images.json. Overrides must be digest qualified.";
+      description = "Container image to use. Defaults to the reviewed AMD or CPU digest from lib/oci-images.json. Overrides must be fully qualified and digest qualified.";
     };
 
     whisperModel = lib.mkOption {

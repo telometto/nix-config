@@ -2,16 +2,17 @@
 let
   inherit (pkgs) lib;
   pins = import ../lib/oci-images.nix;
-  pinned = value: builtins.match ".+@sha256:[0-9a-f]{64}" value != null;
-  evaluate =
-    name: settings:
+  pinned = value: builtins.match (import ../lib/oci-image-reference.nix) value != null;
+  references = builtins.fromJSON (builtins.readFile ./oci-image-references.json);
+  evaluateModule =
+    module: settings:
     (lib.evalModules {
       specialArgs = {
         inherit pkgs;
         consts = import ../lib/constants.nix;
       };
       modules = [
-        ../containers/${name}.nix
+        module
         ({ lib, ... }: {
           options = {
             assertions = lib.mkOption {
@@ -23,6 +24,22 @@ let
               default = "/synthetic-home";
             };
             systemd = lib.mkOption {
+              type = lib.types.attrs;
+              default = { };
+            };
+            system = lib.mkOption {
+              type = lib.types.attrs;
+              default = { };
+            };
+            networking = lib.mkOption {
+              type = lib.types.attrs;
+              default = { };
+            };
+            boot = lib.mkOption {
+              type = lib.types.attrs;
+              default = { };
+            };
+            virtualisation.docker = lib.mkOption {
               type = lib.types.attrs;
               default = { };
             };
@@ -39,10 +56,37 @@ let
               default = { };
             };
           };
-          config.services = settings;
+          config = settings;
         })
       ];
     }).config;
+  evaluate = name: settings: evaluateModule ../containers/${name}.nix { services = settings; };
+  evaluateService =
+    name: settings:
+    (evaluateModule ../modules/services/${name}.nix { sys.services.${name} = settings; })
+    .sys.services.${name};
+  imageConsumers =
+    map
+      (
+        name: reference:
+        (evaluate name {
+          "${name}-container" = {
+            enable = true;
+            image = reference;
+          };
+        }).services."${name}-container".image
+      )
+      [
+        "ollama"
+        "subgen"
+        "nominatim"
+        "immich-machine-learning"
+      ]
+    ++ map (name: reference: (evaluateService name { image = reference; }).image) [
+      "brave"
+      "firefox"
+    ]
+    ++ [ (reference: (evaluateService "trigger" { images.redis = reference; }).images.redis) ];
   imagesOf =
     cfg: map (c: c.containerConfig.image) (builtins.attrValues cfg.virtualisation.quadlet.containers);
   containerCases = [
@@ -91,4 +135,13 @@ in
   immutableOverride = imagesOf override == [ pins.ollama-rocm ];
   mutableOverrideRejected =
     !(builtins.tryEval (builtins.deepSeq (imagesOf badOverride) true)).success;
+  qualifiedOverridesAccepted = builtins.all (
+    consumer: builtins.all (reference: consumer reference == reference) references.accepted
+  ) imageConsumers;
+  shortAndMalformedOverridesRejected = builtins.all (
+    consumer:
+    builtins.all (
+      reference: !(builtins.tryEval (builtins.deepSeq (consumer reference) true)).success
+    ) references.rejected
+  ) imageConsumers;
 }

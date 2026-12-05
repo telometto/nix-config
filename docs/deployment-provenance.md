@@ -62,9 +62,14 @@ all four subtitle-pod images and all nine generated Trigger Compose services.
 The existing CPU/ROCm/AMD/CUDA selection is preserved. Immich mappings include
 the pinned public nixpkgs version 3.4.2; an unknown version fails with a request
 for a reviewed pin rather than falling back to a mutable tag. Explicit image
-overrides must also include `@sha256:`. Both intended and observed receipt image
-references accept an optional tag before the digest, so a tag-plus-digest override
-can be recorded verbatim. The digest remains the image identity.
+overrides and both receipt image fields require an explicit registry, repository
+path and `@sha256:` digest. Use a dotted registry name, a registry host with a
+port, or `localhost`; short names such as `redis@sha256:…` and namespace-only
+names such as `library/redis@sha256:…` are rejected. For Docker Hub's official
+images, use `docker.io/library/<image>@sha256:<digest>`.
+An optional tag before the digest can be recorded verbatim. The digest remains
+the image identity. Configuration options and receipts share the canonical
+schema's image-reference pattern through [oci-image-reference.nix](../lib/oci-image-reference.nix).
 Trigger retains its tag selectors for
 known manifest mappings and exposes a complete digest-qualified `images` map
 for a reviewed override. Its supervisor-created workload images and private
