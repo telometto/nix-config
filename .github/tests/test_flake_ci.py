@@ -111,6 +111,9 @@ class SelectionTests(unittest.TestCase):
             "system-loader.nix",
             "lib/traefik.nix",
             "lib/microvm-install-services.nix",
+            "lib/physical-hosts.json",
+            "lib/host-configurations.nix",
+            "vms/validate-vm-outputs.nix",
             "vms/base.nix",
             "modules/core/users.nix",
             "home/programs/fastfetch.nix",
@@ -132,6 +135,20 @@ class SelectionTests(unittest.TestCase):
                 self.assertTrue(plan["evaluate"])
                 self.assertTrue(plan["lifecycle"])
                 self.assertTrue(plan["crowdsec"])
+
+    def test_architecture_inventory_definition_selects_its_check(self):
+        for path in (
+            "tests/architecture-inventory.nix",
+            "tests/architecture-inventory-check.nix",
+            "tests/host_workflows.py",
+        ):
+            with self.subTest(path=path):
+                plan = self.selected(path)
+                self.assertEqual(
+                    set(plan["checks"]), {"architecture-inventory", "formatting"}
+                )
+                self.assertEqual(plan["evaluate"], path.endswith(".nix"))
+                self.assertFalse(plan["full"])
 
     def test_crowdsec_inputs_select_runtime_fixtures(self):
         for path in (

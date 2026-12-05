@@ -84,7 +84,7 @@ ______________________________________________________________________
 |----------|---------|---------|--------------|
 | `auto-format.yml` | PR / push to main / manual | Runs `nix fmt`, commits formatted changes back to the branch, comments on PR, enables auto-merge | Yes — formats in-place |
 | `flake-check.yml` | Every PR / push to main / manual / nightly 02:17 UTC | Classifies the complete diff, evaluates all flake outputs for Nix/shared changes, builds selected checks with lifecycle on a separate runner, and preserves the stable `flake-check` gate; full runs discover and build every declared check | No |
-| `validate-config.yml` | PR / push to main / manual | Discovers hosts via `mkHost` grep, evaluates each host's `config.system.build.toplevel` with `nix eval` in a matrix, and evaluates the Home Manager users attrset | No |
+| `validate-config.yml` | PR / push to main / manual | Reads the public physical-host inventory, evaluates each host's `config.system.build.toplevel` with `nix eval` in a matrix, and evaluates the Home Manager users attrset | No |
 | `change-impact-analysis.yml` | PR | Diffs changed files under `hosts/`, `modules/`, `home/`, `vms/`, `lib/`, `flake.*`, posts impact report as a PR comment | No |
 | `compliance-check.yml` | PR / push / cron Mon 09:00 | Runs `deadnix` and other Nix linters, comments results | No |
 | `doc-drift.yml` | PR | Warns if code changes ship without any `docs/*.md` or `*.md` updates | No |
@@ -253,14 +253,34 @@ These run on every pull request:
 
 The `update-nix-lock.yml` workflow explicitly waits for `flake-check`,
 `discover-hosts`, and every `validate (<hostname>)` matrix job before it
-enables auto-merge on lock-file PRs. Adding a new host to `flake.nix` therefore
+enables auto-merge on lock-file PRs. Adding a new host to `lib/physical-hosts.json` therefore
 automatically extends the gate — no workflow file changes needed.
 
 ______________________________________________________________________
 
 ### Adding a New Host
 
-When a new host is registered in `flake.nix` via `mkHost`, the CI matrix
-workflows (`validate-config.yml`, `health-check.yml`, `update-nix-lock.yml`)
-discover it automatically via a `grep mkHost flake.nix` step. No workflow file
-edits are required.
+Add a unique lowercase hostname to
+[`lib/physical-hosts.json`](../lib/physical-hosts.json). The flake constructs
+physical outputs from this inventory; Configuration Validation, Health Check,
+compliance and impact reports use
+[`discover_hosts.py`](../.github/scripts/discover_hosts.py) rather than parsing
+Nix source. The discovery jobs check out only the helper and public JSON file;
+they need neither Nix nor private-input credentials. Invalid, empty or duplicate
+inventories fail before emitting a matrix. Existing validation/health jobs and
+lock-update gates expand automatically, without workflow edits.
+
+The `architecture-inventory` flake check covers physical/guest output assembly,
+registry/output consistency and the embedded FlareSolverr exception. It runs
+the actual discovery, completeness and impact-report shell blocks against
+synthetic local repositories, including empty inventories and inventory-only
+changes. The Nix contracts also support pure public evaluation:
+
+```bash
+python3 -B -m unittest discover -s .github/tests -v
+nix-instantiate --eval --strict --json tests/architecture-inventory.nix
+```
+
+The existing `role-defaults` check additionally evaluates the real NixOS role
+assertion for neither, desktop-only, server-only and conflicting selections.
+Private host evaluation remains a separate CI responsibility.
