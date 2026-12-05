@@ -55,11 +55,14 @@ def main():
     if MARKER.read_text() != "public-synthetic-fixture\n":
         raise RuntimeError("requires the marked disposable fixture")
     match sys.argv[1]:
-        case "stop":
+        case "stop" | "stop-daemon":
             pid = int(sys.argv[2])
             if pid <= 1:
                 raise ValueError("invalid fixture audit daemon")
-            saved = {str(child): start_time(child) for child in descendants(pid)}
+            if Path(f"/proc/{pid}/comm").read_text().strip() != "auditd":
+                raise RuntimeError("not the fixture audit daemon")
+            targets = [pid] if sys.argv[1] == "stop-daemon" else descendants(pid)
+            saved = {str(child): start_time(child) for child in targets}
             if not saved:
                 raise RuntimeError("fixture plugin descendants not found")
             with SAVED.open("x") as output:

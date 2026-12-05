@@ -123,6 +123,10 @@ dispatcher overflow followed by delivery of a previously unused executable
 after resumption. A separate bounded rate-limit fault must increase the native
 kernel lost counter, restore the previous rate limit in cleanup, and deliver a
 second previously unused executable without resetting the loss evidence.
+Another bounded case pauses only the marked guest's daemon, temporarily uses a
+small kernel backlog with zero backlog waiting, and requires a further native
+loss increase. Cleanup resumes that same daemon and restores both previous
+kernel settings; a third unique executable must reach the journal afterward.
 Cleanup resumes saved processes even on test failure and
 checks process start identity before signalling. Normal-boot zero-loss
 assertions remain required before fault injection. Separate fresh-but-unsupported,

@@ -10,6 +10,7 @@ let
     '';
   recovered = marker "execution-audit-recovery-marker";
   recoveredKernel = marker "execution-audit-kernel-recovery-marker";
+  recoveredBacklog = marker "execution-audit-backlog-recovery-marker";
   probe = pkgs.writeText "execution-audit-probe.py" ''
     import os
     fd = os.open("${pkgs.coreutils}/bin/true", os.O_RDONLY)
@@ -89,12 +90,13 @@ pkgs.testers.runNixOSTest {
         machine.succeed("systemctl stop execution-audit-status.timer")
         try:
             machine.succeed("${pressure} stop $(systemctl show auditd.service --property=MainPID --value)")
-            machine.succeed("timeout 90 ${pressure} flood ${pkgs.coreutils}/bin/true 2000")
-            for attempt in range(30):
+            # Stop as soon as overflow is observed. Small bounded chunks avoid
+            # spending a long time in auditd's full-queue retry path.
+            for attempt in range(12):
+                machine.succeed("timeout 30 ${pressure} flood ${pkgs.coreutils}/bin/true 250")
                 pressure_status = request_status()
                 if pressure_status.get("status_complete") == 1 and pressure_status.get("dispatcher_overflow") == 1:
                     break
-                machine.sleep(1)
             assert pressure_status["status_complete"] == 1
             assert pressure_status["dispatcher_overflow"] == 1
             assert pressure_status["kernel_lost"] >= 0
@@ -131,6 +133,44 @@ pkgs.testers.runNixOSTest {
         after = read_status()
         assert after["kernel_rate_limit"] == previous_rate
         assert after["kernel_lost"] >= limited["kernel_lost"]
+
+    with subtest("bounded kernel backlog pressure preserves loss evidence"):
+        before = read_status()
+        assert before["kernel_rate_limit"] == 0
+        kernel_lines = machine.succeed("auditctl -s").splitlines()
+        previous_wait = int(next(line.split()[1] for line in kernel_lines if line.startswith("backlog_wait_time ")))
+        try:
+            # Zero waiting keeps control commands usable while the disposable
+            # daemon is stopped; both original settings are restored below.
+            machine.succeed("auditctl --backlog_wait_time 0")
+            machine.succeed("auditctl -b 64")
+            machine.succeed("${pressure} stop-daemon $(systemctl show auditd.service --property=MainPID --value)")
+            for attempt in range(8):
+                machine.succeed("timeout 30 ${pressure} flood ${pkgs.coreutils}/bin/true 1000")
+                backlog = read_status()
+                if backlog["kernel_lost"] > before["kernel_lost"]:
+                    break
+            assert backlog["kernel_backlog_limit"] == 64
+            assert backlog["kernel_lost"] > before["kernel_lost"], backlog
+        finally:
+            try:
+                machine.succeed("${pressure} resume")
+            finally:
+                try:
+                    machine.succeed("auditctl -b " + str(before["kernel_backlog_limit"]))
+                finally:
+                    machine.succeed("auditctl --backlog_wait_time " + str(previous_wait))
+        for attempt in range(30):
+            drained = request_status()
+            if drained.get("status_complete") == 1 and drained.get("dispatcher_depth", 8192) < 128 and drained.get("kernel_backlog", 8192) < 128:
+                break
+            machine.sleep(1)
+        assert drained["status_complete"] == 1
+        assert drained["dispatcher_depth"] < 128 and drained["kernel_backlog"] < 128, drained
+        assert drained["kernel_backlog_limit"] == before["kernel_backlog_limit"]
+        assert drained["kernel_lost"] >= backlog["kernel_lost"]
+        machine.succeed("runuser -u execution-fixture -- ${recoveredBacklog}")
+        machine.wait_until_succeeds(select + " | grep -Fq execution-audit-backlog-recovery-marker", timeout=120)
 
     with subtest("native kernel status stays incomplete for unusable dispatcher state"):
         path = "/run/execution-audit-fixture-incomplete.state"
