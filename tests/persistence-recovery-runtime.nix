@@ -12,8 +12,14 @@ let
 in
 pkgs.testers.runNixOSTest {
   name = "persistence-recovery-runtime";
-  nodes.machine = { lib, ... }: {
+  nodes.machine = { config, lib, ... }: {
     system.stateVersion = "26.11";
+    assertions = [
+      {
+        assertion = (config.fileSystems."/srv/r14".device or null) == "/dev/disk/by-label/R14DATA";
+        message = "The recovery fixture requires its retained data filesystem in the effective VM configuration";
+      }
+    ];
     virtualisation = {
       memorySize = 2048;
       diskSize = 4096;
@@ -28,19 +34,19 @@ pkgs.testers.runNixOSTest {
       ];
       vlans = [ ];
       qemu.networkingOptions = lib.mkForce [ "-nic none" ];
+      fileSystems."/srv/r14" = {
+        device = "/dev/disk/by-label/R14DATA";
+        fsType = "ext4";
+        options = [
+          "nofail"
+          "x-systemd.device-timeout=2s"
+        ];
+      };
     };
     boot.loader = {
       grub.enable = lib.mkForce false;
       systemd-boot.enable = true;
       efi.canTouchEfiVariables = false;
-    };
-    fileSystems."/srv/r14" = {
-      device = "/dev/disk/by-label/R14DATA";
-      fsType = "ext4";
-      options = [
-        "nofail"
-        "x-systemd.device-timeout=2s"
-      ];
     };
     users = {
       groups.r14-workload.gid = 31014;
