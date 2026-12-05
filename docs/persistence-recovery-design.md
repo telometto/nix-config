@@ -1,9 +1,11 @@
 # R-14 persistence inventory and recovery design
 
-Status: source-derived inventory and proposed acceptance design, 2026-12-05,
-against main `6e802366a`. No disk, mount, snapshot, key, pool or running host was
-queried or changed. No reinstall, tmpfs root or noexec policy is implemented.
-R-14 is Shaping; recovery objectives and physical storage facts remain unknown.
+Status: source-derived inventory plus a public disposable persistent-root
+recovery baseline, 2026-12-05, based on main `6e802366a`. No actual disk, mount,
+snapshot, identity, pool or running host was queried or changed. The fixture
+uses only its newly generated virtual disks and synthetic data/keys. R-14 is
+In progress; physical recovery objectives and storage facts remain unknown.
+No physical reinstall, tmpfs root or noexec policy is implemented.
 
 ## Current source boundary
 
@@ -90,7 +92,7 @@ No physical device IDs, capacity assumptions or destructive command recipe is
 copied into this proposal. Physical inventory, protected-identity recovery,
 provider scope and destructive steps need their own explicit authorized scope.
 
-## Proposed disposable acceptance sequence
+## Disposable baseline and further acceptance
 
 1. Start with a public-only UEFI fixture, two synthetic virtual disks (replaceable
    OS, retained data), one small stateful workload, synthetic identities and a
@@ -114,22 +116,49 @@ provider scope and destructive steps need their own explicit authorized scope.
    Blizzard compatibility, then the actual Cloud Hypervisor/virtiofs path. Existing
    QEMU/store-on-disk lifecycle tests do not establish that compatibility.
 
-This is a test design, not an implemented/passing fixture or bootable recovery
-artifact. Physical migration follows R-12's controlled rollout/retention/console
-acceptance and R-13's authority/service compatibility evidence. Keep those
-changes separate from the inventory and from any real disk operation.
+The [public kernel fixture](../tests/persistence-recovery-runtime.nix), exported
+as `checks.x86_64-linux.persistence-recovery-runtime`, implements the first
+persistent-root baseline. It boots UEFI with a replaceable OS overlay and one
+retained ext4 disk, a synthetic SQLite workload and newly generated synthetic
+SSH identity. It removes only harness-created image files while QEMU is stopped.
+A fresh OS overlay must lose an OS-only marker while retaining data, identity,
+UID/GID, named ACL and xattr behavior and accepting a database write.
+
+The fixture then quiesces the workload and keeps a checksummed numeric-owner/
+ACL/xattr archive on the controller outside both virtual disks. After data-disk
+replacement, missing or empty storage must deny workload startup without
+creating an empty database. Interrupted staging and a checksum-corrupted restore
+must stay unhealthy. The same checksum-gated publisher is used by both the
+rejected and successful restore; it publishes a validated staging directory and
+writes its readiness marker last. Restored data, synthetic SSH fingerprint and
+metadata must match before the workload performs its next database write.
+
+This is a synthetic QEMU/UEFI test, not a Blizzard installer or recovery image.
+The synthetic SSH fingerprint is checked offline; actual SSH/SOPS access,
+firmware enrollment, encryption, ZFS, guest consistency sets, Cloud Hypervisor
+and virtiofs remain untested. Tar consistency here covers a stopped SQLite
+workload; it does not establish a safe PostgreSQL or live-guest backup method.
+A backup outside these two test disks is not production provider/recovery proof.
+
+Its public system image and driver build, including Python type/lint checks,
+pass locally. Full VM execution remains a KVM CI gate because `/dev/kvm` is
+unavailable locally. This does not set real RPO/RTO or accept any topology.
+Physical migration follows R-12's rollout/retention/console acceptance and
+R-13's authority/service compatibility evidence. Keep later tmpfs/noexec/ZFS
+experiments and every real disk operation separately scoped.
 
 ## Decisions for `codex/r14-persistence-recovery-design`
 
 | Decision | Answer needed before the next implementation slice |
 | --- | --- |
 | Recovery objective | Per manifest/workload owner, acceptable loss and recovery time; which histories/content may be rebuilt or discarded? |
-| Failure scope | Prioritize OS reinstall with intact pools, recovery after pool loss, or both; identify the approved disposable lab first |
+| Failure scope | Which real failure scope/workloads should follow the synthetic OS-loss and data-loss baseline, and in which approved disposable lab? |
 | Independent recovery | Which protected boot/SSH/SOPS/backup identities and workload backups are independently recoverable, by whom, and through what existing private procedure? |
 | Storage facts | Authorized topology/encryption/mount/capacity inventory and exclusions; no inferred layout from pool/path names |
 | OS direction | Retain persistent root initially, and whether later tmpfs/persistence/noexec experiments are worth pursuing |
 | Acceptance and cutover | Console/recovery-media owner, R-12/R-13 evidence, loss/recovery thresholds and a separately authorized physical window |
 
-Validation for this PR is public source/link review, Markdown formatting and
-diff checks. No storage, secret, device, snapshot, restore or deployment test
-has been performed or claimed.
+Validation includes public source/link review, formatting and static checks,
+CI-selection tests, and the built synthetic system image/driver. Runtime fixture
+execution remains pending CI. No actual storage, identity, snapshot, restore or
+deployment operation was performed.
