@@ -85,8 +85,13 @@ setuid escalation and runs a child postprocessing write/rename in shared data.
 An unsandboxed control proves the path and setuid behavior work outside the
 unit. Local application version APIs and service restart are exercised in the
 fixture; no torrent/Usenet provider or real media is used. Its system/driver
-build and Python type/lint checks are local evidence; full execution requires
-KVM CI and has not run locally.
+build and Python type/lint checks are local evidence. On 2026-12-05, source
+revision `0942332633ff3d08d0eba23925bf87aeca5ac215` passed the full disposable
+fixture and all other CI workflows
+([Flake Check](https://github.com/telometto/nix-config/actions/runs/47473360993)).
+Both actual application version APIs responded before and after restart, with
+the sandbox/privilege and shared-write controls retained. The fixture has not
+run locally because `/dev/kvm` is unavailable.
 
 Before controlled rollout, inspect effective units and process labels, confirm
 all real save/config/helper paths through the normal approved private workflow,
