@@ -1,6 +1,6 @@
 # Security roadmap implementation order
 
-> Last reviewed: 2026-12-04
+> Last reviewed: 2026-12-05
 
 This document defines the implementation and pull-request order for the
 MicroVM network hardening, Matrix hardening, service-mail, backup, and Pocket ID
@@ -12,17 +12,19 @@ secret change, or merge.
 
 | Field | Value |
 |---|---|
-| Reviewed source | `main` at `ba644bb5208cc2d8bc763dd85cc5d4df6318a327`; source/test-contract review, not new runtime acceptance |
+| Portfolio review source | `main` at `ba644bb5208cc2d8bc763dd85cc5d4df6318a327` on 2026-12-04; source/test-contract review, not new runtime acceptance |
+| R-08 implementation | Refreshed 2026-12-05 on `codex/r08-architecture-validation`; public inventory, role and workflow checks implemented; CI and review remain |
 | Current implementation branch | `main` (PRs #6499, #6577, #6581, and #6582 are merged) |
 | Current priority | P1: R-02 retention/HTTP/audit acceptance, R-07 source scope, R-09 deployment-record contract, then R-12 controlled deployment and R-13 baseline acceptance |
 | Next runtime branch | Create a separate branch from current `main` for the selected approved follow-up; optional Matrix backup work is not a prerequisite |
 | PR evidence | Historical table: 2026-08-13. Follow-up #7228, #7298 and #5894 observations: 2026-12-04; refresh before reuse |
-| Planning status | R-03 remains Done with its explicit observation waiver. R-08 is Ready for narrow checks; R-05 is Shaping pending recovery-policy reconciliation; R-06 cutovers remain blocked on R-05; R-15 is source-enabled with acceptance unverified |
+| Planning status | R-03 remains Done with its explicit observation waiver. R-08 is In progress pending CI/review; R-05 is Shaping pending recovery-policy reconciliation; R-06 cutovers remain blocked on R-05; R-15 is source-enabled with acceptance unverified |
 
 Use the [project roadmap](roadmap.md#active-initiatives) for all 14 active
-entries, relative effort and dependencies. R-08's prepared documentation and
-regression checks and R-09's small record contract are the lowest-effort
-starting points. R-07 inventory and R-13 policy/test preparation can start
+entries, relative effort and dependencies. R-08 now implements the public
+host inventory, role/registry regressions and workflow fixtures, including the
+prepared documentation cleanup. Finish its CI/review; R-09's small record
+contract is another low-effort starting point. R-07 inventory and R-13 policy/test preparation can start
 before their controlled-rollout dependencies pass. Preserve R-12's
 post-cutover auto-upgrade and rollback-retention gates when reconciling draft
 work.

@@ -145,8 +145,29 @@ let
     };
   };
   inactive = make null { };
+  roleAssertions =
+    desktopEnabled: serverEnabled:
+    (lib.evalModules {
+      modules = [
+        (pkgs.path + "/nixos/modules/misc/assertions.nix")
+        ../modules/core/roles.nix
+        {
+          sys.role.desktop.enable = desktopEnabled;
+          sys.role.server.enable = serverEnabled;
+        }
+      ];
+    }).config.assertions;
+  rolesAccepted =
+    desktopEnabled: serverEnabled:
+    lib.all (check: check.assertion) (roleAssertions desktopEnabled serverEnabled);
   has = name: packages: lib.any (p: lib.getName p == name) packages;
   cases = {
+    roles = {
+      neitherAllowed = rolesAccepted false false;
+      desktopAllowed = rolesAccepted true false;
+      serverAllowed = rolesAccepted false true;
+      bothRejected = !(rolesAccepted true true);
+    };
     defaults = lib.genAttrs routineBools (name: read name desktop) // {
       desktopTheme = read "sys.boot.plymouth.theme" desktop == "loader";
       serverPlymouthDisabled =
