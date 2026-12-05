@@ -11,6 +11,8 @@ let
     datasource: datasource.isDefault or false
   ) cfg.provision.datasources;
   httpsUrl = lib.types.strMatching "https://[^[:space:]]+";
+  sopsUsesSystemdActivation = config.sops.useSystemdActivation or false;
+  oidcCredentialUnits = lib.optional sopsUsesSystemdActivation "sops-install-secrets.service";
   oidcSettings = lib.optionalAttrs cfg.oidc.enable {
     server.root_url = cfg.oidc.rootUrl;
     auth = {
@@ -26,7 +28,7 @@ let
       auth_url = cfg.oidc.authUrl;
       token_url = cfg.oidc.tokenUrl;
       api_url = cfg.oidc.apiUrl;
-      scopes = "openid email profile";
+      scopes = "openid email profile groups";
       allowed_groups = lib.concatStringsSep " " cfg.oidc.allowedGroups;
       groups_attribute_path = "groups";
       allow_sign_up = true;
@@ -265,8 +267,9 @@ in
     networking.firewall.allowedTCPPorts = lib.mkIf cfg.openFirewall [ cfg.port ];
 
     systemd.services.grafana = lib.mkIf cfg.oidc.enable {
-      after = [ "sops-install-secrets.service" ];
-      requires = [ "sops-install-secrets.service" ];
+      # Activation-script mode installs secrets before services start and has no producer unit.
+      after = oidcCredentialUnits;
+      requires = oidcCredentialUnits;
       serviceConfig.LoadCredential = [ "oidc-client-secret:${cfg.oidc.clientSecretFile}" ];
     };
 
@@ -277,6 +280,11 @@ in
     };
 
     assertions = [
+      {
+        assertion =
+          !cfg.oidc.enable || !sopsUsesSystemdActivation || config.systemd.services ? sops-install-secrets;
+        message = "Grafana OIDC with SOPS systemd activation requires a declared sops-install-secrets.service; declare its runtime client secret.";
+      }
       {
         assertion =
           !cfg.oidc.enable

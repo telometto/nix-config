@@ -180,10 +180,11 @@ let
       passwords.enabled = false;
     });
   };
+  failedCases = lib.attrNames (lib.filterAttrs (_: passed: !passed) cases);
 in
-assert lib.assertMsg (lib.all (value: value) (
-  lib.attrValues cases
-)) "Gitea/MAS OIDC preparation contracts failed";
+assert lib.assertMsg (
+  failedCases == [ ]
+) "Gitea/MAS OIDC preparation contracts failed: ${lib.concatStringsSep ", " failedCases}";
 pkgs.runCommand "identity-oidc-tests"
   {
     nativeBuildInputs = [

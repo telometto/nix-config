@@ -366,6 +366,7 @@
 
         grafana-oidc = import ./tests/grafana-oidc.nix {
           pkgs = nixpkgs.legacyPackages.${system};
+          sopsModule = inputs.sops-nix.nixosModules.sops;
         };
 
         identity-oidc = import ./tests/identity-oidc.nix {

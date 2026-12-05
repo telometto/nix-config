@@ -35,17 +35,24 @@ sys.services.grafana = {
 The module never reads the secret during evaluation. On activation, systemd
 loads it as `oidc-client-secret`; Grafana's file provider reads only
 `/run/credentials/grafana.service/oidc-client-secret`. The path must be absolute
-and outside `/nix/store`. Secret production must order before Grafana through
-`sops-install-secrets.service`; its SOPS declaration must include
+and outside `/nix/store`. Both SOPS activation modes are supported: with
+`sops.useSystemdActivation = false`, the activation script installs the secret
+before services start and Grafana does not require a nonexistent producer unit.
+With `sops.useSystemdActivation = true`, Grafana requires and starts after the
+declared `sops-install-secrets.service`; an absent producer fails evaluation.
+In either mode, its SOPS declaration must include
 `restartUnits = [ "grafana.service" ]` so rotation reloads the credential.
 Create that host-specific declaration only when the instance is approved for
 activation. Never reuse Blizzard's client, secret, callback or admission group
 for Snowfall, and never put a secret value in `extraSettings`.
 
-The coexistence configuration requests `openid email profile`, explicit group
-admission and PKCE with TLS verification. Roles stay local, email-based
-insecure lookup and provider administrator assignment stay off, automatic
-login stays off, and form/Basic authentication remain available. These
+The coexistence configuration requests `openid email profile groups`, explicit
+group admission and PKCE with TLS verification. Grafana requires the `groups`
+scope because pinned Pocket ID emits its admission claim only when that scope
+is requested. This is the documented Grafana-specific exception to the
+migration plan's default `openid email profile` policy. Roles stay local,
+email-based insecure lookup and provider administrator assignment stay off.
+Automatic login stays off, and form/Basic authentication remain available. These
 settings are applied after `extraSettings` to preserve this phase's recovery
 and role contract. A later password-removal change needs its own acceptance
 and review; this interface intentionally has no such switch.
@@ -60,13 +67,17 @@ runtime validation of this installation.
 
 ## Public checks and remaining acceptance
 
-`checks.x86_64-linux.grafana-oidc` evaluates the real Grafana and Traefik
-modules using public nixpkgs and synthetic instance settings. It checks the
-disabled default/service, independent clients/roots, explicit admission,
-local role policy, recovery coexistence, runtime credential reference,
-endpoint transport, and rejection of insecure URLs, store secrets, empty
-groups and mismatched callbacks. The secret files do not exist in the
-fixture: successful evaluation demonstrates that it does not read them.
+`checks.x86_64-linux.grafana-oidc` evaluates the real Grafana, Traefik and pinned
+SOPS modules using public inputs and synthetic instance settings. It checks the
+disabled default/service, independent clients/roots, valid subpaths, explicit
+admission and its required scope, local role policy, recovery coexistence,
+runtime credential reference, both SOPS producer modes, endpoint transport,
+and rejection of missing systemd producers, insecure URLs, store secrets, empty
+groups and mismatched callbacks. SOPS tooling is substituted and encrypted-file
+validation is disabled; the real activation defaults and
+producer-declaration conditions are retained. The runtime secret files do not
+exist in the fixture: successful evaluation demonstrates that it does not
+read them.
 These checks validate configuration, not a provider login or application
 identity-linking behavior.
 

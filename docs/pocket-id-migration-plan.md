@@ -94,8 +94,10 @@ explicitly approved.
   service, for example `oidc-grafana-blizzard`. Pocket ID groups control
   admission only; roles and privileges remain application-local. Do not create
   `oidc-<service>-admin` groups for this migration.
-- Request `openid email profile`. Request `groups` only if a later documented
-  service requirement is reviewed and approved.
+- Request `openid email profile` by default. Grafana's prepared admission filter
+  is the reviewed service-specific exception: it requests `groups` because
+  Pocket ID emits the required group claim only for that scope. Any additional
+  service exception needs its own documented review and approval.
 - Set `requiresReauthentication = true` on every Pocket ID service client. An
   emailed Pocket ID one-time code may recover the Pocket ID account, but it
   cannot by itself authorize a relying service; the user must authenticate with
@@ -285,6 +287,10 @@ Coexistence:
 
 Optional password hardening:
 
+- [ ] Review a transition out of `sys.services.gitea.oidc` coexistence policy.
+  While that option remains enabled, it forces the three local login flags
+  below to `true`; changing wrapper settings alone cannot harden them. The
+  transition must preserve the `PocketID` source and tested recovery access.
 - [ ] After separate review and approval, deploy
   `ENABLE_PASSWORD_SIGNIN_FORM = false`, password
   `ENABLE_BASIC_AUTHENTICATION = false`, and Gitea-local
@@ -338,7 +344,8 @@ Preparation:
 - [ ] Register each callback as
   `https://<instance-hostname>/login/generic_oauth`; do not invent a public
   Avalanche callback until its actual browser URL is confirmed.
-- [ ] Request `openid email profile`, keep role synchronization disabled, keep
+- [ ] Request `openid email profile groups` so Pocket ID emits the required
+  admission claim, keep role synchronization disabled, keep
   `oauth_allow_insecure_email_lookup = false`, and manage Grafana roles
   locally.
 - [ ] Inventory local users, organizations, roles, alert automation, and API
@@ -359,6 +366,10 @@ Coexistence:
 
 Optional password hardening:
 
+- [ ] Review a transition out of `sys.services.grafana.oidc` coexistence policy
+  for the affected instance. While enabled, it forces the login form and Basic
+  authentication on; changing `extraSettings` alone is insufficient. Preserve
+  the instance's OAuth configuration and tested administrator recovery path.
 - [ ] After each instance passes its own observation period and receives
   separate approval, set `disable_login_form = true` and
   `[auth.basic] enabled = false` in a distinct deployment.
@@ -428,6 +439,12 @@ Coexistence:
 
 Optional password hardening:
 
+- [ ] Review a transition out of
+  `sys.services.matrix-authentication-service.oidc` coexistence policy. While
+  enabled, it overrides password disablement in `settings` and rejects
+  `passwords.enabled = false` through the dedicated option. A settings-only
+  change is insufficient; preserve the stable upstream provider and tested
+  administrator recovery procedure in the separately reviewed transition.
 - [ ] Inventory every enabled human account. Each must be linked or explicitly
   locked/deactivated; bots and token-only identities are tracked separately.
 - [ ] Only after the inventory reaches zero unlinked enabled human accounts and
