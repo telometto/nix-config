@@ -145,6 +145,11 @@ completion gate.
 
 ### 4. Establish the Pocket ID foundation
 
+The [R-05 decision record and common acceptance receipt](pocket-id-foundation.md)
+now name the exact unresolved policy and recovery evidence. Continue independent
+configuration work while that decision is pending; do not create runtime
+clients or select mail/signup policy implicitly.
+
 R-03 is closed and optional Matrix backup work does not block this foundation.
 R-05 is now Shaping: [Pocket ID operations](pocket-id.md#onboard-users)
 intentionally documents SMTP-free, administrator-assisted recovery and token

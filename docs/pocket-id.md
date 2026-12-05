@@ -204,6 +204,11 @@ ______________________________________________________________________
 
 ## Onboard users
 
+This is the current SMTP-free operating model. The proposed mail-enabled
+migration workflow remains a decision under
+[R-05 foundation and recovery](pocket-id-foundation.md); no new recovery model
+is selected by the source review, and operational acceptance remains open.
+
 User signup is restricted to expiring tokens:
 
 1. Sign in as a Pocket ID administrator.
