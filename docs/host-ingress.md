@@ -60,8 +60,12 @@ sys.security.hostIngress = {
 };
 ```
 
-The module currently requires the iptables backend. It guards incoming packets
-to local unicast, broadcast and multicast destinations in raw PREROUTING, before an unconditional Tailscale
+The module requires the enabled NixOS `networking.firewall.backend = "iptables"`
+implementation with nftables disabled. Evaluation rejects the nftables and
+Firewalld implementations, even if Firewalld itself uses iptables.
+
+It guards incoming packets to local unicast, broadcast and multicast destinations
+in raw PREROUTING, before an unconditional Tailscale
 INPUT acceptance can bypass ordinary NixOS rules. IPv6 uses separate LOCAL and MULTICAST selectors because a combined mask does not provide OR semantics in the pinned kernel. Both families first receive
 temporary denies. Dedicated hashed chains are replaced using the native
 `iptables-restore --noflush` transactions; transition denies are removed only
@@ -110,7 +114,8 @@ transaction model. They check both address families, source/destination/interfac
 restriction, denied broadcast/multicast delivery, idempotent reload/stop, client rotation, IPv4/IPv6 transaction
 failures, transition denial, other ports and routed destinations. Native NixOS
 evaluation checks disabled defaults, no port openings, listener ordering, empty
-policy/duplicate tuple rejection and rejection of an nftables backend.
+policy/duplicate tuple rejection, acceptance of the iptables implementation and
+rejection of nftables and valid Firewalld configurations.
 
 The disposable kernel VM fixture tests TCP/UDP and allowed/denied IPv4/IPv6
 paths plus broadcast/multicast denial (with a working unguarded control listener) against a synthetic `tailscale0` link and an unconditional earlier INPUT

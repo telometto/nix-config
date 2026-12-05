@@ -62,7 +62,10 @@ in
         message = "hostIngress permits one policy per protocol/port";
       }
       {
-        assertion = config.networking.firewall.enable && !config.networking.nftables.enable;
+        assertion =
+          config.networking.firewall.enable
+          && config.networking.firewall.backend == "iptables"
+          && !config.networking.nftables.enable;
         message = "hostIngress currently requires the enabled iptables firewall backend";
       }
     ];

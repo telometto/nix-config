@@ -20,8 +20,8 @@ let
       }
     ];
   };
-  evaluate =
-    settings:
+  evaluateWith =
+    settings: extra:
     (import (pkgs.path + "/nixos/lib/eval-config.nix") {
       inherit pkgs;
       system = pkgs.stdenv.hostPlatform.system;
@@ -29,10 +29,18 @@ let
         ../modules/security/host-ingress.nix
         {
           system.stateVersion = "26.11";
+          fileSystems."/" = {
+            device = "none";
+            fsType = "tmpfs";
+          };
+          boot.loader.grub.enable = false;
+          systemd.services.fixture.serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
           sys.security.hostIngress = settings;
         }
+        extra
       ];
     }).config;
+  evaluate = settings: evaluateWith settings { };
   off = evaluate { };
   on = evaluate {
     enable = true;
@@ -48,6 +56,10 @@ let
   rotated = guard "3";
   assertions = {
     offHasNoGuard = !(lib.hasInfix "R07_" off.networking.firewall.extraCommands);
+    iptablesBackendAccepted =
+      on.networking.firewall.backend == "iptables"
+      && lib.all (a: a.assertion) on.assertions
+      && on.systemd.services ? firewall;
     neverOpensPorts =
       on.networking.firewall.allowedTCPPorts == [ ] && on.networking.firewall.allowedUDPPorts == [ ];
     listenerStartupGated =
@@ -58,23 +70,32 @@ let
         (evaluate { enable = true; }).assertions;
     nftBackendRejected =
       let
-        cfg =
-          (import (pkgs.path + "/nixos/lib/eval-config.nix") {
-            inherit pkgs;
-            system = pkgs.stdenv.hostPlatform.system;
-            modules = [
-              ../modules/security/host-ingress.nix
-              {
-                sys.security.hostIngress = {
-                  enable = true;
-                  rules.fixture = rule "2";
-                };
-                networking.nftables.enable = true;
-              }
-            ];
-          }).config;
+        cfg = evaluateWith {
+          enable = true;
+          rules.fixture = rule "2";
+        } { networking.nftables.enable = true; };
       in
       lib.any (a: !a.assertion && lib.hasPrefix "hostIngress currently" a.message) cfg.assertions;
+    firewalldBackendRejected =
+      let
+        cfg =
+          evaluateWith
+            {
+              enable = true;
+              rules.fixture = rule "2";
+            }
+            {
+              services.firewalld = {
+                enable = true;
+                # Keep Firewalld valid without enabling nftables.
+                settings.FirewallBackend = "iptables";
+              };
+            };
+      in
+      cfg.networking.firewall.backend == "firewalld"
+      && !cfg.networking.nftables.enable
+      && lib.all (a: a.assertion || lib.hasPrefix "hostIngress currently" a.message) cfg.assertions
+      && lib.any (a: !a.assertion && lib.hasPrefix "hostIngress currently" a.message) cfg.assertions;
     duplicateTupleRejected =
       lib.any (a: !a.assertion && lib.hasPrefix "hostIngress permits" a.message)
         (evaluate {
