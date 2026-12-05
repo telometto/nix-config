@@ -147,6 +147,8 @@ assert immich.repo == "ssh://zh6100@zh6100.rsync.net/./immich-borg";
 assert matrix.repo == "ssh://zh6100@zh6100.rsync.net/./matrix-borg";
 assert immich.encryption.passCommand != matrix.encryption.passCommand;
 assert immich.environment.BORG_RSH != matrix.environment.BORG_RSH;
+assert lib.hasInfix "-i /root/.ssh/immich-rsyncnet" immich.environment.BORG_RSH;
+assert lib.hasInfix "-i /root/.ssh/matrix-rsyncnet" matrix.environment.BORG_RSH;
 assert !immich.doInit && !matrix.doInit && immich.prune.keep == { } && matrix.prune.keep == { };
 assert lib.elem "sops-install-secrets.service" matrixUnit.requires;
 assert lib.elem "microvm@matrix-synapse-vm.service" matrixUnit.after;

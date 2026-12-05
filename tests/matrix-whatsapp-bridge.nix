@@ -277,7 +277,7 @@ assert matrixBackupJob.encryption.mode == "repokey-blake2";
 assert
   matrixBackupJob.encryption.passCommand == "cat ${lib.escapeShellArg matrixBackupPassphrase.path}";
 assert matrixBackupJob.encryption.passCommand != immichBackupJob.encryption.passCommand;
-assert lib.hasInfix "-i '/root/.ssh/matrix-rsyncnet'" matrixBackupJob.environment.BORG_RSH;
+assert lib.hasInfix "-i /root/.ssh/matrix-rsyncnet" matrixBackupJob.environment.BORG_RSH;
 assert !(lib.hasInfix "/root/.ssh/immich-rsyncnet" matrixBackupJob.environment.BORG_RSH);
 assert
   matrixBackupJob.paths == [

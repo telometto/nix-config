@@ -165,9 +165,6 @@
         nixpkgs.legacyPackages.${system}.callPackage ./packages/security-log-archive
           { };
       checks.${system} = {
-        microvm-borgbackup = import ./tests/microvm-borgbackup.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
         architecture-inventory = import ./tests/architecture-inventory-check.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
@@ -212,6 +209,10 @@
         beets-import = import ./tests/beets-import.nix {
           inherit nixpkgs system;
           hmStable = inputs.hm-stable;
+        };
+
+        microvm-borgbackup = import ./tests/microvm-borgbackup.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
         };
 
         security-log-archive = import ./tests/security-log-archive.nix {
