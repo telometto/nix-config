@@ -20,6 +20,15 @@ SPEC.loader.exec_module(ci)
 
 
 class SelectionTests(unittest.TestCase):
+    def test_prepared_record_changes_retain_preparation_contracts(self):
+        for path in (
+            "packages/deployment-record/prepare.py",
+            "lib/deployment-record.schema.json",
+            "tests/deployment_prepare_test.py",
+        ):
+            with self.subTest(path=path):
+                self.assertIn("controlled-deployment", self.selected(path)["checks"])
+
     def selected(self, *paths):
         plan = ci.classify(paths)
         ci.validate_plan(plan)

@@ -293,3 +293,8 @@ explicitly waived baseline observation.
 
 Documentation may merge independently because it changes no runtime state.
 Runtime implementation must retain the dependency and observation order above.
+
+R-12 source preparation is now [stacked on R-09](controlled-deployment.md): a
+pinned deploy-rs declaration, explicit CI and target-free prepared receipts.
+Disposable sudo/health/rollback/console and final receipt acceptance remain;
+Blizzard auto-upgrade is unchanged until a separately approved cutover.
