@@ -120,7 +120,10 @@ The VM has not run locally because `/dev/kvm` is unavailable.
 The extended public fixture also stops only the disposable audit daemon's
 plugin descendants, bounds synthetic execution pressure, and requires a reported
 dispatcher overflow followed by delivery of a previously unused executable
-after resumption. Cleanup resumes saved processes even on test failure and
+after resumption. A separate bounded rate-limit fault must increase the native
+kernel lost counter, restore the previous rate limit in cleanup, and deliver a
+second previously unused executable without resetting the loss evidence.
+Cleanup resumes saved processes even on test failure and
 checks process start identity before signalling. Normal-boot zero-loss
 assertions remain required before fault injection. Separate fresh-but-unsupported,
 stale and missing synthetic dispatcher files must retain native kernel status

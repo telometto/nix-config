@@ -3,11 +3,13 @@
 let
   collector = pkgs.callPackage ../packages/execution-audit { };
   pressure = "${pkgs.python3}/bin/python3 -B ${./execution_audit_pressure.py}";
-  recovered =
-    pkgs.runCommand "execution-audit-recovery-marker" { nativeBuildInputs = [ pkgs.stdenv.cc ]; }
-      ''
-        $CC -x c ${pkgs.writeText "marker.c" "int main(void) { return 0; }"} -o "$out"
-      '';
+  marker =
+    name:
+    pkgs.runCommand name { nativeBuildInputs = [ pkgs.stdenv.cc ]; } ''
+      $CC -x c ${pkgs.writeText "marker.c" "int main(void) { return 0; }"} -o "$out"
+    '';
+  recovered = marker "execution-audit-recovery-marker";
+  recoveredKernel = marker "execution-audit-kernel-recovery-marker";
   probe = pkgs.writeText "execution-audit-probe.py" ''
     import os
     fd = os.open("${pkgs.coreutils}/bin/true", os.O_RDONLY)
@@ -90,7 +92,7 @@ pkgs.testers.runNixOSTest {
             machine.succeed("timeout 90 ${pressure} flood ${pkgs.coreutils}/bin/true 2000")
             for attempt in range(30):
                 pressure_status = request_status()
-                if pressure_status.get("dispatcher_overflow") == 1:
+                if pressure_status.get("status_complete") == 1 and pressure_status.get("dispatcher_overflow") == 1:
                     break
                 machine.sleep(1)
             assert pressure_status["status_complete"] == 1
@@ -102,7 +104,7 @@ pkgs.testers.runNixOSTest {
             machine.succeed("${pressure} resume")
         for attempt in range(30):
             drained = request_status()
-            if drained.get("dispatcher_depth", 8192) < 128 and drained.get("kernel_backlog", 8192) < 128:
+            if drained.get("status_complete") == 1 and drained.get("dispatcher_depth", 8192) < 128 and drained.get("kernel_backlog", 8192) < 128:
                 break
             machine.sleep(1)
         assert drained["status_complete"] == 1
@@ -112,6 +114,23 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_succeeds(select + " | grep -Fq execution-audit-recovery-marker", timeout=120)
         # Sticky overflow evidence must not silently become an invented zero.
         assert request_status()["dispatcher_overflow"] == 1
+
+    with subtest("controlled kernel rate loss is visible and forwarding recovers"):
+        before = read_status()
+        previous_rate = before["kernel_rate_limit"]
+        try:
+            machine.succeed("auditctl -r 1")
+            machine.succeed("timeout 30 ${pressure} flood ${pkgs.coreutils}/bin/true 50")
+            limited = read_status()
+            assert limited["kernel_rate_limit"] == 1
+            assert limited["kernel_lost"] > before["kernel_lost"]
+        finally:
+            machine.succeed("auditctl -r " + str(previous_rate))
+        machine.succeed("runuser -u execution-fixture -- ${recoveredKernel}")
+        machine.wait_until_succeeds(select + " | grep -Fq execution-audit-kernel-recovery-marker", timeout=120)
+        after = read_status()
+        assert after["kernel_rate_limit"] == previous_rate
+        assert after["kernel_lost"] >= limited["kernel_lost"]
 
     with subtest("native kernel status stays incomplete for unusable dispatcher state"):
         path = "/run/execution-audit-fixture-incomplete.state"
