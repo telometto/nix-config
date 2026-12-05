@@ -165,6 +165,12 @@ pkgs.testers.runNixOSTest {
         assert invocation
         machine.wait_until_succeeds("test -f /var/lib/mautrix-whatsapp/ready-" + invocation)
 
+    def next_scenario():
+        # Each fault is independent. Successful starts also count toward the
+        # native limit; do not carry a previous scenario's rapid rotations into
+        # the next one or weaken the production rate limits in this fixture.
+        machine.succeed("systemctl reset-failed mautrix-whatsapp-db-init.service mautrix-whatsapp-registration.service mautrix-whatsapp.service mautrix-whatsapp-stack-reconcile.service")
+
     with subtest("first boot and actual registration permissions"):
         healthy()
         machine.succeed("runuser -u matrix-synapse -- test -r /run/matrix-whatsapp-registration/current/whatsapp-registration.yaml")
@@ -173,6 +179,7 @@ pkgs.testers.runNixOSTest {
         machine.succeed("runuser -u postgres -- psql -d mautrix-whatsapp -v ON_ERROR_STOP=1 -c 'CREATE TABLE lifecycle_fixture (value integer); INSERT INTO lifecycle_fixture VALUES (42);'")
 
     with subtest("missing environment fails closed before both consumers"):
+        next_scenario()
         machine.succeed("systemctl stop mautrix-whatsapp-stack.target")
         machine.succeed("rm /run/synthetic-secrets/matrix-whatsapp-environment")
         machine.fail("systemctl start mautrix-whatsapp-stack.target")
@@ -182,6 +189,7 @@ pkgs.testers.runNixOSTest {
         healthy()
 
     with subtest("bad database credentials cannot publish fixture readiness"):
+        next_scenario()
         count = machine.succeed("wc -l < /var/lib/mautrix-whatsapp/lifecycle-fixture").strip()
         machine.succeed("sed -i s/synthetic-first-database-password/synthetic-invalid-database-password/ /run/synthetic-secrets/matrix-whatsapp-environment; chown mautrix-whatsapp:mautrix-whatsapp /run/synthetic-secrets/matrix-whatsapp-environment; chmod 0400 /run/synthetic-secrets/matrix-whatsapp-environment")
         machine.succeed("systemctl restart mautrix-whatsapp.service")
@@ -193,6 +201,7 @@ pkgs.testers.runNixOSTest {
         healthy()
 
     with subtest("coordinated password and registration rotation"):
+        next_scenario()
         previous = machine.succeed("sha256sum /run/matrix-whatsapp-registration/current/whatsapp-registration.yaml").split()[0]
         machine.succeed("printf '%s' synthetic-rotated-database-password > /run/synthetic-secrets/matrix-whatsapp/database_password")
         machine.succeed("sed -i s/synthetic-first-database-password/synthetic-rotated-database-password/ /run/synthetic-secrets/matrix-whatsapp-environment; chown mautrix-whatsapp:mautrix-whatsapp /run/synthetic-secrets/matrix-whatsapp-environment; chmod 0400 /run/synthetic-secrets/matrix-whatsapp-environment")
@@ -204,12 +213,14 @@ pkgs.testers.runNixOSTest {
         machine.succeed("PGPASSWORD=synthetic-rotated-database-password psql -h 127.0.0.1 -U mautrix-whatsapp -d mautrix-whatsapp -tAc 'SELECT 1'")
 
     with subtest("PostgreSQL restart re-enters all gates"):
+        next_scenario()
         previous = machine.succeed("sha256sum /run/matrix-whatsapp-registration/current/whatsapp-registration.yaml").split()[0]
         machine.succeed("systemctl restart postgresql.service")
         healthy()
         assert machine.succeed("sha256sum /run/matrix-whatsapp-registration/current/whatsapp-registration.yaml").split()[0] != previous
 
     with subtest("PostgreSQL crash and actual automatic recovery"):
+        next_scenario()
         previous_pid = machine.succeed("systemctl show --property=MainPID --value postgresql.service").strip()
         previous_registration = machine.succeed("sha256sum /run/matrix-whatsapp-registration/current/whatsapp-registration.yaml").split()[0]
         machine.succeed("systemctl kill --signal=KILL --kill-whom=main postgresql.service")
