@@ -15,6 +15,7 @@ let
     };
   enabledJobs = lib.filterAttrs (_: job: job.enable) cfg.jobs;
   vmNames = map (job: job.vmName) (builtins.attrValues enabledJobs);
+  snapshotRefs = map (job: "${job.dataset}@${job.snapshotName}") (builtins.attrValues enabledJobs);
   compiled = lib.mapAttrs (
     _: (import ../../lib/microvm-borg-job.nix { inherit lib pkgs; })
   ) enabledJobs;
@@ -43,7 +44,7 @@ in
               snapshotName = mkOption {
                 type = types.strMatching "[a-zA-Z0-9_-]+";
                 default = name;
-                description = "Job-owned snapshot name.";
+                description = "Snapshot name exclusively owned by this enabled job within its dataset.";
               };
               requiredImages = mkOption {
                 type = types.listOf (types.strMatching "[a-zA-Z0-9_.-]+[.]img");
@@ -91,6 +92,10 @@ in
       {
         assertion = builtins.length (lib.unique vmNames) == builtins.length vmNames;
         message = "Enabled MicroVM Borg jobs must target distinct vmName values; overlapping lifecycles can snapshot a running VM.";
+      }
+      {
+        assertion = builtins.length (lib.unique snapshotRefs) == builtins.length snapshotRefs;
+        message = "Enabled MicroVM Borg jobs must own distinct (dataset, snapshotName) pairs; snapshot replacement and cleanup require exclusive ownership.";
       }
     ]
     ++ lib.mapAttrsToList (name: job: {

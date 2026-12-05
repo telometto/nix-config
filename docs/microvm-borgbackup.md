@@ -29,8 +29,12 @@ against ZFS before any interruption.
 
 At most one enabled job may target each `vmName`. The module rejects duplicate
 VM targets even when repositories, snapshots or schedules differ: overlapping
-stop/snapshot/restart lifecycles could capture a running guest. Disabled jobs
-do not reserve a VM. Multiple enabled jobs for distinct VMs remain supported.
+stop/snapshot/restart lifecycles could capture a running guest. Each enabled
+job must also exclusively own its `(dataset, snapshotName)` pair, including
+when jobs target distinct VMs: replacement or cleanup must not remove another
+job's upload source. The same snapshot name may be used on different datasets.
+Disabled jobs reserve neither a VM nor a snapshot. Multiple enabled jobs for
+distinct VMs and snapshot references remain supported.
 
 ## Preserved job behavior
 
@@ -67,7 +71,9 @@ as the command completes cannot skip cleanup of the newly created snapshot.
 against public synthetic option declarations, compares repositories, schedules,
 selected paths, credential separation, independent VM enablement, disabled
 output and unit ordering. It rejects multiple enabled jobs targeting one VM
-and empty or duplicate image declarations. It then executes the **pinned
+or owning the same dataset/snapshot pair, while allowing disabled duplicates
+and the same snapshot name on different datasets. It also rejects empty or
+duplicate image declarations. It then executes the **pinned
 upstream NixOS Borg runner** with fake Borg, systemctl,
 ZFS and stat boundaries. All files, images and credentials are synthetic in
 the Nix build sandbox; no host or provider operation runs.

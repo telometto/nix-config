@@ -123,6 +123,22 @@ let
     enable = false;
     jobs = sharedVm;
   };
+  sharedSnapshotJobs = lib.mapAttrs (_: job: job // { snapshotName = "shared"; }) distinctJobs;
+  disabledSnapshotDuplicate = moduleConfig {
+    jobs = sharedSnapshotJobs // {
+      second = sharedSnapshotJobs.second // {
+        enable = false;
+      };
+    };
+  };
+  separateDatasets = moduleConfig {
+    jobs = sharedSnapshotJobs // {
+      second = sharedSnapshotJobs.second // {
+        dataset = "fixture/other-state";
+        stateDir = "/var/lib/other-synthetic-vms";
+      };
+    };
+  };
   fakeBin = pkgs.symlinkJoin {
     name = "microvm-borg-external-fixtures";
     paths =
@@ -221,6 +237,24 @@ assert builtins.attrNames disabledDuplicate.services.borgbackup.jobs == [ "first
 assert !(builtins.hasAttr "borgbackup-job-second" disabledDuplicate.systemd.services);
 assert assertionsHold disabledModule;
 assert disabledModule.services.borgbackup.jobs == { };
+# Distinct VMs must not replace or clean up the same dataset snapshot.
+assert
+  !assertionsHold (moduleConfig {
+    jobs = sharedSnapshotJobs;
+  });
+assert assertionsHold disabledSnapshotDuplicate;
+assert builtins.attrNames disabledSnapshotDuplicate.services.borgbackup.jobs == [ "first" ];
+assert !(builtins.hasAttr "borgbackup-job-second" disabledSnapshotDuplicate.systemd.services);
+assert assertionsHold separateDatasets;
+assert
+  builtins.attrNames separateDatasets.services.borgbackup.jobs == [
+    "first"
+    "second"
+  ];
+assert assertionsHold (moduleConfig {
+  enable = false;
+  jobs = sharedSnapshotJobs;
+});
 assert lib.all
   (
     images:
