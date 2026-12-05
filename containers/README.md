@@ -46,6 +46,10 @@ flowchart LR
 
 ______________________________________________________________________
 
+Image defaults and explicit overrides use reviewed manifest digests. See the
+[OCI inventory and update policy](../docs/deployment-provenance.md#oci-inventory-and-updates);
+new Immich versions require a matching version/backend pin.
+
 ### Available Containers
 
 | Option | File | Port(s) | Purpose |

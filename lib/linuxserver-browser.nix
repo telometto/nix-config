@@ -45,7 +45,7 @@ in
     enable = lib.mkEnableOption title;
 
     image = lib.mkOption {
-      type = lib.types.str;
+      type = lib.types.strMatching ".+@sha256:[0-9a-f]{64}";
       default = image;
       description = "Container image to run.";
     };
