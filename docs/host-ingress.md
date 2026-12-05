@@ -115,8 +115,12 @@ policy/duplicate tuple rejection and rejection of an nftables backend.
 The disposable kernel VM fixture tests TCP/UDP and allowed/denied IPv4/IPv6
 paths plus broadcast/multicast denial (with a working unguarded control listener) against a synthetic `tailscale0` link and an unconditional earlier INPUT
 accept, including reload/restart/stop. Its system and driver build and Python
-type/lint checks pass locally; full VM execution awaits KVM CI. Synthetic links
-do not prove live Tailscale policy, route approval or host acceptance.
+type/lint checks pass locally. The complete fixture passed KVM CI at source
+revision `a3fee16d014ad37ca967a5762a7515fa8d0a2a6b` on 2026-12-05
+([passing Flake Check](https://github.com/telometto/nix-config/actions/runs/47465685461)).
+This includes the working non-unicast controls and denied protected paths.
+Synthetic links do not prove live Tailscale policy, route approval or host
+acceptance, and no production allowlist was selected by that success.
 
 Operator questions for `codex/r07-host-ingress-preparation`: complete each row's
 allowed identities/CIDRs/interfaces/IPv6 decision; approve NFS protocol/client
