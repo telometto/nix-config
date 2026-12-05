@@ -79,6 +79,7 @@ flowchart LR
   Password, SSH key, SOPS recipient, and service secret lifecycle policy
 - [roadmap.md](roadmap.md) —
   Curated repo-wide initiatives, priorities, dependencies, relevant paths, and planning links
+- [guest-deployment-contract.md](guest-deployment-contract.md) — R-16 ownership/contract proposal, dependency closure and extraction acceptance
 - [crowdsec-observability.md](crowdsec-observability.md) —
   Source/decision investigation, local security-event retention, bouncer reporting and health alerts
 - [crowdsec-http-detection.md](crowdsec-http-detection.md) —
