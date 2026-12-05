@@ -217,12 +217,12 @@ jobs:
               echo "  - New security updates may be included" >> impact-report.md
             fi
             
-            if git diff origin/${BASE_REF}...HEAD flake.lock > /dev/null 2>&1; then
+            if grep -Fxq 'flake.lock' changed_files.txt; then
               echo "- 🔒 **Lock file updated**: Dependency versions pinned" >> impact-report.md
               
               # Show some statistics about lock changes
-              added_deps=$(git diff origin/${BASE_REF}...HEAD flake.lock | grep -c '^+.*"locked"' || echo "0")
-              removed_deps=$(git diff origin/${BASE_REF}...HEAD flake.lock | grep -c '^-.*"locked"' || echo "0")
+              added_deps=$(git diff origin/${BASE_REF}...HEAD flake.lock | grep -c '^+.*"locked"' || true)
+              removed_deps=$(git diff origin/${BASE_REF}...HEAD flake.lock | grep -c '^-.*"locked"' || true)
               
               if [ "$added_deps" -gt 0 ] || [ "$removed_deps" -gt 0 ]; then
                 echo "  - Dependencies added: $added_deps" >> impact-report.md
