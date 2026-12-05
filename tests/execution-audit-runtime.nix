@@ -61,5 +61,7 @@ pkgs.testers.runNixOSTest {
         assert status["kernel_enabled"] == 1 and status["auditd_pid"] > 0
         assert status["kernel_lost"] == 0
         assert status["active_plugins"] >= 1 and status["dispatcher_overflow"] == 0
+        assert status["dispatcher_limit"] == 8192
+        assert 0 < status["dispatcher_peak"] <= status["dispatcher_limit"]
   '';
 }

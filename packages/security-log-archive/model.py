@@ -259,6 +259,7 @@ def normalize(entry, host):
                 "kernel_backlog_limit",
                 "kernel_rate_limit",
                 "dispatcher_depth",
+                "dispatcher_peak",
                 "dispatcher_limit",
                 "active_plugins",
                 "dispatcher_overflow",

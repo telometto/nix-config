@@ -25,6 +25,7 @@ KERNEL = {
 }
 DISPATCHER = {
     "current plugin queue depth": "dispatcher_depth",
+    "max plugin queue depth used": "dispatcher_peak",
     "plugin queue size": "dispatcher_limit",
     "Number of active plugins": "active_plugins",
     "plugin queue overflow detected": "dispatcher_overflow",

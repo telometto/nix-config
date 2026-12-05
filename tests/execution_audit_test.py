@@ -84,13 +84,14 @@ class ExecutionTests(unittest.TestCase):
     def test_status_is_allowlisted_and_incomplete_is_visible(self):
         kernel = "enabled 1\npid 42\nlost 3\nbacklog 4\nbacklog_limit 8192\nrate_limit 0\nSECRET token\n"
         state = (
-            "current plugin queue depth = 2\nplugin queue size = 2000\n"
+            "current plugin queue depth = 2\nmax plugin queue depth used = 125\nplugin queue size = 2000\n"
             "plugin queue overflow detected = yes\nplugin queueing suspended = no\n"
             "Number of active plugins = 1\nSECRET = token\n"
         )
         result = audit.status_record(kernel, state, fresh=True)
         self.assertEqual(result["kernel_lost"], 3)
         self.assertEqual(result["dispatcher_overflow"], 1)
+        self.assertEqual(result["dispatcher_peak"], 125)
         self.assertEqual(result["status_complete"], 1)
         self.assertNotIn("SECRET", json.dumps(result))
         self.assertEqual(

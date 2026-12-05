@@ -46,6 +46,7 @@ let
       && all.security.auditd.settings.max_log_file_action == "ROTATE";
     dispatcherStatus =
       all.security.auditd.settings.report_interval == 60
+      && all.security.auditd.settings.q_depth == 8192
       && all.systemd.timers.execution-audit-status.timerConfig.OnUnitActiveSec == "1m";
   };
   source = pkgs.linkFarm "execution-audit-public-fixture" [

@@ -39,6 +39,11 @@ in
       default = false;
       description = "Acknowledge kernel audit EXECVE/PROCTITLE arguments in local audit/journal storage; approve retention before enabling.";
     };
+    dispatcherQueueDepth = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 8192;
+      description = "Provisional bounded auditd dispatcher queue; size from measured peak use and loss under the selected scope.";
+    };
     key = lib.mkOption {
       type = lib.types.strMatching "[A-Za-z0-9_]{1,31}";
       default = "nixconfig_exec";
@@ -74,6 +79,7 @@ in
           num_logs = lib.mkDefault 5;
           max_log_file_action = lib.mkDefault "ROTATE";
           overflow_action = lib.mkDefault "SYSLOG";
+          q_depth = lib.mkDefault cfg.dispatcherQueueDepth;
           report_interval = 60;
         };
         plugins.execution-metadata = {

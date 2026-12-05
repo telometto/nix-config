@@ -69,6 +69,15 @@ rejects links, nonregular/oversized files and reports older than 180 seconds.
 Missing or unparseable status emits `status_complete=0`, never an invented zero
 loss count. No audit events, rules or arbitrary diagnostics enter this stream.
 
+The first disposable all-scope boot passed real execution capture and numeric
+status but exposed dispatcher overflow at auditd's native queue depth 2000.
+The module now declares a provisional `dispatcherQueueDepth=8192` and reports
+the native maximum queue depth used as `dispatcher_peak`, so sizing can use
+observed peaks instead of a quiet current depth. The fixture still requires
+zero kernel/dispatcher loss and checks the configured queue and peak; this is
+not a waiver of the failure. This budget is bounded and remains subject to
+host/guest memory and workload measurement before enablement.
+
 The pinned native audit package must support `report_interval` (audit >=4.0.5).
 The [upstream dispatcher state contract](https://github.com/linux-audit/audit-userspace/blob/master/audisp/queue.c)
 and [auditctl status interface](https://github.com/linux-audit/audit-userspace/blob/master/docs/auditctl.8)
