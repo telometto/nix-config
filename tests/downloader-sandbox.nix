@@ -14,6 +14,7 @@ let
     enabled:
     (import (pkgs.path + "/nixos/lib/eval-config.nix") {
       pkgs = fixturePkgs;
+      system = pkgs.stdenv.hostPlatform.system;
       specialArgs.consts = import ../lib/constants.nix;
       modules = [
         ../modules/services/qbittorrent.nix
