@@ -81,7 +81,7 @@ host consumers. Their linked VM configurations use library profiles and native
 
 | Module file | Option prefix | Typical location | Purpose |
 |-------------|--------------|-----------------|---------|
-| [grafana.nix](grafana.nix) | `sys.services.grafana` | Host (blizzard) | Dashboards and alerting |
+| [grafana.nix](grafana.nix) | `sys.services.grafana` | Hosts | Dashboards, alerting and opt-in service-local [OIDC coexistence](../../docs/grafana-oidc.md) |
 | [grafana-cloud.nix](grafana-cloud.nix) | `sys.services.grafanaCloud` | Host | Grafana Cloud remote-write config |
 | [grafana-pushover.nix](grafana-pushover.nix) | `sys.services.grafanaPushover` | Host | Pushover alert contact point |
 | [blackbox.nix](blackbox.nix) | `sys.services.blackbox` | Host | Public HTTP/TLS availability probes ([runbook](../../docs/blackbox-monitoring.md)) |

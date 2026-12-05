@@ -316,15 +316,16 @@ and [Gitea configuration settings](https://docs.gitea.com/next/administration/co
 
 **Status:** Not started\
 **Last verified:** 2026-08-02 plan against Grafana 13.0.3\
-**Next action:** Implement `sys.services.grafana.oidc`, then deploy one instance
-at a time
+**Next action:** Review the [prepared service-local interface](grafana-oidc.md),
+then complete R-05 and one instance's runtime gates at a time. No host/client
+is enabled by the preparation.
 
 Preparation:
 
-- [ ] Add a service-local `sys.services.grafana.oidc` interface that renders
+- [x] Add a service-local `sys.services.grafana.oidc` interface that renders
   Generic OAuth settings, accepts a runtime `clientSecretFile`, and never
   copies the secret into the store.
-- [ ] Keep issuer/endpoints, client ID, scopes, and hardening switches local to
+- [x] Keep issuer/endpoints, client ID, scopes, and hardening switches local to
   the Grafana module; do not add a global Pocket ID abstraction.
 - [ ] Create separate clients, secrets, callbacks, and groups when each instance
   is activated: `oidc-grafana-blizzard` for `metrics` and
@@ -463,9 +464,10 @@ runtime Pocket ID objects
 
 Preparation:
 
-- [ ] Extend `sys.services.actual` with only the discovery URL, callback,
-  client ID, runtime client-secret path, and enforcement/login-method controls
-  needed by the NixOS module's `_secret` support.
+- [ ] Prepare the current guest through `microvmServices.actual` and native
+  `services.actual.settings`, including discovery/callback/client identity and
+  the locked module's verified runtime-credential interface. Extending only
+  the old `sys.services.actual` wrapper does not configure this guest.
 - [ ] Record callback `https://actual.<public-domain>/openid/callback`, intended
   client `Actual`, and intended group `oidc-actual`, but do not create the
   client, group, or secret while the VM is disabled.

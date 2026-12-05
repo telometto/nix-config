@@ -23,6 +23,7 @@ MATRIX = {
 JELLYFIN = {"jellyfin-firewall", "jellyfin-microvm"}
 # This inventory supports selective mappings. Full builds discover Nix attributes.
 CHECKS = {
+    "grafana-oidc",
     "architecture-inventory",
     "formatting",
     "cloudflare-metrics",
