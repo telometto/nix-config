@@ -74,7 +74,7 @@ fixturePkgs.testers.runNixOSTest {
     virtualisation = {
       memorySize = 2048;
       vlans = [ ];
-      useUserNetworking = false;
+      qemu.networkingOptions = lib.mkForce [ "-nic none" ];
     };
     sys.services = {
       qbittorrent = {
