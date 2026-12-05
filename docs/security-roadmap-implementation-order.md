@@ -35,7 +35,8 @@ acquisition, tunnel-only proxy trust, and a focused flake regression check are
 implemented. The [append-only archive](security-log-archive.md) is also
 implemented but disabled pending capacity, provider restrictions, independent
 recovery and notification acceptance. Live HTTP attribution/remediation and
-auditd execution capture remain incomplete.
+execution telemetry acceptance remain incomplete; disabled capture preparation
+is described below.
 Because Traefik/CrowdSec is shared with Matrix, coordinate any eventual edge
 deployment and rerun affected Matrix checks after a material change.
 
@@ -54,6 +55,11 @@ isolated restore before claiming recovery is proven. Bridge/OIDC activation,
 provider changes, and secret changes still require their own authorization and
 acceptance. Every runtime branch starts from `main` after its required
 predecessor has passed its applicable gate and merged.
+
+Execution telemetry preparation is now implemented behind the disabled
+`sys.security.executionAudit` opt-in. See [coverage, raw-argument privacy and
+loss acceptance](execution-audit.md). Neither raw-audit retention nor the
+archive capacity budget is approved by these synthetic checks.
 
 ## How to use the planning documents
 

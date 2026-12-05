@@ -27,6 +27,12 @@ SECURITY_EVENTS = {
     "crowdsec_remediation_log_drop",
 }
 JOURNAL_MATCHES = [
+    "_SYSTEMD_UNIT=auditd.service",
+    "SYSLOG_IDENTIFIER=execution-audit",
+    "+",
+    "_SYSTEMD_UNIT=execution-audit-status.service",
+    "SYSLOG_IDENTIFIER=execution-audit-status",
+    "+",
     "_SYSTEMD_UNIT=traefik.service",
     "+",
     "_SYSTEMD_UNIT=crowdsec-alert-archive.service",
@@ -212,7 +218,60 @@ def normalize(entry, host):
                 data[key] = value
 
     unit = record["unit"]
-    if unit in {"traefik.service", "crowdsec-alert-archive.service"}:
+    if (unit, identifier) in {
+        ("auditd.service", "execution-audit"),
+        ("execution-audit-status.service", "execution-audit-status"),
+    }:
+        try:
+            event = json.loads(message)
+        except (ValueError, RecursionError):
+            return record
+        if not isinstance(event, dict) or event.get("version") != 1:
+            return record
+        kind = event.get("event")
+        if not isinstance(kind, str) or kind not in {
+            "execution",
+            "execution_audit_drop",
+            "execution_audit_status",
+        }:
+            return record
+        record.update(source="execution_audit", event=kind)
+        fields(
+            event,
+            ("exe", "arch", "success", "audit_time"),
+            (
+                "pid",
+                "ppid",
+                "uid",
+                "euid",
+                "auid",
+                "ses",
+                "syscall",
+                "exit",
+                "serial",
+                "dropped_total",
+                "state_fresh",
+                "status_complete",
+                "kernel_enabled",
+                "auditd_pid",
+                "kernel_lost",
+                "kernel_backlog",
+                "kernel_backlog_limit",
+                "kernel_rate_limit",
+                "dispatcher_depth",
+                "dispatcher_peak",
+                "dispatcher_limit",
+                "active_plugins",
+                "dispatcher_overflow",
+                "dispatcher_suspended",
+            ),
+        )
+        if isinstance(event.get("reason"), str) and event["reason"] in {
+            "oversized_record",
+            "malformed_record",
+        }:
+            data["reason"] = event["reason"]
+    elif unit in {"traefik.service", "crowdsec-alert-archive.service"}:
         try:
             event = json.loads(message)
         except (ValueError, RecursionError):
