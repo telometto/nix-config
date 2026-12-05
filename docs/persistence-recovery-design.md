@@ -141,8 +141,13 @@ workload; it does not establish a safe PostgreSQL or live-guest backup method.
 A backup outside these two test disks is not production provider/recovery proof.
 
 Its public system image and driver build, including Python type/lint checks,
-pass locally. Full VM execution remains a KVM CI gate because `/dev/kvm` is
-unavailable locally. This does not set real RPO/RTO or accept any topology.
+pass locally. On 2026-12-05, source revision
+`3f72dfcce67c6d64427c4dc2ea1945801b104f83` passed the full
+[Flake Check](https://github.com/telometto/nix-config/actions/runs/47477323845)
+in KVM CI. All six recovery subtests passed, including fresh OS reconnection,
+missing-state denial, interrupted/corrupt restore rejection and verified restore
+with preserved metadata and subsequent writes. The VM has not run locally because
+`/dev/kvm` is unavailable. This does not set real RPO/RTO or accept any topology.
 Physical migration follows R-12's rollout/retention/console acceptance and
 R-13's authority/service compatibility evidence. Keep later tmpfs/noexec/ZFS
 experiments and every real disk operation separately scoped.
@@ -159,6 +164,6 @@ experiments and every real disk operation separately scoped.
 | Acceptance and cutover | Console/recovery-media owner, R-12/R-13 evidence, loss/recovery thresholds and a separately authorized physical window |
 
 Validation includes public source/link review, formatting and static checks,
-CI-selection tests, and the built synthetic system image/driver. Runtime fixture
-execution remains pending CI. No actual storage, identity, snapshot, restore or
+CI-selection tests, the built synthetic system image/driver and the successful
+KVM runtime fixture. No actual host storage, identity, snapshot, restore or
 deployment operation was performed.
