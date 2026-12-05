@@ -103,12 +103,38 @@ class BridgeInit(unittest.TestCase):
         (gpg / "synthetic-private-present").touch()
         store = ROOT / "state/.password-store"
         store.mkdir()
-        (store / ".gpg-id").write_text("SYNTHETIC_MISSING_RECIPIENT\n")
-        result = self.run_init()
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(
-            (store / ".gpg-id").read_text(), "SYNTHETIC_MISSING_RECIPIENT\n"
-        )
+        for recipients in [
+            "SYNTHETIC_MISSING_RECIPIENT\n",
+            "SYNTHETIC_MISSING_RECIPIENT#SYNTHETIC_PRIVATE_FINGERPRINT\n",
+            " #SYNTHETIC_PRIVATE_FINGERPRINT\n\t\n",
+        ]:
+            with self.subTest(recipients=recipients):
+                (store / ".gpg-id").write_text(recipients)
+                self.assertNotEqual(self.run_init().returncode, 0)
+                self.assertEqual((store / ".gpg-id").read_text(), recipients)
+                self.assertFalse((ROOT / "events").exists())
+
+    def test_existing_recipient_comments_and_whitespace_are_preserved(self):
+        gpg = ROOT / "state/.gnupg"
+        gpg.mkdir()
+        (gpg / "synthetic-private-present").touch()
+        store = ROOT / "state/.password-store"
+        store.mkdir()
+        (store / "synthetic-state").write_text("preserve")
+        for recipients in [
+            "SYNTHETIC_PRIVATE_FINGERPRINT#synthetic-owner\n",
+            " \tSYNTHETIC_PRIVATE_FINGERPRINT\t \n",
+            " \tSYNTHETIC_PRIVATE_FINGERPRINT \t#synthetic-owner\n",
+            "\n#synthetic-owner\n \t#another-comment\nSYNTHETIC_PRIVATE_FINGERPRINT\n",
+            "\tSYNTHETIC_PRIVATE_FINGERPRINT#synthetic-owner",
+        ]:
+            with self.subTest(recipients=recipients):
+                (store / ".gpg-id").write_text(recipients)
+                result = self.run_init()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual((store / ".gpg-id").read_text(), recipients)
+                self.assertEqual((store / "synthetic-state").read_text(), "preserve")
+                self.assertFalse((ROOT / "events").exists())
 
     def test_one_matching_recipient_preserves_multiple_recipient_store(self):
         gpg = ROOT / "state/.gnupg"

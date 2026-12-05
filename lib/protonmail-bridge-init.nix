@@ -42,7 +42,9 @@ pkgs.writeShellScript "protonmail-bridge-init" ''
   fi
   matchingRecipient=0
   while IFS= read -r recipient || [ -n "$recipient" ]; do
-    case "$recipient" in ""|\#*) continue ;; esac
+    # pass accepts inline comments and surrounding shell whitespace.
+    read -r recipient <<< "''${recipient%%#*}"
+    [ -n "$recipient" ] || continue
     if recipientKey="$(secret_fingerprint -- "$recipient" 2>/dev/null)" && [ -n "$recipientKey" ]; then
       matchingRecipient=1
       break

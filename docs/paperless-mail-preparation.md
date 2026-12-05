@@ -52,7 +52,8 @@ mode 0700. The local key is not an independent recovery boundary: it shares
 the persistent Bridge volume with the credentials it protects.
 An existing recipient marker must match at least one available secret key;
 an unrelated private key is insufficient. Multiple-recipient markers are
-preserved. This metadata check does not prove decryption or complete recovery.
+preserved, including pass-style recipient comments and surrounding whitespace.
+This metadata check does not prove decryption or complete recovery.
 
 Synthetic external-action fixtures verify initialization/idempotency, GPG and
 generation failure, and preservation of nonempty/unrecognized keychains.

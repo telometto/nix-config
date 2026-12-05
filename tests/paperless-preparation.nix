@@ -73,7 +73,8 @@ in
 assert lib.elem "paperless-exporter.service"
   exporter.systemd.services.paperless-secret-environment.requiredBy;
 assert
-  configured.systemd.services.paperless-web.script == native.systemd.services.paperless-web.script;
+  configured.systemd.services.paperless-web.serviceConfig.ExecStart
+  == native.systemd.services.paperless-web.serviceConfig.ExecStart;
 assert configured.services.paperless.environmentFile == path;
 assert !(configured.services.paperless.settings ? PAPERLESS_SECRET_KEY);
 assert builtins.all (
