@@ -107,8 +107,15 @@ remain applicable. These checks do not execute auditctl or read real audit data.
 The disposable `execution-audit-runtime` VM fixture additionally uses its own
 kernel, native auditd dispatcher, service-user execve/execveat and real status
 report to check journal attribution and argument exclusion. Its system and
-driver build and Python type/lint checks pass locally. Full VM execution needs
-KVM CI; it has not run locally because `/dev/kvm` is unavailable.
+driver build and Python type/lint checks pass locally. On 2026-12-05, source
+revision `b38981921f5cd22a97db65215b62c111f57d1869` passed the disposable
+kernel fixture and all remaining CI workflows
+([Flake Check](https://github.com/telometto/nix-config/actions/runs/47468720374)),
+including the configured queue/peak and zero kernel/dispatcher loss assertions.
+The reported dispatcher peak was 2192 entries against the 8192-entry limit,
+with `kernel_lost=0` and `dispatcher_overflow=0`.
+This is synthetic CI evidence, not workload sizing or a live acceptance record.
+The VM has not run locally because `/dev/kvm` is unavailable.
 
 Before a separately authorized deployment:
 
