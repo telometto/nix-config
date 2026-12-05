@@ -107,7 +107,8 @@ fixturePkgs.testers.runNixOSTest {
           install -o root -g root -m 4755 ${rootProbe} /var/lib/r13-fixture/root-probe
           touch /etc/r13-world-writable /dev/r13-host-marker /tmp/r13-host-marker
           chmod 0666 /etc/r13-world-writable
-          install -d -m 0750 -o qbittorrent -g qbittorrent /var/lib/qbittorrent/qBittorrent/config
+          # install -d applies ownership to explicit targets, not new parents.
+          install -d -m 0750 -o qbittorrent -g qbittorrent /var/lib/qbittorrent/qBittorrent /var/lib/qbittorrent/qBittorrent/config
           install -m 0600 -o qbittorrent -g qbittorrent ${qbtConfig} /var/lib/qbittorrent/qBittorrent/config/qBittorrent.conf
           install -m 0600 -o sabnzbd -g sabnzbd ${sabConfig} /var/lib/sabnzbd/sabnzbd.ini
         '';
@@ -131,6 +132,14 @@ fixturePkgs.testers.runNixOSTest {
     environment.systemPackages = [ pkgs.curl ];
   };
   testScript = ''
+    def wait_for_apis() -> None:
+        try:
+            machine.wait_until_succeeds("curl -fsS http://127.0.0.1:18080/api/v2/app/version | grep -E '^v[0-9]'", timeout=120)
+            machine.wait_until_succeeds("curl -fsS 'http://127.0.0.1:18081/api?mode=version&apikey=00000000000000000000000000000000' | grep -q version", timeout=120)
+        except Exception:
+            print(machine.succeed("journalctl -b -u qbittorrent.service -u sabnzbd.service -n 60 --no-pager"))
+            raise
+
     start_all()
     for name in ("qbittorrent", "sabnzbd"):
         machine.wait_for_unit(name + ".service")
@@ -140,11 +149,12 @@ fixturePkgs.testers.runNixOSTest {
         assert machine.succeed("runuser -u " + name + " -- /var/lib/r13-fixture/root-probe").strip() == "0"
         machine.succeed("runuser -u " + name + " -- touch /var/lib/r13-world-writable/unsandboxed-" + name)
         machine.succeed("test $(stat -c %G /data/" + name + ".complete) = users")
-    machine.wait_until_succeeds("curl -fsS http://127.0.0.1:18080/api/v2/app/version | grep -E '^v[0-9]'")
-    machine.wait_until_succeeds("curl -fsS 'http://127.0.0.1:18081/api?mode=version&apikey=00000000000000000000000000000000' | grep -q version")
+    machine.succeed("test $(stat -c %U /var/lib/qbittorrent/qBittorrent) = qbittorrent")
+    wait_for_apis()
     for name in ("qbittorrent", "sabnzbd"):
         machine.succeed("systemctl restart " + name + ".service")
         machine.wait_for_unit(name + ".service")
         machine.succeed("test -f /var/lib/" + name + "/sandbox-fixture-passed")
+    wait_for_apis()
   '';
 }
