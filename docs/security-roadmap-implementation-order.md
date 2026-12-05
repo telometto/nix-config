@@ -294,4 +294,4 @@ explicitly waived baseline observation.
 Documentation may merge independently because it changes no runtime state.
 Runtime implementation must retain the dependency and observation order above.
 
-R-13 now implements the [custom downloader sandbox and authority inventory](downloader-hardening.md). Existing state/media and accepted admin exceptions remain; KVM, real helper/storage/VPN compatibility, AppArmor evidence and controlled rollout are still required.
+R-13 now implements the [custom downloader sandbox and authority inventory](downloader-hardening.md). Existing state/media and accepted admin exceptions remain. The full disposable KVM fixture passed in CI; real helper/storage/VPN compatibility, AppArmor evidence and controlled rollout are still required.
