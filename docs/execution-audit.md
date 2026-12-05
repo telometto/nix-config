@@ -132,9 +132,15 @@ checks process start identity before signalling. Normal-boot zero-loss
 assertions remain required before fault injection. Separate fresh-but-unsupported,
 stale and missing synthetic dispatcher files must retain native kernel status
 while reporting incomplete coverage without invented dispatcher zeros.
-The expanded system/driver builds and type/lint checks pass; full execution of
-these new fault cases remains pending KVM CI. This is fault visibility evidence,
-not a production capacity or zero-loss guarantee.
+On 2026-12-05, source revision
+`754533262f43ca48f4391b4018b63dc1a9f34bfb` passed these expanded fault cases and
+the full [Flake Check](https://github.com/telometto/nix-config/actions/runs/47476871586)
+in KVM CI. Normal capture/redaction and zero-loss assertions passed before
+deliberate plugin, rate-limit and backlog faults. All three recovery executables
+reached the normalized journal, loss evidence survived cleanup, and unusable
+dispatcher state remained explicitly incomplete. The public system/driver
+builds and type/lint checks also pass locally. This is synthetic fault visibility
+evidence, not a production capacity or zero-loss guarantee.
 
 Before a separately authorized deployment:
 
