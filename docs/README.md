@@ -126,6 +126,7 @@ flowchart LR
 - [gitea.md](gitea.md) — Operate and verify the public Gitea publication
 - [immich-backup.md](immich-backup.md) — Provision, operate, and restore the Immich offsite backup
 - [matrix-backup.md](matrix-backup.md) — Provision, operate, and restore the Matrix offsite backup
+- [identity-oidc-preparation.md](identity-oidc-preparation.md) — Prepare Gitea and MAS OIDC coexistence and runtime credentials
 - [pocket-id.md](pocket-id.md) — Deploy, bootstrap, operate, and recover the Pocket ID provider
 - [immich.md](immich.md) — Provision, migrate, rotate, and recover Immich OAuth
 - [sandfly.md](sandfly.md) — Prepare dedicated Sandfly OpenSSH listeners,

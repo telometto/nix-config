@@ -15,10 +15,52 @@ let
     else
       "127.0.0.1";
 
+  httpsUrl = lib.types.strMatching "https://[^/@?#[:space:]]+(/[^?#[:space:]]*)?";
+  oidcSettings = lib.optionalAttrs cfg.oidc.enable {
+    http = {
+      public_base = cfg.publicBaseUrl;
+      inherit (cfg) issuer;
+    };
+    passwords.enabled = true;
+    account = {
+      password_registration_enabled = false;
+      password_change_allowed = true;
+    };
+    upstream_oauth2.providers = (cfg.settings.upstream_oauth2.providers or [ ]) ++ [
+      {
+        id = cfg.oidc.providerId;
+        human_name = "Pocket ID";
+        issuer = cfg.oidc.issuer;
+        client_id = cfg.oidc.clientId;
+        client_secret_file = cfg.oidc.clientSecretFile;
+        token_endpoint_auth_method = cfg.oidc.tokenEndpointAuthMethod;
+        discovery_mode = "oidc";
+        pkce_method = "always";
+        scope = "openid email profile";
+        claims_imports = {
+          skip_confirmation = false;
+          localpart = {
+            action = "require";
+            template = "{{ user.preferred_username | lower }}";
+            on_conflict = "fail";
+          };
+          displayname = {
+            action = "suggest";
+            template = "{{ user.name }}";
+          };
+          email = {
+            action = "require";
+            template = "{{ user.email }}";
+          };
+        };
+      }
+    ];
+  };
+
   # Base config without secrets - an external oneshot (e.g. the VM's
   # mas-secret service) must merge decrypted secrets and point
   # runtimeConfigFile at the result.
-  baseConfig = lib.recursiveUpdate {
+  baseConfig = lib.recursiveUpdate (lib.recursiveUpdate {
     http = {
       listeners = [
         {
@@ -92,7 +134,7 @@ let
     };
 
     # secrets and clients are injected at runtime via runtimeConfigFile
-  } cfg.settings;
+  } cfg.settings) oidcSettings;
 
   baseConfigFile = pkgs.writeText "mas-config-base.json" (builtins.toJSON baseConfig);
 
@@ -244,6 +286,50 @@ in
       };
     };
 
+    oidc = {
+      enable = lib.mkEnableOption "Pocket ID upstream coexistence with authenticated account linking";
+      providerId = lib.mkOption {
+        type = lib.types.strMatching "[0-7][0-9A-HJKMNP-TV-Z]{25}";
+        description = "Stable public ULID, retained through credential rotation and rollback.";
+      };
+      callbackUrl = lib.mkOption {
+        type = httpsUrl;
+        description = "Exact registered public-base/upstream/callback/providerId URL.";
+      };
+      issuer = lib.mkOption {
+        type = httpsUrl;
+        description = "Reviewed Pocket ID issuer with strict OIDC discovery.";
+      };
+      clientId = lib.mkOption {
+        type = lib.types.strMatching "[^[:space:]]+";
+        description = "Independent MAS upstream client ID, separate from the Synapse client.";
+      };
+      clientSecretFile = lib.mkOption {
+        type = lib.types.addCheck (lib.types.strMatching "/[^[:cntrl:]]+") (
+          path: !(lib.hasPrefix "/nix/store/" path)
+        );
+        description = "Runtime upstream secret outside the store, readable only by MAS and the secret owner.";
+      };
+      tokenEndpointAuthMethod = lib.mkOption {
+        type = lib.types.enum [
+          "client_secret_basic"
+          "client_secret_post"
+        ];
+        description = "Client-secret method selected from reviewed provider discovery.";
+      };
+      credentialUnits = lib.mkOption {
+        type = lib.types.addCheck (lib.types.listOf (lib.types.strMatching "[a-zA-Z0-9_.@:-]+[.]service")) (
+          units: units != [ ]
+        );
+        description = "Declared secret producer units required before MAS. Producers must restart MAS after rotation.";
+      };
+      acceptProviderEmailTrust = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Acknowledge that MAS trusts imported provider email independently of email_verified.";
+      };
+    };
+
     matrix = {
       homeserver = lib.mkOption {
         type = lib.types.str;
@@ -351,8 +437,11 @@ in
       description = "Matrix Authentication Service";
       after =
         (if cfg.database.createLocally then [ "postgresql.service" ] else [ "network-online.target" ])
-        ++ [ "network.target" ];
-      requires = lib.optionals cfg.database.createLocally [ "postgresql.service" ];
+        ++ [ "network.target" ]
+        ++ lib.optionals cfg.oidc.enable cfg.oidc.credentialUnits;
+      requires =
+        lib.optionals cfg.database.createLocally [ "postgresql.service" ]
+        ++ lib.optionals cfg.oidc.enable cfg.oidc.credentialUnits;
       wantedBy = [ "multi-user.target" ];
 
       serviceConfig = {
@@ -386,7 +475,8 @@ in
         ReadOnlyPaths = [
           "/etc/matrix-authentication-service/config.json"
         ]
-        ++ runtimeConfigReadOnlyPaths;
+        ++ runtimeConfigReadOnlyPaths
+        ++ lib.optional cfg.oidc.enable cfg.oidc.clientSecretFile;
         ReadWritePaths = [ "/var/lib/mas" ];
         RemoveIPC = true;
         RestrictAddressFamilies = [
@@ -414,6 +504,38 @@ in
     };
 
     assertions = [
+      {
+        assertion =
+          !cfg.oidc.enable
+          ||
+            cfg.oidc.callbackUrl
+            == "${lib.removeSuffix "/" cfg.publicBaseUrl}/upstream/callback/${cfg.oidc.providerId}";
+        message = "MAS OIDC callback must match the public base URL and stable provider ID";
+      }
+      {
+        assertion = !cfg.oidc.enable || cfg.oidc.acceptProviderEmailTrust;
+        message = "MAS OIDC email trust must be explicitly acknowledged before enabling the provider";
+      }
+      {
+        assertion = !cfg.oidc.enable || cfg.passwords.enabled;
+        message = "MAS OIDC coexistence requires local passwords until authenticated linking and recovery are accepted";
+      }
+      {
+        assertion =
+          !cfg.oidc.enable
+          || lib.all (
+            unit: builtins.hasAttr (lib.removeSuffix ".service" unit) config.systemd.services
+          ) cfg.oidc.credentialUnits;
+        message = "MAS OIDC credential producer units must be declared services";
+      }
+      {
+        assertion =
+          !cfg.oidc.enable
+          || lib.all (provider: (provider.id or null) != cfg.oidc.providerId) (
+            cfg.settings.upstream_oauth2.providers or [ ]
+          );
+        message = "MAS OIDC provider ID must not duplicate a provider in settings";
+      }
       {
         assertion = !cfg.reverseProxy.enable || cfg.reverseProxy.domain != null;
         message = "sys.services.matrix-authentication-service.reverseProxy.domain must be set when reverseProxy is enabled";
