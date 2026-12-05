@@ -70,11 +70,23 @@ def execution_record(line, key):
     if not re.fullmatch(r"[0-9a-fA-F]{8}", fields["arch"]):
         raise ValueError
     exe = fields["exe"]
-    if re.fullmatch(r"(?:[0-9a-fA-F]{2})+", exe):
-        exe = bytes.fromhex(exe).decode("utf-8")
-    if len(exe) > 4096 or not exe.startswith("/") or any(ord(c) < 32 for c in exe):
+    raw_exe = (
+        bytes.fromhex(exe)
+        if re.fullmatch(r"(?:[0-9a-fA-F]{2})+", exe)
+        else exe.encode("utf-8")
+    )
+    if len(raw_exe) > 4096 or not raw_exe.startswith(b"/") or b"\0" in raw_exe:
         raise ValueError
-    record.update(exe=exe, arch=fields["arch"], success=fields["success"])
+    try:
+        exe = raw_exe.decode("utf-8")
+    except UnicodeDecodeError:
+        exe = None
+    # Legal Linux filename bytes must not erase the rest of the attribution.
+    if exe is None or any(ord(c) < 32 for c in exe):
+        record["exe_hex"] = raw_exe.hex()
+    else:
+        record["exe"] = exe
+    record.update(arch=fields["arch"], success=fields["success"])
     return record
 
 

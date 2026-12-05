@@ -93,6 +93,7 @@ class ExecutionTests(unittest.TestCase):
             b"/tmp/public\\",
             b"/tmp/public tool",
             b'/tmp/public"tool',
+            "/tmp/public-ø".encode(),
         ):
             with self.subTest(exe=exe):
                 records = stream(
@@ -102,6 +103,73 @@ class ExecutionTests(unittest.TestCase):
                 )
                 self.assertEqual(records[0]["event"], "execution")
                 self.assertEqual(records[0]["exe"], exe.decode())
+                self.assertNotIn("SECRET", json.dumps(records))
+
+    def test_unusual_executable_bytes_keep_identity_through_archive(self):
+        for exe in (b"/tmp/public-\xff", b"/tmp/public-\n", b"/tmp/public-\t"):
+            data = SYSCALL.replace(
+                b'"/nix/store/public-tool/bin/tool"', exe.hex().upper().encode()
+            )
+            for suffix in (b"", b'\x1dUID="SECRET" exe="/untrusted"'):
+                with self.subTest(exe=exe, suffix=suffix):
+                    events = stream(data.rstrip(b"\n") + suffix + b"\n")
+                    self.assertEqual([e["event"] for e in events], ["execution"])
+                    event = events[0]
+                    self.assertEqual(
+                        (event["pid"], event["uid"], event["serial"]), (123, 997, 42)
+                    )
+                    self.assertNotIn("exe", event)
+                    self.assertEqual(bytes.fromhex(event["exe_hex"]), exe)
+                    entry = {
+                        "__CURSOR": "synthetic-unusual-path",
+                        "_SYSTEMD_UNIT": "auditd.service",
+                        "SYSLOG_IDENTIFIER": "execution-audit",
+                        "MESSAGE": json.dumps(event | {"argv": "SECRET"}),
+                    }
+                    archived = model.normalize(entry, "fixture")
+                    serialized = model.encoded(archived)
+                    restored = json.loads(serialized)["data"]
+                    self.assertEqual(bytes.fromhex(restored["exe_hex"]), exe)
+                    self.assertEqual(
+                        (restored["pid"], restored["uid"], restored["serial"]),
+                        (123, 997, 42),
+                    )
+                    self.assertTrue(serialized.isascii())
+                    self.assertNotIn(b"SECRET", serialized)
+
+    def test_archive_keeps_long_hex_path_without_truncation(self):
+        exe = b"/" + b"dir/" * 1000 + b"public-\xff"
+        self.assertLess(len(exe), 4096)
+        self.assertGreater(len(exe.hex()), 4096)
+        event = stream(
+            SYSCALL.replace(b'"/nix/store/public-tool/bin/tool"', exe.hex().encode())
+        )[0]
+        self.assertEqual(event["event"], "execution")
+        archived = model.normalize(
+            {
+                "__CURSOR": "synthetic-long-path",
+                "_SYSTEMD_UNIT": "auditd.service",
+                "SYSLOG_IDENTIFIER": "execution-audit",
+                "MESSAGE": json.dumps(event),
+            },
+            "fixture",
+        )
+        self.assertEqual(bytes.fromhex(archived["data"]["exe_hex"]), exe)
+        self.assertNotIn("exe_hex", archived.get("truncated", []))
+
+    def test_invalid_executable_path_bytes_drop_and_resume(self):
+        for exe in (b"relative", b"/tmp/public-\0", b"/" + b"x" * 4096):
+            with self.subTest(exe=exe[:32]):
+                records = stream(
+                    SYSCALL.replace(
+                        b'"/nix/store/public-tool/bin/tool"', exe.hex().encode()
+                    )
+                    + SYSCALL
+                )
+                self.assertEqual(
+                    [r["event"] for r in records], ["execution_audit_drop", "execution"]
+                )
+                self.assertEqual(records[0]["reason"], "malformed_record")
                 self.assertNotIn("SECRET", json.dumps(records))
 
     def test_malformed_native_quotes_drop_without_input_and_resume(self):

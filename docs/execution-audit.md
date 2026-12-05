@@ -41,6 +41,13 @@ user/login audit ID/session and executable path. No argument registers, EXECVE,
 PROCTITLE, command name, working directory or raw record is copied. Paths and
 numeric identities remain sensitive metadata.
 
+Executable paths normally use UTF-8 text in `exe`. Paths that cannot be decoded
+as UTF-8 or contain a character below U+0020 instead use `exe_hex`, the lowercase
+hex encoding of the exact pathname bytes. Consumers must accept either field;
+PID/user/serial attribution is retained in both cases. Paths remain bounded
+to 4096 bytes, and the archive preserves up to 8192 hex digits without truncation.
+Non-absolute paths, NUL bytes and oversized paths remain malformed input.
+
 The filter processes at most 64 KiB per line, drains an oversized record before
 resuming, and emits only a constant drop reason and cumulative process-local
 drop count for malformed/oversized records. It never prints the input on an
@@ -97,9 +104,10 @@ every loss boundary.
 ## Validation and remaining acceptance
 
 Public synthetic tests exercise service-account and failed executions,
-executable encoding, argument exclusion, unrelated audit keys, malformed UTF-8,
-oversized records followed by recovery, stale/unsupported state, dispatcher
-overflow and archive sanitization/trusted-source selection. Native NixOS module
+lossless executable encoding, argument exclusion, unrelated audit keys,
+malformed UTF-8 records, oversized records followed by recovery, stale/unsupported
+state, dispatcher overflow and archive sanitization/trusted-source selection.
+Native NixOS module
 evaluation checks disabled behavior, explicit decisions, architecture/scope
 rules, periodic status and bounded raw rotation. Existing archive failure tests
 remain applicable. These checks do not execute auditctl or read real audit data.

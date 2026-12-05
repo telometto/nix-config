@@ -266,6 +266,8 @@ def normalize(entry, host):
                 "dispatcher_suspended",
             ),
         )
+        # A bounded 4096-byte executable path needs up to 8192 hex digits.
+        text("exe_hex", event.get("exe_hex"), limit=8192)
         if isinstance(event.get("reason"), str) and event["reason"] in {
             "oversized_record",
             "malformed_record",
