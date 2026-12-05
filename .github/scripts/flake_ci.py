@@ -23,6 +23,7 @@ MATRIX = {
 JELLYFIN = {"jellyfin-firewall", "jellyfin-microvm"}
 # This inventory supports selective mappings. Full builds discover Nix attributes.
 CHECKS = {
+    "deployment-provenance",
     "formatting",
     "cloudflare-metrics",
     "microvm-publication",
@@ -49,6 +50,8 @@ CHECKS = {
 # Shared Traefik, Cloudflared, Prometheus, Grafana, loaders, lib helpers, and
 # common VM infrastructure deliberately remain unmapped.
 DEPENDENCIES = {
+    "lib/deployment-record.schema.json": {"deployment-provenance"},
+    "tests/deployment_record_test.py": {"deployment-provenance"},
     "modules/security/kwallet-tpm.nix": {"kwallet-tpm"},
     "hosts/kaizer/kwallet-tpm.nix": {"kwallet-tpm"},
     "packages/kwallet-tpm/default.nix": {"kwallet-tpm"},
@@ -104,6 +107,7 @@ for fixture in (
     DEPENDENCIES[f"tests/crowdsec_{fixture}.py"] = CROWDSEC
 
 PREFIX_DEPENDENCIES = {
+    "packages/deployment-record/": {"deployment-provenance"},
     "tests/cloudflare_metrics/": {"cloudflare-metrics"},
     "packages/crowdsec-bouncer/": CROWDSEC | ARCHIVE,
     "packages/crowdsec-observability/": CROWDSEC | ARCHIVE,

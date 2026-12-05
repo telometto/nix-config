@@ -167,7 +167,13 @@
       packages.${system}.security-log-archive =
         nixpkgs.legacyPackages.${system}.callPackage ./packages/security-log-archive
           { };
+      packages.${system}.deployment-record =
+        nixpkgs.legacyPackages.${system}.callPackage ./packages/deployment-record
+          { };
       checks.${system} = {
+        deployment-provenance = import ./tests/deployment-provenance.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
         microvm-library = import ./tests/microvm-library.nix {
           inherit inputs system;
         };

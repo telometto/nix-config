@@ -6,6 +6,11 @@
 }:
 let
   cfg = config.sys.services.trigger;
+  pins = import ../../lib/oci-images.nix;
+  pin =
+    name:
+    pins.${name}
+      or (throw "No reviewed Trigger digest for ${name}; add a manifest pin or override sys.services.trigger.images.");
 
   # Produces a literal "${VAR}" string in the compose YAML without Nix interpolation.
   dol = "$";
@@ -45,7 +50,7 @@ let
 
     services:
       webapp:
-        image: ghcr.io/triggerdotdev/trigger.dev:${cfg.imageTag}
+        image: ${cfg.images.webapp}
         restart: unless-stopped
         logging: *logging-config
         ports:
@@ -117,7 +122,7 @@ let
           ADMIN_EMAILS: ${dol}{ADMIN_EMAILS:-}
 
       postgres:
-        image: postgres:14
+        image: ${cfg.images.postgres}
         restart: unless-stopped
         logging: *logging-config
         ports:
@@ -141,7 +146,7 @@ let
           start_period: 10s
 
       redis:
-        image: redis:7
+        image: ${cfg.images.redis}
         restart: unless-stopped
         logging: *logging-config
         ports:
@@ -158,7 +163,7 @@ let
           start_period: 10s
 
       electric:
-        image: electricsql/electric:1.2.4
+        image: ${cfg.images.electric}
         restart: unless-stopped
         logging: *logging-config
         depends_on:
@@ -178,7 +183,7 @@ let
           start_period: 10s
 
       clickhouse:
-        image: bitnamilegacy/clickhouse:${cfg.clickhouseImageTag}
+        image: ${cfg.images.clickhouse}
         restart: unless-stopped
         logging: *logging-config
         ports:
@@ -200,7 +205,7 @@ let
           start_period: 10s
 
       registry:
-        image: registry:2
+        image: ${cfg.images.registry}
         restart: unless-stopped
         logging: *logging-config
         ports:
@@ -221,7 +226,7 @@ let
           start_period: 10s
 
       minio:
-        image: bitnamilegacy/minio:${cfg.minioImageTag}
+        image: ${cfg.images.minio}
         restart: unless-stopped
         logging: *logging-config
         ports:
@@ -244,7 +249,7 @@ let
           start_period: 10s
 
       supervisor:
-        image: ghcr.io/triggerdotdev/supervisor:${cfg.imageTag}
+        image: ${cfg.images.supervisor}
         restart: unless-stopped
         logging: *logging-config
         depends_on:
@@ -279,7 +284,7 @@ let
           start_period: 10s
 
       docker-proxy:
-        image: tecnativa/docker-socket-proxy:${cfg.dockerSocketProxyImageTag}
+        image: ${cfg.images.docker-proxy}
         restart: unless-stopped
         logging: *logging-config
         volumes:
@@ -329,6 +334,22 @@ in
       type = lib.types.str;
       description = "Public HTTPS URL for the webapp (used in emails, CLI config, and CORS).";
       example = "https://triggers.example.com";
+    };
+
+    images = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.strMatching ".+@sha256:[0-9a-f]{64}");
+      default = {
+        webapp = pin "trigger-webapp-${cfg.imageTag}";
+        supervisor = pin "trigger-supervisor-${cfg.imageTag}";
+        postgres = pins.trigger-postgres;
+        redis = pins.trigger-redis;
+        electric = pins.trigger-electric;
+        clickhouse = pin "trigger-clickhouse-${cfg.clickhouseImageTag}";
+        registry = pins.trigger-registry;
+        minio = pin "trigger-minio-${cfg.minioImageTag}";
+        docker-proxy = pin "trigger-docker-proxy-${cfg.dockerSocketProxyImageTag}";
+      };
+      description = "Digest-qualified Compose service images. Override the complete map together for an explicitly reviewed release.";
     };
 
     imageTag = lib.mkOption {
@@ -480,6 +501,8 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # Public artifact: credentials are substituted only at service startup.
+    system.build.triggerCompose = composeFile;
     boot.kernel.sysctl = lib.mkIf cfg.looseRpFilter {
       "net.ipv4.conf.all.rp_filter" = lib.mkForce 2;
       "net.ipv4.conf.default.rp_filter" = lib.mkForce 2;

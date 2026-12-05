@@ -3,6 +3,8 @@
 # Uses docker.io/mccloud/subgen:cpu by default, docker.io/mccloud/subgen:amd when gpu.enable is true
 { lib, config, ... }:
 let
+  images = import ../lib/oci-images.nix;
+  pinnedImage = lib.types.strMatching ".+@sha256:[0-9a-f]{64}";
   mediaStorage = import ../vms/media-storage.nix;
   cfg = config.services.subgen-container;
   hasPlex = cfg.plexServer != null;
@@ -37,9 +39,9 @@ in
     };
 
     image = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
+      type = lib.types.nullOr pinnedImage;
       default = null;
-      description = "Container image to use. Defaults to docker.io/mccloud/subgen:amd when gpu.enable is true, docker.io/mccloud/subgen:cpu otherwise.";
+      description = "Container image to use. Defaults to the reviewed AMD or CPU digest from lib/oci-images.json. Overrides must be digest qualified.";
     };
 
     whisperModel = lib.mkOption {
@@ -149,9 +151,9 @@ in
           if cfg.image != null then
             cfg.image
           else if cfg.gpu.enable then
-            "docker.io/mccloud/subgen:amd"
+            images.subgen-amd
           else
-            "docker.io/mccloud/subgen:cpu";
+            images.subgen-cpu;
         publishPorts = [
           "${toString cfg.port}:9000"
         ];
