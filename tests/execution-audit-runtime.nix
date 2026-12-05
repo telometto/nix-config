@@ -46,6 +46,7 @@ pkgs.testers.runNixOSTest {
   };
   testScript = ''
     import json
+    import shlex
 
     status_command = "${collector}/bin/execution-audit status --auditctl ${pkgs.lib.getExe' pkgs.audit "auditctl"} --state "
 
@@ -64,7 +65,18 @@ pkgs.testers.runNixOSTest {
     with subtest("real dispatcher attribution, service identity and execveat"):
         machine.succeed("systemctl start execution-fixture.service")
         select = "journalctl --quiet --no-pager -o cat _SYSTEMD_UNIT=auditd.service SYSLOG_IDENTIFIER=execution-audit"
-        machine.wait_until_succeeds(select + " | grep -q '\"uid\":994'")
+        # Service completion does not drain auditd and journald. Wait for both
+        # executions from this UID before taking the assertion snapshot.
+        delivered = (
+            "import json, sys; "
+            "events = (json.loads(line) for line in sys.stdin); "
+            "seen = {e.get('syscall') for e in events "
+            "if e.get('event') == 'execution' and e.get('uid') == 994}; "
+            "sys.exit(0 if {59, 322}.issubset(seen) else 1)"
+        )
+        machine.wait_until_succeeds(
+            select + " | ${pkgs.python3}/bin/python3 -c " + shlex.quote(delivered)
+        )
         records = [json.loads(line) for line in machine.succeed(select).splitlines()]
         events = [record for record in records if record.get("event") == "execution" and record.get("uid") == 994]
         assert any(record["syscall"] == 322 for record in events), "x86-64 fexecve must reach execveat"
