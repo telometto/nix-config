@@ -6,14 +6,15 @@ Information reference for this repo's moving parts, options, and commands.
 
 `system` is hard-pinned to `x86_64-linux` in `flake.nix`. All machines are x86_64.
 
-### Outputs
+### Selected Outputs
 
 | Output | Description |
 |--------|-------------|
 | `nixosConfigurations.{snowfall,blizzard,avalanche,kaizer}` | The four physical hosts |
-| `nixosConfigurations.<vm-name>` (×28) | MicroVM guests defined in `vms/` |
+| `nixosConfigurations.<vm-name>` | MicroVM guests; see the [current inventory](../vms/README.md#inventory) |
 | `formatter.x86_64-linux` | treefmt wrapper (`nix fmt`) |
 | `checks.x86_64-linux.formatting` | treefmt formatting check |
+| `checks.x86_64-linux.architecture-inventory` | Public physical-host/guest construction, registry/output consistency and host workflow fixtures |
 | `checks.x86_64-linux.cloudflare-metrics` | Cloudflare metrics Python unit tests |
 | `checks.x86_64-linux.blackbox-observability` | Rendered public HTTP/TLS probe, alert, exporter-hardening, and dashboard contract tests |
 | `checks.x86_64-linux.matrix-baseline` | Matrix publication, listener, firewall, routing, authentication, systemd-ordering, service-hardening, and runtime-secret-path contract tests |
@@ -233,7 +234,7 @@ the Gitea user secrets/template are only declared when
 Disabling the owner removes the dependent declarations instead of leaving a
 dangling decryption rule or Git include.
 
-See also: [Architecture Blueprint — Section 8: Secrets Architecture](Project_Architecture_Blueprint.md#section-8---secrets-architecture) for a full diagram.
+See also: [Architecture Blueprint — Section 8: Secrets Architecture](Project_Architecture_Blueprint.md#8-secrets-architecture) for a full diagram.
 
 ______________________________________________________________________
 

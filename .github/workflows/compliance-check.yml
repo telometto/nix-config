@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - "**.nix"
+      - "lib/physical-hosts.json"
+      - ".github/scripts/discover_hosts.py"
+      - ".github/workflows/compliance-check.yml"
   push:
     branches: [main]
   schedule:
@@ -191,7 +194,8 @@ jobs:
           echo "## 🎯 Configuration Completeness" >> compliance-report.md
           echo "" >> compliance-report.md
 
-          for host in $(grep -oP '^\s+\K\w+(?=\s*=\s*mkHost)' flake.nix); do
+          hosts=$(python3 -B .github/scripts/discover_hosts.py --format lines)
+          for host in $hosts; do
             echo "### Host: $host" >> compliance-report.md
             
             # Check required files exist (files are named after the host)

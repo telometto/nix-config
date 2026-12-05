@@ -155,25 +155,26 @@
         };
     in
     {
-      nixosConfigurations = {
-        snowfall = mkHost "snowfall" [ ];
-        blizzard = mkHost "blizzard" [ ];
-        avalanche = mkHost "avalanche" [ ];
-        kaizer = mkHost "kaizer" [ ];
-      }
-      // microvmConfigurations;
+      nixosConfigurations = import ./lib/host-configurations.nix {
+        physicalHosts = builtins.fromJSON (builtins.readFile ./lib/physical-hosts.json);
+        inherit mkHost microvmConfigurations;
+      };
 
       formatter.${system} = treefmtEval.config.build.wrapper;
-      packages.${system}.security-log-archive =
-        nixpkgs.legacyPackages.${system}.callPackage ./packages/security-log-archive
-          { };
-      packages.${system}.deployment-record =
-        nixpkgs.legacyPackages.${system}.callPackage ./packages/deployment-record
-          { };
+      packages.${system} = {
+        security-log-archive =
+          nixpkgs.legacyPackages.${system}.callPackage ./packages/security-log-archive
+            { };
+        deployment-record = nixpkgs.legacyPackages.${system}.callPackage ./packages/deployment-record { };
+      };
       checks.${system} = {
         deployment-provenance = import ./tests/deployment-provenance.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
+        architecture-inventory = import ./tests/architecture-inventory-check.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         microvm-library = import ./tests/microvm-library.nix {
           inherit inputs system;
         };

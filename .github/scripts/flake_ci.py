@@ -24,6 +24,7 @@ JELLYFIN = {"jellyfin-firewall", "jellyfin-microvm"}
 # This inventory supports selective mappings. Full builds discover Nix attributes.
 CHECKS = {
     "deployment-provenance",
+    "architecture-inventory",
     "formatting",
     "cloudflare-metrics",
     "microvm-publication",
@@ -52,6 +53,8 @@ CHECKS = {
 DEPENDENCIES = {
     "lib/deployment-record.schema.json": {"deployment-provenance"},
     "tests/deployment_record_test.py": {"deployment-provenance"},
+    "tests/architecture-inventory-check.nix": {"architecture-inventory"},
+    "tests/host_workflows.py": {"architecture-inventory"},
     "modules/security/kwallet-tpm.nix": {"kwallet-tpm"},
     "hosts/kaizer/kwallet-tpm.nix": {"kwallet-tpm"},
     "packages/kwallet-tpm/default.nix": {"kwallet-tpm"},
