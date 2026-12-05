@@ -158,6 +158,9 @@ pkgs.testers.runNixOSTest {
     units = ["postgresql", "mautrix-whatsapp-db-init", "mautrix-whatsapp-registration", "matrix-synapse", "mautrix-whatsapp"]
 
     def healthy():
+        # Boot reconciliation restarts an already-active stack. Wait for that
+        # transaction before sampling participants and their ready invocation.
+        machine.wait_for_unit("mautrix-whatsapp-stack-reconcile.service")
         for unit in units:
             machine.wait_for_unit(unit + ".service")
         machine.wait_for_unit("mautrix-whatsapp-stack.target")
