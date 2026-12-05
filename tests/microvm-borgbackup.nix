@@ -9,7 +9,7 @@ let
       inherit modules;
     }).config;
   host =
-    enabled:
+    immichEnabled: matrixEnabled:
     eval [
       ../modules/services/microvm-borgbackup.nix
       ../hosts/blizzard/services/backup.nix
@@ -24,8 +24,8 @@ let
             virtualisation.microvm.instances = lib.mkOption {
               type = lib.types.attrs;
               default = {
-                immich.enable = enabled;
-                matrix-synapse.enable = enabled;
+                immich.enable = immichEnabled;
+                matrix-synapse.enable = matrixEnabled;
               };
             };
             secrets.borgKeyFile = lib.mkOption {
@@ -64,11 +64,65 @@ let
         config.system.stateVersion = "26.11";
       })
     ];
-  enabledHost = host true;
-  disabledHost = host false;
+  enabledHost = host true true;
+  disabledHost = host false false;
+  immichOnlyHost = host true false;
+  matrixOnlyHost = host false true;
   immich = enabledHost.services.borgbackup.jobs.immich-rsyncnet;
   matrix = enabledHost.services.borgbackup.jobs.matrix-rsyncnet;
   matrixUnit = enabledHost.systemd.services.borgbackup-job-matrix-rsyncnet;
+  fixtureJob = {
+    vmName = "guest-vm";
+    stateDir = "/var/lib/synthetic-vms";
+    dataset = "fixture/state";
+    requiredImages = [ "app.img" ];
+    repo = "/var/lib/synthetic-borg";
+    startAt = "03:30";
+    archiveBaseName = "synthetic";
+    passphraseFile = "/run/synthetic/passphrase";
+    sshKeyFile = "/run/synthetic/key";
+    knownHostsFile = "/run/synthetic/known-hosts";
+  };
+  moduleConfig =
+    settings:
+    eval [
+      ../modules/services/microvm-borgbackup.nix
+      {
+        sys.services.microvmBorgbackup = {
+          enable = true;
+        }
+        // settings;
+        boot.isContainer = true;
+        system.stateVersion = "26.11";
+      }
+    ];
+  assertionsHold = config: lib.all (check: check.assertion) config.assertions;
+  distinctJobs = {
+    first = fixtureJob;
+    second = fixtureJob // {
+      vmName = "other-vm";
+      snapshotName = "second-snapshot";
+      repo = "/var/lib/synthetic-borg-second";
+      startAt = "04:30";
+    };
+  };
+  distinctVms = moduleConfig { jobs = distinctJobs; };
+  sharedVm = distinctJobs // {
+    second = distinctJobs.second // {
+      inherit (fixtureJob) vmName;
+    };
+  };
+  disabledDuplicate = moduleConfig {
+    jobs = sharedVm // {
+      second = sharedVm.second // {
+        enable = false;
+      };
+    };
+  };
+  disabledModule = moduleConfig {
+    enable = false;
+    jobs = sharedVm;
+  };
   fakeBin = pkgs.symlinkJoin {
     name = "microvm-borg-external-fixtures";
     paths =
@@ -154,6 +208,42 @@ assert lib.elem "sops-install-secrets.service" matrixUnit.requires;
 assert lib.elem "microvm@matrix-synapse-vm.service" matrixUnit.after;
 assert !(lib.elem "microvm@matrix-synapse-vm.service" (matrixUnit.wants ++ matrixUnit.requires));
 assert disabledHost.services.borgbackup.jobs == { };
+assert builtins.attrNames immichOnlyHost.services.borgbackup.jobs == [ "immich-rsyncnet" ];
+assert builtins.attrNames matrixOnlyHost.services.borgbackup.jobs == [ "matrix-rsyncnet" ];
+assert assertionsHold distinctVms;
+# Different snapshots, repositories and schedules must not permit shared VM ownership.
+assert
+  !assertionsHold (moduleConfig {
+    jobs = sharedVm;
+  });
+assert assertionsHold disabledDuplicate;
+assert builtins.attrNames disabledDuplicate.services.borgbackup.jobs == [ "first" ];
+assert !(builtins.hasAttr "borgbackup-job-second" disabledDuplicate.systemd.services);
+assert assertionsHold disabledModule;
+assert disabledModule.services.borgbackup.jobs == { };
+assert lib.all
+  (
+    images:
+    !assertionsHold (moduleConfig {
+      jobs.first = fixtureJob // images;
+    })
+  )
+  [
+    { requiredImages = [ ]; }
+    {
+      requiredImages = [
+        "app.img"
+        "app.img"
+      ];
+    }
+    { optionalImages = [ "app.img" ]; }
+    {
+      optionalImages = [
+        "bridge.img"
+        "bridge.img"
+      ];
+    }
+  ];
 pkgs.runCommand "microvm-borgbackup-tests" { nativeBuildInputs = [ pkgs.python3 ]; } ''
   export MICROVM_BORG_SELECTED=${runner false}
   export MICROVM_BORG_WHOLE=${runner true}

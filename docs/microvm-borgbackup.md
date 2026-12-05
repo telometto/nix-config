@@ -10,7 +10,8 @@ the WhatsApp bridge.
 
 The auto-loaded [module](../modules/services/microvm-borgbackup.nix) exposes
 `sys.services.microvmBorgbackup.enable` and `jobs.<name>`. Each caller supplies
-the VM instance name, exact ZFS dataset/mountpoint, job-owned snapshot name,
+the VM instance name, exact ZFS dataset/mountpoint, snapshot name (defaulting
+to the job name),
 required and optional image filenames, selected-images versus whole-directory
 archive mode, repository/archive name, schedule, runtime credential paths,
 SOPS dependency and optional existing failure-notification unit.
@@ -25,6 +26,11 @@ notification services in its [backup caller](../hosts/blizzard/services/backup.n
 Declare the dataset explicitly: the generic module does not infer ZFS topology
 from a mount path. Blizzard retains its existing mount-path mapping, checked
 against ZFS before any interruption.
+
+At most one enabled job may target each `vmName`. The module rejects duplicate
+VM targets even when repositories, snapshots or schedules differ: overlapping
+stop/snapshot/restart lifecycles could capture a running guest. Disabled jobs
+do not reserve a VM. Multiple enabled jobs for distinct VMs remain supported.
 
 ## Preserved job behavior
 
@@ -59,8 +65,10 @@ as the command completes cannot skip cleanup of the newly created snapshot.
 
 `checks.x86_64-linux.microvm-borgbackup` evaluates the real Blizzard caller
 against public synthetic option declarations, compares repositories, schedules,
-selected paths, credential separation, disabled output and unit ordering, then
-executes the **pinned upstream NixOS Borg runner** with fake Borg, systemctl,
+selected paths, credential separation, independent VM enablement, disabled
+output and unit ordering. It rejects multiple enabled jobs targeting one VM
+and empty or duplicate image declarations. It then executes the **pinned
+upstream NixOS Borg runner** with fake Borg, systemctl,
 ZFS and stat boundaries. All files, images and credentials are synthetic in
 the Nix build sandbox; no host or provider operation runs.
 

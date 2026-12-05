@@ -704,21 +704,25 @@ This does not close the real archive/restore gate.
 
 ### Module boundary
 
-The `sys.services.microvmBorgbackup.jobs.<name>` interface exposes
-containing only caller-owned facts:
+The `sys.services.microvmBorgbackup.jobs.<name>` interface accepts only
+caller-owned facts:
 
-- logical MicroVM instance;
-- authoritative volume contract;
+- exact MicroVM instance name, with at most one enabled job per VM;
+- exact ZFS dataset and state-directory mountpoint;
+- job-owned snapshot name, defaulting to the job name;
+- required/optional image names from the authoritative volume contract and
+  selected-image or whole-directory archive mode;
 - Borg repository and archive name;
 - staggered schedule;
 - SSH key, pinned known-hosts, and passphrase file paths;
 - optional existing Pushover failure unit. The compiler retains the existing
   `borg14` remote executable for both callers.
 
-The module should derive and own:
+The module and shared compiler derive and own:
 
-- the `microvm@<name>-vm.service` relationship;
-- the ZFS dataset, temporary snapshot name, and read-only image paths;
+- the `microvm@<vmName>.service` relationship;
+- the snapshot reference and read-only image paths from the caller's dataset,
+  mountpoint, snapshot name and image names;
 - credential ownership/mode preflight;
 - repository preflight before stopping a VM;
 - stop, snapshot, image validation, immediate restart, and active-state check;

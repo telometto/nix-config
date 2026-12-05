@@ -13,16 +13,18 @@ let
       type = types.str;
       inherit description;
     };
-  compiled = lib.mapAttrs (_: (import ../../lib/microvm-borg-job.nix { inherit lib pkgs; })) (
-    lib.filterAttrs (_: job: job.enable) cfg.jobs
-  );
+  enabledJobs = lib.filterAttrs (_: job: job.enable) cfg.jobs;
+  vmNames = map (job: job.vmName) (builtins.attrValues enabledJobs);
+  compiled = lib.mapAttrs (
+    _: (import ../../lib/microvm-borg-job.nix { inherit lib pkgs; })
+  ) enabledJobs;
 in
 {
   options.sys.services.microvmBorgbackup = {
     enable = lib.mkEnableOption "ZFS-snapshotted MicroVM Borg jobs";
     jobs = mkOption {
       default = { };
-      description = "Independent MicroVM jobs; lifecycle hooks are generated from these facts.";
+      description = "Independent MicroVM jobs, with at most one enabled job per VM; lifecycle hooks are generated from these facts.";
       type = types.attrsOf (
         types.submodule (
           { name, ... }: {
@@ -85,14 +87,20 @@ in
     };
   };
   config = lib.mkIf cfg.enable {
-    assertions = lib.mapAttrsToList (name: job: {
+    assertions = [
+      {
+        assertion = builtins.length (lib.unique vmNames) == builtins.length vmNames;
+        message = "Enabled MicroVM Borg jobs must target distinct vmName values; overlapping lifecycles can snapshot a running VM.";
+      }
+    ]
+    ++ lib.mapAttrsToList (name: job: {
       assertion =
         job.requiredImages != [ ]
         &&
           builtins.length (lib.unique (job.requiredImages ++ job.optionalImages))
           == builtins.length (job.requiredImages ++ job.optionalImages);
       message = "MicroVM Borg job ${name} must declare nonempty, unique required/optional image names.";
-    }) (lib.filterAttrs (_: job: job.enable) cfg.jobs);
+    }) enabledJobs;
     services.borgbackup.jobs = lib.mapAttrs (_: value: value.job) compiled;
     systemd.services = lib.mapAttrs' (
       name: value: lib.nameValuePair "borgbackup-job-${name}" value.service
