@@ -165,6 +165,9 @@
         nixpkgs.legacyPackages.${system}.callPackage ./packages/security-log-archive
           { };
       checks.${system} = {
+        microvm-borgbackup = import ./tests/microvm-borgbackup.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
         architecture-inventory = import ./tests/architecture-inventory-check.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };

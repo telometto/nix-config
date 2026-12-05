@@ -23,6 +23,7 @@ MATRIX = {
 JELLYFIN = {"jellyfin-firewall", "jellyfin-microvm"}
 # This inventory supports selective mappings. Full builds discover Nix attributes.
 CHECKS = {
+    "microvm-borgbackup",
     "architecture-inventory",
     "formatting",
     "cloudflare-metrics",
@@ -50,6 +51,7 @@ CHECKS = {
 # Shared Traefik, Cloudflared, Prometheus, Grafana, loaders, lib helpers, and
 # common VM infrastructure deliberately remain unmapped.
 DEPENDENCIES = {
+    "tests/microvm_borg_runtime.py": {"microvm-borgbackup"},
     "tests/architecture-inventory-check.nix": {"architecture-inventory"},
     "tests/host_workflows.py": {"architecture-inventory"},
     "modules/security/kwallet-tpm.nix": {"kwallet-tpm"},

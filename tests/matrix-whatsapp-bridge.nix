@@ -274,9 +274,10 @@ assert matrixBackupJob.repo == "ssh://zh6100@zh6100.rsync.net/./matrix-borg";
 assert matrixBackupJob.repo != immichBackupJob.repo;
 assert matrixBackupJob.startAt == "04:30";
 assert matrixBackupJob.encryption.mode == "repokey-blake2";
-assert matrixBackupJob.encryption.passCommand == "cat ${matrixBackupPassphrase.path}";
+assert
+  matrixBackupJob.encryption.passCommand == "cat ${lib.escapeShellArg matrixBackupPassphrase.path}";
 assert matrixBackupJob.encryption.passCommand != immichBackupJob.encryption.passCommand;
-assert lib.hasInfix "-i /root/.ssh/matrix-rsyncnet" matrixBackupJob.environment.BORG_RSH;
+assert lib.hasInfix "-i '/root/.ssh/matrix-rsyncnet'" matrixBackupJob.environment.BORG_RSH;
 assert !(lib.hasInfix "/root/.ssh/immich-rsyncnet" matrixBackupJob.environment.BORG_RSH);
 assert
   matrixBackupJob.paths == [
