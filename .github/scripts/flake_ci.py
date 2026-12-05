@@ -14,6 +14,7 @@ LIFECYCLE = "microvm-lifecycle"
 CROWDSEC = {"crowdsec-http", "crowdsec-observability"}
 ARCHIVE = {"security-log-archive", "security-log-archive-runtime"}
 MATRIX = {
+    "identity-oidc",
     "matrix-baseline",
     "matrix-whatsapp-bridge",
     "microvm-publication",
@@ -23,6 +24,7 @@ MATRIX = {
 JELLYFIN = {"jellyfin-firewall", "jellyfin-microvm"}
 # This inventory supports selective mappings. Full builds discover Nix attributes.
 CHECKS = {
+    "identity-oidc",
     "grafana-oidc",
     "architecture-inventory",
     "formatting",

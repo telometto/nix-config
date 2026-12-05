@@ -29,6 +29,9 @@ each alert owner retains its expressions, rule IDs, timing and no-data policy.
 
 The `service-families` flake check exercises disabled/overridden Arr modules,
 browser network modes, credential pairing and temporary credential rendering.
+The `identity-oidc` check exercises opt-in Gitea/MAS coexistence, protected
+runtime secret paths and the pinned MAS parser; see
+[identity preparation](../../docs/identity-oidc-preparation.md).
 The `grafana-alerts` check validates the rendered alert models, including the
 archive's opt-in configuration, and runs Cloudflare health-query fixtures.
 

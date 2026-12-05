@@ -81,14 +81,17 @@ days for Blizzard before Snowfall. Keep both password-hardening decisions
 separate. Avalanche remains configuration-only until a stable browser URL is
 chosen. No runtime identity or recovery gate is closed by the source tests.
 
+See [Gitea and MAS configuration preparation](identity-oidc-preparation.md) for
+the independent source interfaces and their remaining credential/account gates.
+
 ## Remaining R-06 service work
 
 | Service | Source boundary and next acceptance |
 | --- | --- |
 | Immich | Existing native OAuth wiring and runtime secret remain unchanged; revalidate admission, browser/mobile callbacks, disabled-password recovery and rollback first |
 | Grafana Blizzard, then Snowfall | Interface and public contracts prepared; independent runtime clients and serial acceptance pending |
-| Gitea | Reuse existing `sys.services.gitea.settings`; a manually registered `PocketID` source and protected credential operation remain gated. Require authenticated account linking and prove repository/admin/PAT/Git-over-HTTP continuity |
-| MAS last | Existing settings/runtime-file interfaces remain; prepare a stable provider ULID/callback, separate upstream secret and `on_conflict=fail`, then prove authenticated linking and Matrix clients/device/session recovery |
+| Gitea | Prepared opt-in coexistence through the existing settings interface; the pinned CLI has no protected secret handoff, so the `PocketID` source remains a protected manual admin operation. Require authenticated account linking and prove repository/admin/PAT/Git-over-HTTP continuity |
+| MAS last | Prepared opt-in stable provider/callback and separate native runtime credential with `on_conflict=fail`, explicit email-trust acknowledgement and producer ordering; runtime linking, rotation and Matrix clients/device/session recovery remain |
 | Actual, disabled | Current guest uses `microvmServices.actual` and native `services.actual.settings`; extending only the old wrapper would miss it. Verify the locked runtime-credential interface before claiming configuration-ready |
 | Paperless/Mealie, disabled | Keep configuration-only; mail/environment delivery and safe stable-subject linking still need focused preparation and version verification |
 

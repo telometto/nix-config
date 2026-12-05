@@ -14,9 +14,9 @@ deployment change. Each cutover remains a separate, observable change.
 | Repository anchor | `3d0b6b60804093c3faac5cb232abbd29b5b53a31` |
 | Research snapshot | 2026-08-02 |
 | Support-report SHA-256 | `734a1c7b44c0b0fc299ff55ce74e453e4ce2fc05d2d90c1025377aa8555b0d8f` |
-| Overall status | Planning decisions complete; documentation refreshed; implementation not started |
-| Last verified | 2026-08-02, repository, pinned-source, and support-report review only |
-| Next action | Refresh both anchors, then revalidate the deployed Immich reference implementation |
+| Overall status | Grafana, Gitea and MAS source preparation underway; runtime cutovers remain gated on R-05 |
+| Last verified | 2026-12-05 public pinned modules, Gitea credential interface and MAS parser; full service compatibility remains the dated support snapshot |
+| Next action | Resolve R-05, refresh remaining service compatibility evidence, then revalidate Immich before serial cutovers |
 
 Before implementation:
 
@@ -31,6 +31,11 @@ Before implementation:
 1. Update the affected service's **Last verified** and **Next action** fields.
 1. Stop if the refreshed evidence contradicts this plan; resolve the design
    before changing authentication.
+
+The [Gitea/MAS preparation](identity-oidc-preparation.md) records current source
+interfaces and the protected manual Gitea credential boundary. The historical
+anchor and support snapshot above remain the broader compatibility baseline;
+configuration tests do not refresh every service or establish live acceptance.
 
 ## Completion gates
 
@@ -71,10 +76,10 @@ explicitly approved.
 | Service | Configuration ready | Client registered | Identity ready | OIDC validated | Recovery/rollback verified | Optional password hardening | Last verified | Next action |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Immich | Declared | Existing | Historical record | Operator confirmed | Not verified | Already declared; revalidate | 2026-08-02 operator confirmation and documentation review | Recheck admission, recovery, rollback, web, and mobile behavior |
-| Grafana on Blizzard | Not started | Not started | Not started | Not started | Not started | Requires later approval | 2026-08-02 plan | Add the service-local OIDC interface |
-| Grafana on Snowfall | Not started | Not started | Not started | Not started | Not started | Requires later approval | 2026-08-02 plan | Reuse the interface with an independent client |
-| Gitea | Not started | Not started | Not started | Not started | Not started | Requires later approval | 2026-08-02 plan | Prepare coexistence deployment |
-| Matrix/MAS | Not started | Not started | Not started | Not started | Not started | Requires later approval | 2026-08-02 plan | Add one stable upstream-provider ULID and runtime secret |
+| Grafana on Blizzard | Interface prepared | Not started | Not started | Not started | Not started | Requires later approval | 2026-12-05 public module contracts | Review the prepared interface after R-05/Immich gates |
+| Grafana on Snowfall | Interface prepared | Not started | Not started | Not started | Not started | Requires later approval | 2026-12-05 public module contracts | Reuse with an independent client after Blizzard acceptance |
+| Gitea | Coexistence interface prepared | Not started | Not started | Not started | Not started | Requires later approval | 2026-12-05 pinned source and module contracts | Register the source through the protected admin UI after the serial gates |
+| Matrix/MAS | Upstream interface prepared | Not started | Not started | Not started | Not started | Requires later approval | 2026-12-05 module contracts and native parser | Select the stable ID and provision the separate runtime credential after the serial gates |
 | Grafana on Avalanche | Not started | Deferred | Deferred | Deferred | Deferred | Deferred | 2026-08-02 plan | Make configuration ready; verify a stable browser URL before activation |
 | Actual Budget (disabled) | Not started | Deferred | Deferred | Deferred | Deferred | Deferred | 2026-08-02 plan | Add configuration-only OIDC wiring |
 | Paperless-ngx (disabled) | Not started | Deferred | Deferred | Deferred | Deferred | Deferred | 2026-08-02 plan | Add configuration-only provider wiring |
@@ -247,8 +252,8 @@ Rollback:
 
 ### Gitea
 
-**Status:** Not started\
-**Last verified:** 2026-08-02 plan against Gitea 1.27.1\
+**Status:** Disabled coexistence interface prepared\
+**Last verified:** 2026-12-05 against public Gitea 28.4.0 source and module contracts\
 **Next action:** Prepare coexistence configuration; register the `PocketID`
 source only after the global gates and both Grafana instances
 
@@ -314,8 +319,8 @@ and [Gitea configuration settings](https://docs.gitea.com/next/administration/co
 
 ### Grafana — Blizzard, Snowfall, and deferred Avalanche
 
-**Status:** Not started\
-**Last verified:** 2026-08-02 plan against Grafana 13.0.3\
+**Status:** Disabled service-local interface prepared\
+**Last verified:** 2026-12-05 public Grafana 13.3.2 module contracts\
 **Next action:** Review the [prepared service-local interface](grafana-oidc.md),
 then complete R-05 and one instance's runtime gates at a time. No host/client
 is enabled by the preparation.
@@ -384,8 +389,8 @@ Reference: [Grafana Generic OAuth](https://grafana.com/docs/grafana/latest/setup
 
 ### Matrix and Matrix Authentication Service
 
-**Status:** Not started\
-**Last verified:** 2026-08-02 plan against MAS 1.21.0\
+**Status:** Disabled upstream interface prepared\
+**Last verified:** 2026-12-05 against public MAS 1.30.0 source, module contracts and native parser\
 **Next action:** Add one stable Pocket ID upstream provider while MAS passwords
 remain enabled
 
