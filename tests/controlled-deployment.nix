@@ -20,6 +20,12 @@ let
   node = declare arguments;
   checks = deployInput.lib.${pkgs.stdenv.hostPlatform.system}.deployChecks { nodes.fixture = node; };
   referenced = declare (arguments // { deployLib.activate.nixos = value: value; });
+  runtime =
+    (import (pkgs.path + "/nixos/lib/eval-config.nix") {
+      inherit pkgs;
+      system = pkgs.stdenv.hostPlatform.system;
+      modules = [ ../hosts/blizzard/security/deployment.nix ];
+    }).config;
   revisionFor =
     self:
     (import (pkgs.path + "/nixos/lib/eval-config.nix") {
@@ -41,7 +47,8 @@ let
       && node.magicRollback
       && node.activationTimeout == 600
       && node.confirmTimeout == 60;
-    localBuildAndTemporaryState = !node.remoteBuild && node.tempPath == "/tmp";
+    localBuildAndPrivateState = !node.remoteBuild && node.tempPath == "/run/deploy-rs";
+    privateStateProvisioned = lib.elem "d ${node.tempPath} 0700 root root -" runtime.systemd.tmpfiles.rules;
     hostKeyAndAgent =
       lib.elem "StrictHostKeyChecking=yes" node.sshOpts && lib.elem "ForwardAgent=no" node.sshOpts;
     exactCleanRevision =
@@ -89,5 +96,8 @@ pkgs.runCommand "controlled-deployment-tests"
     ${tools}/bin/deployment-record --help >/dev/null
     export DEPLOYMENT_PREPARE_BINARY=${tools}/bin/deployment-prepare
       python3 -B ${source}/tests/deployment_prepare_test.py
+    python3 -B ${./deployment_sentinel_test.py} \
+      --activator ${node.profiles.system.path}/activate-rs \
+      --temp-path ${lib.escapeShellArg node.tempPath}
       touch "$out"
   ''

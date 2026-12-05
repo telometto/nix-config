@@ -59,6 +59,7 @@ DEPENDENCIES = {
         "controlled-deployment",
     },
     "tests/deployment_prepare_test.py": {"controlled-deployment"},
+    "tests/deployment_sentinel_test.py": {"controlled-deployment"},
     "tests/deployment_record_test.py": {"deployment-provenance"},
     "tests/architecture-inventory-check.nix": {"architecture-inventory"},
     "tests/host_workflows.py": {"architecture-inventory"},

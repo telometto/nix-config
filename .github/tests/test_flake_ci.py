@@ -25,6 +25,7 @@ class SelectionTests(unittest.TestCase):
             "packages/deployment-record/prepare.py",
             "lib/deployment-record.schema.json",
             "tests/deployment_prepare_test.py",
+            "tests/deployment_sentinel_test.py",
         ):
             with self.subTest(path=path):
                 self.assertIn("controlled-deployment", self.selected(path)["checks"])

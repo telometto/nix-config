@@ -25,7 +25,8 @@ assert
   magicRollback = true;
   activationTimeout = 600;
   confirmTimeout = 60;
-  tempPath = "/tmp";
+  # Provisioned by Blizzard's tmpfiles policy; only root may signal the waiter.
+  tempPath = "/run/deploy-rs";
   profiles.system = {
     user = "root";
     path = deployLib.activate.nixos configuration;

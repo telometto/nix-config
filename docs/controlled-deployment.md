@@ -44,8 +44,30 @@ contract; accepted LAN/manual and console recovery must remain available.
 
 Clean flakes supply `system.configurationRevision=self.rev`; dirty checkouts
 do not invent a clean revision. Record actual current and booted closures
-separately. Tool temporary state is `/tmp`, and the root system profile remains
-under `/nix/var/nix/profiles/system`. Logging defaults to stderr; if retaining
+separately. Deployment control files use `/run/deploy-rs`, owned by root with
+mode 0700. The pinned waiter trusts predictable marker filenames; keeping them
+out of shared `/tmp` prevents unprivileged target processes from forging
+readiness or cancellation. Blizzard's [tmpfiles policy](../hosts/blizzard/security/deployment.nix)
+recreates the private directory at boot. Both activation and its waiter use the
+existing root sudo authority; ordinary-user SSH is unchanged.
+
+The directory must already exist before starting the deployer: the waiter may
+start before the new configuration activates. Before the first separately
+authorized rehearsal on an older target, provision it through the existing
+trusted administration path:
+
+```bash
+sudo install -d -o root -g root -m 0700 /run/deploy-rs
+sudo stat -c '%U %G %a %F' /run/deploy-rs
+```
+
+Require a real directory reporting `root root 700 directory`. Until the tmpfiles
+policy is installed, repeat this after a reboot; `/run` is volatile. Include this
+ownership/mode check in every rehearsal's preflight, and retain the private
+`tempPath` when reviewing effective CLI settings.
+
+The root system profile remains under `/nix/var/nix/profiles/system`.
+Logging defaults to stderr; if retaining
 reviewed logs, explicitly choose a restricted XDG state/evidence directory,
 not a new visible home directory or the public source tree.
 
@@ -97,7 +119,11 @@ its full system closure and requires private-input-capable CI.
 The public `controlled-deployment` check packages the real pinned activator
 around an inert payload. It checks the actual deploy schema/entry points,
 normal-user/interactive-sudo policy, timeouts, host-key/agent settings, exact
-configuration reference and clean/dirty revision behavior. Five synthetic
+configuration reference, clean/dirty revision behavior and the root-only
+runtime-directory rule. A waiter-only fixture plants forged readiness and
+cancellation markers in synthetic shared temporary storage and verifies that
+the private waiter ignores them while accepting markers in its own directory.
+It runs no activation and does not impersonate a target user. Five synthetic
 Git/record cases cover clean identity, dirty/untracked rejection, private atomic
 publication, no overwrite, CLI boundaries and packaged CLI operation. The real
 CI evaluator has synthetic success/failure fixtures. The deployer package's
