@@ -328,11 +328,15 @@ service hardening. It does not establish Matrix/MAS protocol compatibility,
 linked-device or cryptographic-state recovery, real egress filtering or live
 health. Those remain the gates below. Optional offsite restoration stays R-04.
 
-The disposable system and test driver build with public pinned nixpkgs;
-driver type and script lint checks pass. Execution requires a KVM
-test runner; `/dev/kvm` is unavailable in the local editing environment, so
-execution is delegated to the new flake check in CI. A derivation evaluation
-is not a passing VM test.
+The disposable system/driver build and Python type/lint checks pass locally.
+The complete fixture also passed on the KVM CI runner at source revision
+`1a1c73954a023c4eb5269c7b18034cb49659d16e` on 2026-12-05
+([passing Flake Check](https://github.com/telometto/nix-config/actions/runs/47466823356)).
+Independent fault scenarios reset all participants' start-limit histories
+between scenarios; production limits and within-scenario recovery are retained.
+This covers the synthetic lifecycle, including real PostgreSQL restart/crash
+recovery and reboot persistence. It does not establish the live acceptance below.
+`/dev/kvm` remains unavailable locally; a driver build alone is not a VM test.
 
 ### Appservice tokens and cryptographic recovery
 
