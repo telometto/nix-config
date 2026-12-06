@@ -24,7 +24,7 @@ Use the [project roadmap](roadmap.md#active-initiatives) for the remaining activ
 entries, relative effort and dependencies. R-08 now implements the public
 host inventory, role/registry regressions and workflow fixtures, including the
 prepared documentation cleanup. Its CI/review and accepted merge closed R-08;
-R-09's small record contract remains a low-effort foundational start. R-07 inventory and R-13 policy/test preparation can start
+R-09's small record contract remains a low-effort foundational start. R-07 now has disabled host guard preparation and an [access decision matrix](host-ingress.md); host/forward policy is unchanged. R-13 policy/test preparation can start
 before their controlled-rollout dependencies pass. Preserve R-12's
 post-cutover auto-upgrade and rollback-retention gates when reconciling draft
 work.
@@ -35,12 +35,14 @@ acquisition, tunnel-only proxy trust, and a focused flake regression check are
 implemented. The [append-only archive](security-log-archive.md) is also
 implemented but disabled pending capacity, provider restrictions, independent
 recovery and notification acceptance. Live HTTP attribution/remediation and
-auditd execution capture remain incomplete.
+execution telemetry acceptance remain incomplete; disabled capture preparation
+is described below.
 Because Traefik/CrowdSec is shared with Matrix, coordinate any eventual edge
 deployment and rerun affected Matrix checks after a material change.
 
 R-15's [production Matrix output](../vms/flake-microvms.nix) enables the
-WhatsApp bridge, despite the bridge runbook's disabled-by-default description.
+WhatsApp bridge. The [reconciled bridge runbook](matrix-whatsapp-bridge.md)
+distinguishes this production override from the reusable module's default false.
 Its registration gate is a Synapse startup dependency. Reconcile source,
 runbook and recorded deployment state before another Matrix deployment; add
 disposable systemd lifecycle/rotation coverage before live registration,
@@ -54,6 +56,11 @@ isolated restore before claiming recovery is proven. Bridge/OIDC activation,
 provider changes, and secret changes still require their own authorization and
 acceptance. Every runtime branch starts from `main` after its required
 predecessor has passed its applicable gate and merged.
+
+Execution telemetry preparation is now implemented behind the disabled
+`sys.security.executionAudit` opt-in. See [coverage, raw-argument privacy and
+loss acceptance](execution-audit.md). Neither raw-audit retention nor the
+archive capacity budget is approved by these synthetic checks.
 
 ## How to use the planning documents
 
@@ -288,5 +295,12 @@ explicitly waived baseline observation.
 
 Documentation may merge independently because it changes no runtime state.
 Runtime implementation must retain the dependency and observation order above.
+
+R-12 source preparation now builds on [the merged R-09 contract](controlled-deployment.md): a
+pinned deploy-rs declaration, explicit CI and target-free prepared receipts.
+Disposable sudo/health/rollback/console and final receipt acceptance remain;
+Blizzard auto-upgrade is unchanged until a separately approved cutover.
+
+R-13 now implements the [custom downloader sandbox and authority inventory](downloader-hardening.md). Existing state/media and accepted admin exceptions remain. The full disposable KVM fixture passed in CI; real helper/storage/VPN compatibility, AppArmor evidence and controlled rollout are still required.
 
 R-16 now has a [standalone guest deployment ownership/contract design](guest-deployment-contract.md). Platform, contract publication and external repository/access choices remain open. No extraction, independent flake or host/updater reference change is implemented.
