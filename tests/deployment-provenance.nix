@@ -1,7 +1,7 @@
 { pkgs }:
 let
   pins = import ../lib/oci-images.nix;
-  pinned = value: builtins.match ".+@sha256:[0-9a-f]{64}" value != null;
+  pinned = value: builtins.match (import ../lib/oci-image-reference.nix) value != null;
   cases = import ./oci-images.nix { inherit pkgs; };
   trigger =
     (import (pkgs.path + "/nixos/lib/eval-config.nix") {
@@ -42,6 +42,10 @@ let
       path = ./deployment_record_test.py;
     }
     {
+      name = "tests/oci-image-references.json";
+      path = ./oci-image-references.json;
+    }
+    {
       name = "packages/deployment-record/deployment_record.py";
       path = ../packages/deployment-record/deployment_record.py;
     }
@@ -57,7 +61,7 @@ let
 in
 assert pkgs.lib.assertMsg (builtins.all pinned (
   builtins.attrValues pins
-)) "All OCI defaults must be digest qualified";
+)) "All OCI defaults must be fully qualified and digest qualified";
 assert pkgs.lib.assertMsg (builtins.all (passed: passed) (
   builtins.attrValues cases
 )) "Container module image contracts failed";
@@ -73,12 +77,13 @@ pkgs.runCommand "deployment-provenance-tests"
   }
   ''
     python -B ${source}/tests/deployment_record_test.py
-    python -B - ${trigger} <<'PY'
-    import re, sys, yaml
+    python -B - ${trigger} ${source}/packages/deployment-record/deployment-record.schema.json <<'PY'
+    import json, re, sys, yaml
     services = yaml.safe_load(open(sys.argv[1]))["services"]
+    pattern = json.load(open(sys.argv[2]))["$defs"]["imageReference"]["pattern"]
     assert len(services) == 9, services.keys()
     for name, service in services.items():
-        assert re.fullmatch(r"[^\s]+@sha256:[0-9a-f]{64}", service["image"]), name
+        assert re.fullmatch(pattern, service["image"]), name
     PY
     touch "$out"
   ''

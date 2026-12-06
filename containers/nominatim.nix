@@ -3,7 +3,7 @@
 { lib, config, ... }:
 let
   images = import ../lib/oci-images.nix;
-  pinnedImage = lib.types.strMatching ".+@sha256:[0-9a-f]{64}";
+  pinnedImage = lib.types.strMatching (import ../lib/oci-image-reference.nix);
   cfg = config.services.nominatim-container;
 in
 {
@@ -19,7 +19,7 @@ in
     image = lib.mkOption {
       type = pinnedImage;
       default = images.nominatim;
-      description = "Digest-qualified container image to use.";
+      description = "Fully qualified container image with a manifest digest.";
     };
 
     dataDir = lib.mkOption {

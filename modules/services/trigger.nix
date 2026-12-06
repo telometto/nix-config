@@ -337,7 +337,7 @@ in
     };
 
     images = lib.mkOption {
-      type = lib.types.attrsOf (lib.types.strMatching ".+@sha256:[0-9a-f]{64}");
+      type = lib.types.attrsOf (lib.types.strMatching (import ../../lib/oci-image-reference.nix));
       default = {
         webapp = pin "trigger-webapp-${cfg.imageTag}";
         supervisor = pin "trigger-supervisor-${cfg.imageTag}";
@@ -349,7 +349,7 @@ in
         minio = pin "trigger-minio-${cfg.minioImageTag}";
         docker-proxy = pin "trigger-docker-proxy-${cfg.dockerSocketProxyImageTag}";
       };
-      description = "Digest-qualified Compose service images. Override the complete map together for an explicitly reviewed release.";
+      description = "Fully qualified Compose service images with manifest digests. Override the complete map together for an explicitly reviewed release.";
     };
 
     imageTag = lib.mkOption {

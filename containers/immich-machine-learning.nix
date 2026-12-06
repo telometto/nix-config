@@ -9,7 +9,7 @@
 }:
 let
   images = import ../lib/oci-images.nix;
-  pinnedImage = lib.types.strMatching ".+@sha256:[0-9a-f]{64}";
+  pinnedImage = lib.types.strMatching (import ../lib/oci-image-reference.nix);
   cfg = config.services.immich-machine-learning-container;
   containerPort = consts.ports.secondary.immichMachineLearning.containerPort;
 
@@ -42,7 +42,7 @@ in
     image = lib.mkOption {
       type = lib.types.nullOr pinnedImage;
       default = null;
-      description = "Container image to use. Defaults to a reviewed digest for the current nixpkgs Immich version and acceleration backend. Overrides must be digest qualified.";
+      description = "Container image to use. Defaults to a reviewed digest for the current nixpkgs Immich version and acceleration backend. Overrides must be fully qualified and digest qualified.";
     };
 
     acceleration = lib.mkOption {

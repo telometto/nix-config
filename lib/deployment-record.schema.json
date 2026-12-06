@@ -1,5 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "imageReference": {
+      "type": "string",
+      "pattern": "^((localhost|[a-z0-9-]+(\\.[a-z0-9-]+)+)(:[0-9]+)?|[a-z0-9-]+:[0-9]+)/[a-zA-Z0-9._/-]+(:[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$",
+      "not": {
+        "pattern": "\\s"
+      }
+    }
+  },
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -152,8 +161,7 @@
           "type": "array",
           "uniqueItems": true,
           "items": {
-            "type": "string",
-            "pattern": "^[a-z0-9.-]+(?::[0-9]+)?/[a-zA-Z0-9._/-]+@sha256:[0-9a-f]{64}$"
+            "$ref": "#/$defs/imageReference"
           }
         }
       },
@@ -404,8 +412,7 @@
             "minLength": 1
           },
           "manifest": {
-            "type": "string",
-            "pattern": "^[a-z0-9.-]+(?::[0-9]+)?/[a-zA-Z0-9._/-]+@sha256:[0-9a-f]{64}$"
+            "$ref": "#/$defs/imageReference"
           },
           "platformDigest": {
             "type": "string",
@@ -673,8 +680,20 @@
       },
       "then": {
         "properties": {
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "rollback": {
             "properties": {
+              "toplevel": {
+                "type": "string",
+                "pattern": "^/nix/store/[0-9a-z]{32}-[^/\\s]+$"
+              },
+              "generation": {
+                "type": "integer",
+                "minimum": 1
+              },
               "result": {
                 "const": "pass"
               },

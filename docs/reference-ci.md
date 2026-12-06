@@ -126,6 +126,10 @@ under `.github/tests/` run before classification on every invocation.
 | Other existing check definitions | Their check and formatting |
 | Lockfile, flake, treefmt, CI control scripts/tests/workflow, shared helpers/loaders/core/VM infrastructure, or any unmapped runtime file | Full suite |
 
+The deployment-record schema also defines runtime image option types through
+`lib/oci-image-reference.nix`; schema-only changes therefore select the full
+suite and trigger the separate Configuration Validation workflow.
+
 Every Nix file change retains global output evaluation, even when its check
 builds are targeted. Documentation and mapped Python/fixture changes avoid that
 global evaluation; building their selected checks still evaluates those checks'

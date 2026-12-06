@@ -53,11 +53,8 @@ CHECKS = {
 # Exact file mappings only: new files under auto-loaded trees default to full.
 # Shared Traefik, Cloudflared, Prometheus, Grafana, loaders, lib helpers, and
 # common VM infrastructure deliberately remain unmapped.
+# The deployment record schema defines runtime image types and stays unmapped.
 DEPENDENCIES = {
-    "lib/deployment-record.schema.json": {
-        "deployment-provenance",
-        "controlled-deployment",
-    },
     "tests/deployment_prepare_test.py": {"controlled-deployment"},
     "tests/deployment_sentinel_test.py": {"controlled-deployment"},
     "tests/deployment_record_test.py": {"deployment-provenance"},

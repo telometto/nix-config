@@ -22,6 +22,48 @@ class RecordContract(unittest.TestCase):
         cls.example = json.loads(
             (ROOT / "docs/examples/deployment-record.json").read_text()
         )
+        cls.image_references = json.loads(
+            (ROOT / "tests/oci-image-references.json").read_text()
+        )
+
+    def rolled_back_record(self):
+        record = copy.deepcopy(self.example)
+        record["result"] = "rolled-back"
+        record["finishedAt"] = record["recordedAt"]
+        record["rollback"].update(
+            toplevel=record["intended"]["toplevel"] + "-previous",
+            generation=41,
+            trigger="synthetic post-health failure",
+            result="pass",
+            recoveryEvidenceSha256="0" * 64,
+        )
+        record["health"] = [
+            {
+                "name": "synthetic recovery",
+                "observedAt": record["recordedAt"],
+                "result": "pass",
+                "phase": "rollback",
+                "vantage": "synthetic-controller",
+                "threshold": "synthetic exit status 0",
+                "evidenceSha256": None,
+            }
+        ]
+        return record
+
+    def image_record(self, reference):
+        record = copy.deepcopy(self.example)
+        record["intended"]["images"] = [reference]
+        record["observedContainers"] = [
+            {
+                "workload": "synthetic-container",
+                "manifest": reference,
+                "platformDigest": "sha256:" + "0" * 64,
+                "containerId": "0" * 64,
+                "platform": "linux/amd64",
+                "observedAt": record["recordedAt"],
+            }
+        ]
+        return record
 
     def test_prepared_record_has_explicit_unknown_runtime_evidence(self):
         self.assertEqual(self.module.validate(self.example), [])
@@ -84,6 +126,62 @@ class RecordContract(unittest.TestCase):
         record["target"]["currentToplevel"] = record["intended"]["toplevel"]
         record["health"][0]["result"] = "fail"
         self.assertTrue(self.module.validate(record))
+
+    def test_rolled_back_requires_completion_and_recovery_identity(self):
+        record = self.rolled_back_record()
+        self.assertEqual(self.module.validate(record), [])
+        for path in [
+            ("finishedAt",),
+            ("rollback", "toplevel"),
+            ("rollback", "generation"),
+        ]:
+            for missing in [False, True]:
+                with self.subTest(path=path, missing=missing):
+                    bad = copy.deepcopy(record)
+                    target = bad
+                    for key in path[:-1]:
+                        target = target[key]
+                    if missing:
+                        del target[path[-1]]
+                    else:
+                        target[path[-1]] = None
+                    self.assertTrue(self.module.validate(bad))
+
+    def test_rolled_back_rejects_unsuccessful_recovery(self):
+        for result in ["unknown", "fail", "not-needed"]:
+            with self.subTest(result=result):
+                record = self.rolled_back_record()
+                record["rollback"]["result"] = result
+                self.assertTrue(self.module.validate(record))
+        record = self.rolled_back_record()
+        record["health"][0]["result"] = "fail"
+        self.assertTrue(self.module.validate(record))
+
+    def test_failed_allows_incomplete_or_unsuccessful_recovery(self):
+        for result in ["unknown", "fail"]:
+            with self.subTest(result=result):
+                record = copy.deepcopy(self.example)
+                record["result"] = "failed"
+                record["rollback"]["result"] = result
+                self.assertEqual(self.module.validate(record), [])
+
+    def test_image_fields_accept_fully_qualified_digest_references(self):
+        for reference in self.image_references["accepted"]:
+            with self.subTest(reference=reference):
+                record = self.image_record(reference)
+                self.assertEqual(self.module.validate(record), [])
+
+    def test_image_fields_reject_short_mutable_or_malformed_references(self):
+        record = self.image_record("docker.io/ollama/ollama@sha256:" + "0" * 64)
+        for reference in self.image_references["rejected"]:
+            for field in ["intended", "observedContainers"]:
+                with self.subTest(reference=reference, field=field):
+                    bad = copy.deepcopy(record)
+                    if field == "intended":
+                        bad["intended"]["images"] = [reference]
+                    else:
+                        bad["observedContainers"][0]["manifest"] = reference
+                    self.assertTrue(self.module.validate(bad))
 
     def test_rejects_unpinned_images_dirty_source_extra_fields_and_bad_dates(self):
         for path, value in [

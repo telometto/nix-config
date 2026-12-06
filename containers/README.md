@@ -46,7 +46,8 @@ flowchart LR
 
 ______________________________________________________________________
 
-Image defaults and explicit overrides use reviewed manifest digests. See the
+Image defaults and explicit overrides require fully qualified registry/repository
+references with reviewed manifest digests. See the
 [OCI inventory and update policy](../docs/deployment-provenance.md#oci-inventory-and-updates);
 new Immich versions require a matching version/backend pin.
 
@@ -145,11 +146,14 @@ ______________________________________________________________________
 
 ### Creating a New Container Module
 
-1. Create `containers/<name>.nix` as a Home Manager module:
+1. Add a reviewed `<name>` entry to [lib/oci-images.json](../lib/oci-images.json)
+   following the [OCI update policy](../docs/deployment-provenance.md#oci-inventory-and-updates).
+   Create `containers/<name>.nix` as a Home Manager module using that inventory entry:
 
 ```nix
 { lib, config, ... }:
 let
+  images = import ../lib/oci-images.nix;
   cfg = config.services.<name>;
 in
 {
@@ -161,7 +165,7 @@ in
     virtualisation.quadlet.containers.<name> = {
       autoStart = true;
       containerConfig = {
-        image = "registry/image:tag";
+        image = images.<name>;
         publishPorts = [ "8080:80" ];
         volumes = [ "/host/path:/container/path" ];
         environments = {

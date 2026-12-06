@@ -27,8 +27,10 @@ identities, without copying private configuration or credentials.
 
 `success` requires pinned tooling, exact-revision evaluation/build/CI evidence,
 observations for the target matching the intended closure, passing post-health
-checks, a retention deadline and a verified retained rollback. Failed and
-rolled-back receipts can record their trigger, result and recovery evidence.
+checks, a retention deadline and a verified retained rollback. `rolled-back`
+requires a completion time, recovered closure and generation, a passing rollback
+result and health check, a trigger and a checksum for recovery evidence. Use
+`failed` for incomplete or unsuccessful recovery.
 Schema validation verifies shape and completeness;
 it cannot prove a probe ran, a GC root exists, or recovery works. R-12 must
 collect that evidence on its disposable target before a controlled cutover.
@@ -64,7 +66,15 @@ all four subtitle-pod images and all nine generated Trigger Compose services.
 The existing CPU/ROCm/AMD/CUDA selection is preserved. Immich mappings include
 the pinned public nixpkgs version 3.4.2; an unknown version fails with a request
 for a reviewed pin rather than falling back to a mutable tag. Explicit image
-overrides must also include `@sha256:`. Trigger retains its tag selectors for
+overrides and both receipt image fields require an explicit registry, repository
+path and `@sha256:` digest. Use a dotted registry name, a registry host with a
+port, or `localhost`; short names such as `redis@sha256:…` and namespace-only
+names such as `library/redis@sha256:…` are rejected. For Docker Hub's official
+images, use `docker.io/library/<image>@sha256:<digest>`.
+An optional tag before the digest can be recorded verbatim. The digest remains
+the image identity. Configuration options and receipts share the canonical
+schema's image-reference pattern through [oci-image-reference.nix](../lib/oci-image-reference.nix).
+Trigger retains its tag selectors for
 known manifest mappings and exposes a complete digest-qualified `images` map
 for a reviewed override. Its supervisor-created workload images and private
 registry contents require their own build/deployment receipts; they are not
