@@ -40,7 +40,8 @@ Because Traefik/CrowdSec is shared with Matrix, coordinate any eventual edge
 deployment and rerun affected Matrix checks after a material change.
 
 R-15's [production Matrix output](../vms/flake-microvms.nix) enables the
-WhatsApp bridge, despite the bridge runbook's disabled-by-default description.
+WhatsApp bridge. The [reconciled bridge runbook](matrix-whatsapp-bridge.md)
+distinguishes this production override from the reusable module's default false.
 Its registration gate is a Synapse startup dependency. Reconcile source,
 runbook and recorded deployment state before another Matrix deployment; add
 disposable systemd lifecycle/rotation coverage before live registration,
