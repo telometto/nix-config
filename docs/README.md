@@ -39,6 +39,8 @@ flowchart LR
     end
 ```
 
+- [deployment-provenance.md](deployment-provenance.md) — Deployment receipt contract, immutable container images and acceptance gates.
+
 ### Available Documentation
 
 #### Tutorials
