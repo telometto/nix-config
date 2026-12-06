@@ -7,6 +7,10 @@
 
     # Primary channel - most packages come from here
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    deploy-rs = {
+      url = "github:serokell/deploy-rs/34e1c5895f8bfd00e2dfb12548c0041407dce717";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     # Bleeding edge
     nixpkgs-master.url = "github:NixOS/nixpkgs/master";
     # Latest stable alias (same target as nixpkgs; kept for symmetry and future bumps)
@@ -117,6 +121,7 @@
       system = "x86_64-linux";
       VARS = import nix-secrets.vars.varsFile;
       consts = import ./lib/constants.nix;
+      deployChecks = inputs.deploy-rs.lib.${system}.deployChecks self.deploy;
       treefmtEval = inputs.treefmt-nix.lib.evalModule nixpkgs.legacyPackages.${system} ./treefmt.nix;
       microvmConfigurations = import ./vms/flake-microvms.nix {
         inherit
@@ -161,10 +166,33 @@
       };
 
       formatter.${system} = treefmtEval.config.build.wrapper;
-      packages.${system}.security-log-archive =
-        nixpkgs.legacyPackages.${system}.callPackage ./packages/security-log-archive
-          { };
+      deploy.nodes.blizzard = import ./lib/blizzard-deployment.nix {
+        deployLib = inputs.deploy-rs.lib.${system};
+        configuration = self.nixosConfigurations.blizzard;
+        hostname = consts.tailscale.hosts.blizzard.ipv4;
+        sshUser = VARS.users.zeno.user;
+      };
+      apps.${system}.deploy = {
+        type = "app";
+        program = "${inputs.deploy-rs.packages.${system}.deploy-rs}/bin/deploy";
+      };
+      packages.${system} = {
+        deploy-rs = inputs.deploy-rs.packages.${system}.deploy-rs;
+        security-log-archive =
+          nixpkgs.legacyPackages.${system}.callPackage ./packages/security-log-archive
+            { };
+        deployment-record = nixpkgs.legacyPackages.${system}.callPackage ./packages/deployment-record { };
+      };
       checks.${system} = {
+        deploy-schema = deployChecks.deploy-schema;
+        deploy-activate = deployChecks.deploy-activate;
+        controlled-deployment = import ./tests/controlled-deployment.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          deployInput = inputs.deploy-rs;
+        };
+        deployment-provenance = import ./tests/deployment-provenance.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
         architecture-inventory = import ./tests/architecture-inventory-check.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
@@ -220,6 +248,28 @@
           pkgs = nixpkgs.legacyPackages.${system};
         };
 
+        downloader-sandbox = import ./tests/downloader-sandbox.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          qbittorrentVm = self.nixosConfigurations.qbittorrent-vm;
+          sabnzbdVm = self.nixosConfigurations.sabnzbd-vm;
+        };
+        downloader-sandbox-runtime = import ./tests/downloader-sandbox-runtime.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        host-ingress = import ./tests/host-ingress.nix { pkgs = nixpkgs.legacyPackages.${system}; };
+        host-ingress-runtime = import ./tests/host-ingress-runtime.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        execution-audit = import ./tests/execution-audit.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        execution-audit-runtime = import ./tests/execution-audit-runtime.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         security-log-archive-runtime = import ./tests/security-log-archive-runtime.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
@@ -258,6 +308,10 @@
           pkgs = nixpkgs.legacyPackages.${system};
           matrix = self.nixosConfigurations.matrix-synapse-vm;
           blizzard = self.nixosConfigurations.blizzard;
+        };
+
+        matrix-whatsapp-lifecycle = import ./tests/matrix-whatsapp-lifecycle.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
         };
 
         matrix-whatsapp-bridge = import ./tests/matrix-whatsapp-bridge.nix {
