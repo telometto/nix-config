@@ -14,7 +14,9 @@ LIFECYCLE = "microvm-lifecycle"
 CROWDSEC = {"crowdsec-http", "crowdsec-observability"}
 ARCHIVE = {"security-log-archive", "security-log-archive-runtime"}
 INGRESS = {"host-ingress", "host-ingress-runtime"}
+EXECUTION = {"execution-audit", "execution-audit-runtime"}
 MATRIX = {
+    "matrix-whatsapp-lifecycle",
     "matrix-baseline",
     "matrix-whatsapp-bridge",
     "microvm-publication",
@@ -24,6 +26,8 @@ MATRIX = {
 JELLYFIN = {"jellyfin-firewall", "jellyfin-microvm"}
 # This inventory supports selective mappings. Full builds discover Nix attributes.
 CHECKS = {
+    "deployment-provenance",
+    "matrix-whatsapp-lifecycle",
     "architecture-inventory",
     "formatting",
     "cloudflare-metrics",
@@ -47,14 +51,17 @@ CHECKS = {
     "victoriametrics",
     *ARCHIVE,
     *INGRESS,
+    *EXECUTION,
 }
 # Exact file mappings only: new files under auto-loaded trees default to full.
 # Shared Traefik, Cloudflared, Prometheus, Grafana, loaders, lib helpers, and
 # common VM infrastructure deliberately remain unmapped.
+# The deployment record schema defines runtime image types and stays unmapped.
 DEPENDENCIES = {
     "lib/host-ingress-guard.nix": INGRESS,
     "modules/security/host-ingress.nix": INGRESS,
     "tests/host_ingress_test.py": INGRESS,
+    "tests/deployment_record_test.py": {"deployment-provenance"},
     "tests/architecture-inventory-check.nix": {"architecture-inventory"},
     "tests/host_workflows.py": {"architecture-inventory"},
     "modules/security/kwallet-tpm.nix": {"kwallet-tpm"},
@@ -70,7 +77,9 @@ DEPENDENCIES = {
     "dashboards/host/blizzard/cloudflare-overview.json": {"cloudflare-metrics"},
     "modules/services/crowdsec.nix": CROWDSEC | MATRIX,
     "hosts/blizzard/security/crowdsec.nix": CROWDSEC | MATRIX | ARCHIVE,
-    "hosts/blizzard/monitoring/crowdsec.nix": CROWDSEC,
+    "hosts/blizzard/monitoring/crowdsec.nix": CROWDSEC | EXECUTION,
+    "modules/security/execution-audit.nix": EXECUTION | ARCHIVE,
+    "tests/execution_audit_test.py": EXECUTION | ARCHIVE,
     "hosts/blizzard/monitoring/crowdsec-alerts.nix": CROWDSEC,
     "dashboards/host/blizzard/crowdsec.json": CROWDSEC,
     "modules/services/matrix-synapse.nix": MATRIX,
@@ -112,10 +121,12 @@ for fixture in (
     DEPENDENCIES[f"tests/crowdsec_{fixture}.py"] = CROWDSEC
 
 PREFIX_DEPENDENCIES = {
+    "packages/deployment-record/": {"deployment-provenance"},
     "tests/cloudflare_metrics/": {"cloudflare-metrics"},
     "packages/crowdsec-bouncer/": CROWDSEC | ARCHIVE,
     "packages/crowdsec-observability/": CROWDSEC | ARCHIVE,
-    "packages/security-log-archive/": ARCHIVE,
+    "packages/security-log-archive/": ARCHIVE | EXECUTION,
+    "packages/execution-audit/": EXECUTION | ARCHIVE,
 }
 # CI control changes are full even if a file extension looks like documentation.
 CI_CONTROL = (

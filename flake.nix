@@ -161,10 +161,16 @@
       };
 
       formatter.${system} = treefmtEval.config.build.wrapper;
-      packages.${system}.security-log-archive =
-        nixpkgs.legacyPackages.${system}.callPackage ./packages/security-log-archive
-          { };
+      packages.${system} = {
+        security-log-archive =
+          nixpkgs.legacyPackages.${system}.callPackage ./packages/security-log-archive
+            { };
+        deployment-record = nixpkgs.legacyPackages.${system}.callPackage ./packages/deployment-record { };
+      };
       checks.${system} = {
+        deployment-provenance = import ./tests/deployment-provenance.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
         architecture-inventory = import ./tests/architecture-inventory-check.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
@@ -220,6 +226,14 @@
           pkgs = nixpkgs.legacyPackages.${system};
         };
 
+        execution-audit = import ./tests/execution-audit.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        execution-audit-runtime = import ./tests/execution-audit-runtime.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         security-log-archive-runtime = import ./tests/security-log-archive-runtime.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
@@ -258,6 +272,10 @@
           pkgs = nixpkgs.legacyPackages.${system};
           matrix = self.nixosConfigurations.matrix-synapse-vm;
           blizzard = self.nixosConfigurations.blizzard;
+        };
+
+        matrix-whatsapp-lifecycle = import ./tests/matrix-whatsapp-lifecycle.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
         };
 
         matrix-whatsapp-bridge = import ./tests/matrix-whatsapp-bridge.nix {
