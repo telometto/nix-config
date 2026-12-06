@@ -95,6 +95,12 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(plan["full"])
         self.assertEqual(set(plan["checks"]), {"cloudflare-metrics", "formatting"})
 
+    def test_deployment_schema_keeps_full_runtime_evaluation(self):
+        plan = self.selected("lib/deployment-record.schema.json")
+        self.assertTrue(plan["full"])
+        self.assertTrue(plan["evaluate"])
+        self.assertIn("deployment-provenance", plan["checks"])
+
     def test_mixed_changes_union_requirements(self):
         plan = self.selected(
             "vms/matrix-storage.nix", "tests/crowdsec_http.py", "README.md"
