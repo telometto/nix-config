@@ -87,9 +87,24 @@ pkgs.testers.runNixOSTest {
     with subtest("real numeric kernel and dispatcher report"):
         machine.succeed("auditctl --signal state")
         machine.wait_until_succeeds("test -s /run/audit/auditd.state")
+        # Oneshot completion does not synchronize journal delivery. Exclude
+        # earlier timer samples and assert on the sample that passes the wait.
+        cursor = json.loads(machine.succeed("journalctl --quiet --no-pager -n 1 -o json"))["__CURSOR"]
         machine.succeed("systemctl start execution-audit-status.service")
-        select = "journalctl --quiet --no-pager -o cat _SYSTEMD_UNIT=execution-audit-status.service SYSLOG_IDENTIFIER=execution-audit-status"
-        status = json.loads(machine.succeed(select).splitlines()[-1])
+        select = (
+            "journalctl --quiet --no-pager -o cat --after-cursor=" + shlex.quote(cursor)
+            + " _SYSTEMD_UNIT=execution-audit-status.service SYSLOG_IDENTIFIER=execution-audit-status"
+        )
+        delivered_status = (
+            "import json, sys; "
+            "records = [json.loads(line) for line in sys.stdin]; "
+            "status = [r for r in records if isinstance(r, dict) "
+            "and r.get('event') == 'execution_audit_status']; "
+            "sys.exit(1) if not status else print(json.dumps(status[-1]))"
+        )
+        status = json.loads(machine.wait_until_succeeds(
+            select + " | ${pkgs.python3}/bin/python3 -c " + shlex.quote(delivered_status), timeout=30
+        ))
         assert status["status_complete"] == 1
         assert status["kernel_enabled"] == 1 and status["auditd_pid"] > 0
         assert status["kernel_lost"] == 0
