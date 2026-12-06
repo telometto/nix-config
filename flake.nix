@@ -243,6 +243,15 @@
           pkgs = nixpkgs.legacyPackages.${system};
         };
 
+        downloader-sandbox = import ./tests/downloader-sandbox.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          qbittorrentVm = self.nixosConfigurations.qbittorrent-vm;
+          sabnzbdVm = self.nixosConfigurations.sabnzbd-vm;
+        };
+        downloader-sandbox-runtime = import ./tests/downloader-sandbox-runtime.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         host-ingress = import ./tests/host-ingress.nix { pkgs = nixpkgs.legacyPackages.${system}; };
         host-ingress-runtime = import ./tests/host-ingress-runtime.nix {
           pkgs = nixpkgs.legacyPackages.${system};
