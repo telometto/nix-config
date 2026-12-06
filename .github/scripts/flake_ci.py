@@ -23,6 +23,7 @@ MATRIX = {
 JELLYFIN = {"jellyfin-firewall", "jellyfin-microvm"}
 # This inventory supports selective mappings. Full builds discover Nix attributes.
 CHECKS = {
+    "paperless-preparation",
     "architecture-inventory",
     "formatting",
     "cloudflare-metrics",
@@ -50,6 +51,8 @@ CHECKS = {
 # Shared Traefik, Cloudflared, Prometheus, Grafana, loaders, lib helpers, and
 # common VM infrastructure deliberately remain unmapped.
 DEPENDENCIES = {
+    "tests/runtime_secret_environment_test.py": {"paperless-preparation"},
+    "tests/proton_bridge_init_test.py": {"paperless-preparation"},
     "tests/architecture-inventory-check.nix": {"architecture-inventory"},
     "tests/host_workflows.py": {"architecture-inventory"},
     "modules/security/kwallet-tpm.nix": {"kwallet-tpm"},
