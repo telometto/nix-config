@@ -244,6 +244,10 @@
           hmStable = inputs.hm-stable;
         };
 
+        microvm-borgbackup = import ./tests/microvm-borgbackup.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         security-log-archive = import ./tests/security-log-archive.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
@@ -420,6 +424,15 @@
           inherit inputs system;
           configurations = self.nixosConfigurations;
           inherit (self.nixosConfigurations) blizzard;
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        grafana-oidc = import ./tests/grafana-oidc.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          sopsModule = inputs.sops-nix.nixosModules.sops;
+        };
+
+        identity-oidc = import ./tests/identity-oidc.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
 

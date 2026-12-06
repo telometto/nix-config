@@ -129,26 +129,21 @@ own acceptance and authorization requirements.
 
 ### 3. Optional reusable MicroVM offsite backup
 
-R-04 is Someday / Candidate by operator decision on 2026-10-12. If it becomes
-a priority, create a separate backup branch from updated `main` and follow
-work package B in the
-[Matrix hardening plan](matrix-hardening-plan.md#work-package-b-reusable-microvm-offsite-backup).
+The operator moved R-04 to Someday / Candidate on 2026-10-12. Source extraction
+was prepared on 2026-12-05, and the [roadmap](roadmap.md) now records it as
+Now / In progress. It remains optional for identity and bridge work.
 
-As currently designed, this is one cohesive PR that:
+The shared [module and compiler](microvm-borgbackup.md) replace the duplicated
+Immich and Matrix Borg/ZFS lifecycle. Public configuration checks preserve
+image-selection differences, separate repositories/credentials and independent
+enablement; synthetic upstream-runner fixtures cover failure, interruption,
+restart-before-upload and cleanup. These checks establish source behavior.
 
-- extracts the duplicated Immich and Matrix Borg/ZFS lifecycle into a reusable
-  module; both jobs and the Matrix runbook already exist;
-- proves that generated jobs preserve image-selection differences, separate
-  repositories/credentials and restart-before-upload behavior;
-- adds failure, interruption and cleanup coverage;
-- verifies repository restrictions, independent recovery credentials and the
-  first accepted Matrix archive;
-- completes a full isolated Matrix restore rehearsal.
-
-If implementation reveals that this is too large to review safely, it may be
-split into a module-and-Immich PR followed by a Matrix-caller PR. The second PR
-must then be based on the merged first PR, and the full restore remains the
-completion gate.
+The remaining operator acceptance gates in
+[work package B](matrix-hardening-plan.md#work-package-b-reusable-microvm-offsite-backup)
+are repository restrictions, capacity and independent recovery credentials,
+the first accepted Matrix archive, and a full isolated Matrix/bridge restore
+rehearsal. Source extraction does not close those gates.
 
 ### 4. Establish the Pocket ID foundation
 

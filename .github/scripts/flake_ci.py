@@ -17,6 +17,7 @@ DOWNLOADERS = {"downloader-sandbox", "downloader-sandbox-runtime"}
 INGRESS = {"host-ingress", "host-ingress-runtime"}
 EXECUTION = {"execution-audit", "execution-audit-runtime"}
 MATRIX = {
+    "identity-oidc",
     "matrix-whatsapp-lifecycle",
     "matrix-baseline",
     "matrix-whatsapp-bridge",
@@ -28,6 +29,9 @@ JELLYFIN = {"jellyfin-firewall", "jellyfin-microvm"}
 GENERATED_DEPLOY_CHECKS = {"deploy-schema", "deploy-activate"}
 # This inventory supports selective mappings. Full builds discover Nix attributes.
 CHECKS = {
+    "microvm-borgbackup",
+    "identity-oidc",
+    "grafana-oidc",
     "persistence-recovery-runtime",
     "paperless-preparation",
     *GENERATED_DEPLOY_CHECKS,
@@ -65,6 +69,7 @@ CHECKS = {
 # common VM infrastructure deliberately remain unmapped.
 # The deployment record schema defines runtime image types and stays unmapped.
 DEPENDENCIES = {
+    "tests/microvm_borg_runtime.py": {"microvm-borgbackup"},
     "tests/runtime_secret_environment_test.py": {"paperless-preparation"},
     "tests/proton_bridge_init_test.py": {"paperless-preparation"},
     "lib/downloader-service-sandbox.nix": DOWNLOADERS,

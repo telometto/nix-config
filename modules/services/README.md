@@ -34,6 +34,9 @@ each alert owner retains its expressions, rule IDs, timing and no-data policy.
 
 The `service-families` flake check exercises disabled/overridden Arr modules,
 browser network modes, credential pairing and temporary credential rendering.
+The `identity-oidc` check exercises opt-in Gitea/MAS coexistence, protected
+runtime secret paths and the pinned MAS parser; see
+[identity preparation](../../docs/identity-oidc-preparation.md).
 The `grafana-alerts` check validates the rendered alert models, including the
 archive's opt-in configuration, and runs Cloudflare health-query fixtures.
 
@@ -86,7 +89,7 @@ host consumers. Their linked VM configurations use library profiles and native
 
 | Module file | Option prefix | Typical location | Purpose |
 |-------------|--------------|-----------------|---------|
-| [grafana.nix](grafana.nix) | `sys.services.grafana` | Host (blizzard) | Dashboards and alerting |
+| [grafana.nix](grafana.nix) | `sys.services.grafana` | Hosts | Dashboards, alerting and opt-in service-local [OIDC coexistence](../../docs/grafana-oidc.md) |
 | [grafana-cloud.nix](grafana-cloud.nix) | `sys.services.grafanaCloud` | Host | Grafana Cloud remote-write config |
 | [grafana-pushover.nix](grafana-pushover.nix) | `sys.services.grafanaPushover` | Host | Pushover alert contact point |
 | [blackbox.nix](blackbox.nix) | `sys.services.blackbox` | Host | Public HTTP/TLS availability probes ([runbook](../../docs/blackbox-monitoring.md)) |
@@ -131,6 +134,7 @@ host consumers. Their linked VM configurations use library profiles and native
 
 | Module file | Option prefix | Typical location | Purpose |
 |-------------|--------------|-----------------|---------|
+| [microvm-borgbackup.nix](microvm-borgbackup.nix) | `sys.services.microvmBorgbackup` | Host | Facts-only ZFS/MicroVM lifecycle and independent Borg jobs ([contract](../../docs/microvm-borgbackup.md)) |
 | [borgbackup.nix](borgbackup.nix) | `sys.services.borgbackup` | Host + VMs | Deduplicating off-site backup |
 | [security-log-archive.nix](security-log-archive.nix) | `sys.services.securityLogArchive` | Blizzard + Snowfall administration | Disabled append-only security-log archive and independent recovery |
 | [ups.nix](ups.nix) | `sys.services.ups` | Host (blizzard) | UPS monitoring (NUT) |

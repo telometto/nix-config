@@ -10,6 +10,36 @@ let
   hasDefaultDatasource = lib.any (
     datasource: datasource.isDefault or false
   ) cfg.provision.datasources;
+  httpsUrl = lib.types.strMatching "https://[^[:space:]]+";
+  sopsUsesSystemdActivation = config.sops.useSystemdActivation or false;
+  oidcCredentialUnits = lib.optional sopsUsesSystemdActivation "sops-install-secrets.service";
+  oidcSettings = lib.optionalAttrs cfg.oidc.enable {
+    server.root_url = cfg.oidc.rootUrl;
+    auth = {
+      disable_login_form = false;
+      oauth_allow_insecure_email_lookup = false;
+    };
+    "auth.basic".enabled = true;
+    "auth.generic_oauth" = {
+      enabled = true;
+      name = "Pocket ID";
+      client_id = cfg.oidc.clientId;
+      client_secret = "$__file{/run/credentials/grafana.service/oidc-client-secret}";
+      auth_url = cfg.oidc.authUrl;
+      token_url = cfg.oidc.tokenUrl;
+      api_url = cfg.oidc.apiUrl;
+      scopes = "openid email profile groups";
+      allowed_groups = lib.concatStringsSep " " cfg.oidc.allowedGroups;
+      groups_attribute_path = "groups";
+      allow_sign_up = true;
+      auto_login = false;
+      skip_org_role_sync = true;
+      allow_assign_grafana_admin = false;
+      tls_skip_verify_insecure = false;
+      use_pkce = true;
+      use_refresh_token = false;
+    };
+  };
 in
 {
   options.sys.services.grafana = {
@@ -124,6 +154,42 @@ in
       '';
     };
 
+    oidc = {
+      enable = lib.mkEnableOption "Generic OAuth coexistence with local Grafana recovery login";
+      rootUrl = lib.mkOption {
+        type = httpsUrl;
+        description = "Exact HTTPS browser root including trailing slash; determines the instance callback.";
+      };
+      authUrl = lib.mkOption {
+        type = httpsUrl;
+        description = "Authorization endpoint from the reviewed provider discovery document.";
+      };
+      tokenUrl = lib.mkOption {
+        type = httpsUrl;
+        description = "Token endpoint from the reviewed provider discovery document.";
+      };
+      apiUrl = lib.mkOption {
+        type = httpsUrl;
+        description = "UserInfo endpoint from the reviewed provider discovery document.";
+      };
+      clientId = lib.mkOption {
+        type = lib.types.strMatching ".+";
+        description = "Independent public client ID for this Grafana instance.";
+      };
+      clientSecretFile = lib.mkOption {
+        type = lib.types.addCheck lib.types.str (
+          path: lib.hasPrefix "/" path && !(lib.hasPrefix "/nix/store/" path) && !(lib.hasInfix "\n" path)
+        );
+        description = "Runtime client-secret path outside the store. Its producer must restart grafana.service on rotation.";
+      };
+      allowedGroups = lib.mkOption {
+        type = lib.types.addCheck (lib.types.listOf (lib.types.strMatching "[a-zA-Z0-9_-]+")) (
+          groups: groups != [ ]
+        );
+        description = "Explicit admitted provider groups for this instance; missing/nonmatching claims deny access.";
+      };
+    };
+
     reverseProxy = traefikLib.mkReverseProxyOptions { name = "grafana"; };
   };
 
@@ -132,7 +198,7 @@ in
       enable = true;
       declarativePlugins = cfg.plugins;
 
-      settings = lib.recursiveUpdate {
+      settings = lib.recursiveUpdate (lib.recursiveUpdate {
         server = {
           http_addr = cfg.addr;
           http_port = cfg.port;
@@ -150,7 +216,7 @@ in
         }}";
 
         analytics.reporting_enabled = !cfg.disableTelemetry;
-      } cfg.extraSettings;
+      } cfg.extraSettings) oidcSettings;
 
       provision = lib.mkIf cfg.provision.enable {
         enable = true;
@@ -200,6 +266,13 @@ in
 
     networking.firewall.allowedTCPPorts = lib.mkIf cfg.openFirewall [ cfg.port ];
 
+    systemd.services.grafana = lib.mkIf cfg.oidc.enable {
+      # Activation-script mode installs secrets before services start and has no producer unit.
+      after = oidcCredentialUnits;
+      requires = oidcCredentialUnits;
+      serviceConfig.LoadCredential = [ "oidc-client-secret:${cfg.oidc.clientSecretFile}" ];
+    };
+
     services.traefik.dynamic.files.grafana = traefikLib.mkTraefikDynamicConfig {
       name = "grafana";
       inherit cfg config;
@@ -207,6 +280,18 @@ in
     };
 
     assertions = [
+      {
+        assertion =
+          !cfg.oidc.enable || !sopsUsesSystemdActivation || config.systemd.services ? sops-install-secrets;
+        message = "Grafana OIDC with SOPS systemd activation requires a declared sops-install-secrets.service; declare its runtime client secret.";
+      }
+      {
+        assertion =
+          !cfg.oidc.enable
+          ||
+            cfg.oidc.rootUrl == "https://${cfg.domain}${lib.optionalString (cfg.subPath != null) cfg.subPath}/";
+        message = "Grafana OIDC rootUrl must match the configured domain/subPath and end in /; register that exact login/generic_oauth callback.";
+      }
       (traefikLib.mkCfTunnelAssertion {
         name = "grafana";
         inherit cfg;
