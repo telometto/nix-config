@@ -28,6 +28,7 @@ JELLYFIN = {"jellyfin-firewall", "jellyfin-microvm"}
 GENERATED_DEPLOY_CHECKS = {"deploy-schema", "deploy-activate"}
 # This inventory supports selective mappings. Full builds discover Nix attributes.
 CHECKS = {
+    "persistence-recovery-runtime",
     "paperless-preparation",
     *GENERATED_DEPLOY_CHECKS,
     "controlled-deployment",

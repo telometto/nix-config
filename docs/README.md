@@ -81,6 +81,7 @@ flowchart LR
   Password, SSH key, SOPS recipient, and service secret lifecycle policy
 - [roadmap.md](roadmap.md) —
   Curated repo-wide initiatives, priorities, dependencies, relevant paths, and planning links
+- [persistence-recovery-design.md](persistence-recovery-design.md) — R-14 source persistence manifest, recovery objectives and disposable acceptance design
 - [downloader-hardening.md](downloader-hardening.md) — R-13 downloader sandboxes, administrative authority, exceptions and acceptance
 - [controlled-deployment.md](controlled-deployment.md) — Pinned deploy-rs preparation, R-09 records, CI boundaries and R-12 acceptance decisions
 - [host-ingress.md](host-ingress.md) — Disabled dual-family host guards, source inventory and R-07 access decisions

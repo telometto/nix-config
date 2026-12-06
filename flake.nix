@@ -428,6 +428,10 @@
           pkgs = nixpkgs.legacyPackages.${system};
         };
 
+        persistence-recovery-runtime = import ./tests/persistence-recovery-runtime.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         user-accounts = import ./tests/user-accounts.nix {
           inherit (self.nixosConfigurations) kaizer snowfall;
           inherit VARS;
