@@ -244,6 +244,10 @@
           hmStable = inputs.hm-stable;
         };
 
+        microvm-borgbackup = import ./tests/microvm-borgbackup.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         security-log-archive = import ./tests/security-log-archive.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
