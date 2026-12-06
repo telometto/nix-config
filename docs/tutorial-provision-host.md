@@ -1,5 +1,10 @@
 # Tutorial: Provision a New Host
 
+This tutorial assumes NixOS is already installed. Disaster recovery, retained
+data and recovery identity requirements are tracked separately in the
+[R-14 persistence/recovery design](persistence-recovery-design.md); that design
+is not an implemented installer or approved disk plan.
+
 Goal: Bring a new machine under this repo, with auto-loaded system and Home Manager modules, a desktop flavor (optional), and enabled users from `VARS`.
 
 ## Provisioning Flow

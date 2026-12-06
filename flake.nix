@@ -212,6 +212,11 @@
           homeManager = inputs.hm-stable;
         };
 
+        paperless-preparation = import ./tests/paperless-preparation.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          sopsModule = inputs.sops-nix.nixosModules.sops;
+        };
+
         package-scopes =
           let
             cases = import ./tests/package-scopes.nix {
@@ -422,8 +427,21 @@
           pkgs = nixpkgs.legacyPackages.${system};
         };
 
+        grafana-oidc = import ./tests/grafana-oidc.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          sopsModule = inputs.sops-nix.nixosModules.sops;
+        };
+
+        identity-oidc = import ./tests/identity-oidc.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         grafana-alerts = import ./tests/grafana-alerts.nix {
           inherit (self.nixosConfigurations) blizzard;
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        persistence-recovery-runtime = import ./tests/persistence-recovery-runtime.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
 

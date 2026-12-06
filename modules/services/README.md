@@ -34,6 +34,9 @@ each alert owner retains its expressions, rule IDs, timing and no-data policy.
 
 The `service-families` flake check exercises disabled/overridden Arr modules,
 browser network modes, credential pairing and temporary credential rendering.
+The `identity-oidc` check exercises opt-in Gitea/MAS coexistence, protected
+runtime secret paths and the pinned MAS parser; see
+[identity preparation](../../docs/identity-oidc-preparation.md).
 The `grafana-alerts` check validates the rendered alert models, including the
 archive's opt-in configuration, and runs Cloudflare health-query fixtures.
 
@@ -71,7 +74,7 @@ host consumers. Their linked VM configurations use library profiles and native
 |-------------|--------------|-----------------|---------|
 | [firefly.nix](firefly.nix) | `sys.services.firefly` | MicroVM | Firefly III personal finance |
 | [actual.nix](actual.nix) | `sys.services.actual` | Host wrapper; [VM config](../../vms/actual.nix) | Actual Budget (personal finance) |
-| [paperless.nix](paperless.nix) | `sys.services.paperless` | MicroVM | Document management |
+| [paperless.nix](paperless.nix) | `sys.services.paperless` | MicroVM | Document management and shared runtime-key interface ([ingestion preparation](../../docs/paperless-mail-preparation.md)) |
 | [protonmail-bridge.nix](protonmail-bridge.nix) | `sys.services.protonmail-bridge` | Host | Proton Mail IMAP/SMTP bridge |
 | [glance.nix](glance.nix) | `sys.services.glance` | Not currently deployed | Self-hosted dashboard |
 
@@ -86,7 +89,7 @@ host consumers. Their linked VM configurations use library profiles and native
 
 | Module file | Option prefix | Typical location | Purpose |
 |-------------|--------------|-----------------|---------|
-| [grafana.nix](grafana.nix) | `sys.services.grafana` | Host (blizzard) | Dashboards and alerting |
+| [grafana.nix](grafana.nix) | `sys.services.grafana` | Hosts | Dashboards, alerting and opt-in service-local [OIDC coexistence](../../docs/grafana-oidc.md) |
 | [grafana-cloud.nix](grafana-cloud.nix) | `sys.services.grafanaCloud` | Host | Grafana Cloud remote-write config |
 | [grafana-pushover.nix](grafana-pushover.nix) | `sys.services.grafanaPushover` | Host | Pushover alert contact point |
 | [blackbox.nix](blackbox.nix) | `sys.services.blackbox` | Host | Public HTTP/TLS availability probes ([runbook](../../docs/blackbox-monitoring.md)) |
