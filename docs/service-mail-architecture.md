@@ -205,6 +205,11 @@ See [clients supported by Proton Mail Bridge](https://proton.me/support/clients-
 
 ### Paperless ingestion policy
 
+The [R-10 preparation and decision record](paperless-mail-preparation.md)
+repairs runtime-key/keychain prerequisites while leaving the guest disabled.
+Address/sender/format/folder and NFS-ingress choices, measured loopback/split
+mode, credential/rule provisioning and live recovery remain open.
+
 Paperless mail automation is an untrusted-document ingress path. The mailbox
 receiving a message is not sufficient authorization to import its attachments.
 
