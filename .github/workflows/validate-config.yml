@@ -8,6 +8,7 @@ on:
       - "flake.lock"
       - "treefmt.nix"
       - "lib/physical-hosts.json"
+      - "lib/deployment-record.schema.json"
       - ".github/scripts/discover_hosts.py"
       - ".github/workflows/validate-config.yml"
   push:
@@ -17,6 +18,7 @@ on:
       - "flake.lock"
       - "treefmt.nix"
       - "lib/physical-hosts.json"
+      - "lib/deployment-record.schema.json"
       - ".github/scripts/discover_hosts.py"
       - ".github/workflows/validate-config.yml"
 

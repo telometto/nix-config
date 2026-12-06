@@ -2,6 +2,8 @@
 # Home Manager module - runs rootless via quadlet-nix
 { lib, config, ... }:
 let
+  images = import ../lib/oci-images.nix;
+  pinnedImage = lib.types.strMatching (import ../lib/oci-image-reference.nix);
   cfg = config.services.ollama-container;
 in
 {
@@ -27,9 +29,9 @@ in
     };
 
     image = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
+      type = lib.types.nullOr pinnedImage;
       default = null;
-      description = "Container image to use. Defaults to docker.io/ollama/ollama:rocm when gpu.enable is true, docker.io/ollama/ollama:latest otherwise.";
+      description = "Container image to use. Defaults to the reviewed ROCm or CPU digest from lib/oci-images.json. Overrides must be fully qualified and digest qualified.";
     };
 
     extraEnvironments = lib.mkOption {
@@ -59,9 +61,9 @@ in
           if cfg.image != null then
             cfg.image
           else if cfg.gpu.enable then
-            "docker.io/ollama/ollama:rocm"
+            images.ollama-rocm
           else
-            "docker.io/ollama/ollama:latest";
+            images.ollama-cpu;
         # Keep exact-address listeners alive before Tailscale assigns its IP.
         # Freebind never falls back to publishing on a wildcard address.
         networks = [ "pasta:--freebind" ];
