@@ -74,7 +74,7 @@ host consumers. Their linked VM configurations use library profiles and native
 |-------------|--------------|-----------------|---------|
 | [firefly.nix](firefly.nix) | `sys.services.firefly` | MicroVM | Firefly III personal finance |
 | [actual.nix](actual.nix) | `sys.services.actual` | Host wrapper; [VM config](../../vms/actual.nix) | Actual Budget (personal finance) |
-| [paperless.nix](paperless.nix) | `sys.services.paperless` | MicroVM | Document management |
+| [paperless.nix](paperless.nix) | `sys.services.paperless` | MicroVM | Document management and shared runtime-key interface ([ingestion preparation](../../docs/paperless-mail-preparation.md)) |
 | [protonmail-bridge.nix](protonmail-bridge.nix) | `sys.services.protonmail-bridge` | Host | Proton Mail IMAP/SMTP bridge |
 | [glance.nix](glance.nix) | `sys.services.glance` | Not currently deployed | Self-hosted dashboard |
 
