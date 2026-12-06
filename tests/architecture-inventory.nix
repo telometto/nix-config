@@ -44,6 +44,12 @@ let
   };
   physicalNames = builtins.fromJSON (builtins.readFile ../lib/physical-hosts.json);
   cases = {
+    rootFlakePackagesAssemble =
+      builtins.all (name: builtins.hasAttr name publicFlake.packages.x86_64-linux)
+        [
+          "deployment-record"
+          "security-log-archive"
+        ];
     physicalAndGuestOutputs =
       builtins.attrNames fixture == [
         "build-node"

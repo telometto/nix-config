@@ -49,6 +49,7 @@ in
     webPort = reg.port;
     torrentPort = consts.ports.network.qbittorrentTorrent;
     dataDir = "/var/lib/qbittorrent";
+    sandbox.extraReadWritePaths = [ mediaStorage.guestPath ];
     openFirewall = false;
 
     alternativeWebUI = {
