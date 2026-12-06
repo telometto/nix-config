@@ -649,8 +649,11 @@ Reference: [Mealie OIDC](https://docs.mealie.io/documentation/getting-started/au
 
 ## Deferred gateway strategy
 
-For services without native OIDC, use this path only after a separate gateway
-design and approval:
+The separate [R-11 gateway design](auth-gateway-design.md) now records the
+threat model, route/session/header contracts, acceptance tests and pending
+pilot decisions. It is a review proposal, with no activated gateway.
+
+For services without native OIDC, use this path only after gateway approval:
 
 ```text
 Pocket ID -> OAuth2 Proxy -> Traefik ForwardAuth -> application
