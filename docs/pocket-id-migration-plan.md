@@ -134,6 +134,14 @@ explicitly approved.
 
 ## Pocket ID prerequisites and user workflow
 
+The mail-enabled workflow below is a **proposal pending the R-05 recovery and
+signup policy decision**, not the current operating model. The
+[foundation decision and common recovery gates](pocket-id-foundation.md)
+reconcile the current SMTP-free token invitations with this proposal. Select
+and record one model before changing signup/mail policy or starting a new
+runtime cutover. Choosing the SMTP-free model requires an explicit revision
+of the mail-only gates below; this review waives none of them.
+
 Repository configuration can proceed before these prerequisites. Creating an
 active client or cutting over a service cannot.
 
