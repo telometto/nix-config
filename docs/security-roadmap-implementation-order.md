@@ -306,4 +306,6 @@ pinned deploy-rs declaration, explicit CI and target-free prepared receipts.
 Disposable sudo/health/rollback/console and final receipt acceptance remain;
 Blizzard auto-upgrade is unchanged until a separately approved cutover.
 
+R-13 now implements the [custom downloader sandbox and authority inventory](downloader-hardening.md). Existing state/media and accepted admin exceptions remain. The full disposable KVM fixture passed in CI; real helper/storage/VPN compatibility, AppArmor evidence and controlled rollout are still required.
+
 R-16 now has a [standalone guest deployment ownership/contract design](guest-deployment-contract.md). Platform, contract publication and external repository/access choices remain open. No extraction, independent flake or host/updater reference change is implemented.

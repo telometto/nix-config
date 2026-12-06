@@ -20,6 +20,15 @@ SPEC.loader.exec_module(ci)
 
 
 class SelectionTests(unittest.TestCase):
+    def test_downloader_changes_select_contract_and_runtime_checks(self):
+        for path in (
+            "lib/downloader-service-sandbox.nix",
+            "modules/services/qbittorrent.nix",
+            "modules/services/sabnzbd.nix",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(ci.DOWNLOADERS.issubset(self.selected(path)["checks"]))
+
     def test_prepared_record_changes_retain_preparation_contracts(self):
         for path in (
             "packages/deployment-record/prepare.py",

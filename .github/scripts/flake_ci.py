@@ -13,6 +13,7 @@ SYSTEM = "x86_64-linux"
 LIFECYCLE = "microvm-lifecycle"
 CROWDSEC = {"crowdsec-http", "crowdsec-observability"}
 ARCHIVE = {"security-log-archive", "security-log-archive-runtime"}
+DOWNLOADERS = {"downloader-sandbox", "downloader-sandbox-runtime"}
 INGRESS = {"host-ingress", "host-ingress-runtime"}
 EXECUTION = {"execution-audit", "execution-audit-runtime"}
 MATRIX = {
@@ -53,6 +54,7 @@ CHECKS = {
     "user-accounts",
     "victoriametrics",
     *ARCHIVE,
+    *DOWNLOADERS,
     *INGRESS,
     *EXECUTION,
 }
@@ -61,6 +63,9 @@ CHECKS = {
 # common VM infrastructure deliberately remain unmapped.
 # The deployment record schema defines runtime image types and stays unmapped.
 DEPENDENCIES = {
+    "lib/downloader-service-sandbox.nix": DOWNLOADERS,
+    "modules/services/qbittorrent.nix": DOWNLOADERS,
+    "modules/services/sabnzbd.nix": DOWNLOADERS,
     "tests/deployment_prepare_test.py": {"controlled-deployment"},
     "tests/deployment_sentinel_test.py": {"controlled-deployment"},
     "lib/host-ingress-guard.nix": INGRESS,
