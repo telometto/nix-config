@@ -263,6 +263,10 @@
           blizzard = self.nixosConfigurations.blizzard;
         };
 
+        matrix-whatsapp-lifecycle = import ./tests/matrix-whatsapp-lifecycle.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         matrix-whatsapp-bridge = import ./tests/matrix-whatsapp-bridge.nix {
           inherit VARS;
           pkgs = nixpkgs.legacyPackages.${system};
