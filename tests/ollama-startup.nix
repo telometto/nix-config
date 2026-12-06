@@ -51,7 +51,6 @@ pkgs.testers.runNixOSTest {
           home.stateVersion = "26.05";
           services.ollama-container = {
             enable = true;
-            image = "localhost/ollama-startup:test";
             dataDir = "/home/fixture/models";
             listenAddresses = [
               "127.0.0.1"
@@ -59,7 +58,13 @@ pkgs.testers.runNixOSTest {
             ];
           };
           # Load the local image before the test starts the generated user unit.
-          virtualisation.quadlet.containers.ollama-standalone.autoStart = lib.mkForce false;
+          virtualisation.quadlet.containers.ollama-standalone = {
+            autoStart = lib.mkForce false;
+            # This offline fixture loads a Nix-built local image. Replace the
+            # external resource at the Quadlet boundary, retaining the strict
+            # digest-only application image option exercised by other checks.
+            containerConfig.image = lib.mkForce "localhost/ollama-startup:test";
+          };
         };
     };
   };

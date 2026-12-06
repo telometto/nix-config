@@ -18,6 +18,11 @@ let cfg = config.sys.services.<name>; in
 Most modules expose additional options (port, openFirewall, data directory,
 secrets references, etc.) alongside the mandatory `enable` flag.
 
+The custom qBittorrent/SABnzbd units enable the shared downloader sandbox by
+default. Declare extra save/media/work paths in `sandbox.extraReadWritePaths`;
+the owning guests retain their existing `/data` share. See
+[R-13 hardening and compatibility gates](../../docs/downloader-hardening.md).
+
 The six Arr entry files use [`lib/arr-service.nix`](../../lib/arr-service.nix)
 and share upstream port/exporter metadata in
 [`lib/arr-services.nix`](../../lib/arr-services.nix). Deployment ports still
