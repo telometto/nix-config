@@ -13,18 +13,18 @@ secret change, or merge.
 | Field | Value |
 |---|---|
 | Portfolio review source | `main` at `ba644bb5208cc2d8bc763dd85cc5d4df6318a327` on 2026-12-04; source/test-contract review, not new runtime acceptance |
-| R-08 implementation | Refreshed 2026-12-05 on `codex/r08-architecture-validation`; public inventory, role and workflow checks implemented; CI and review remain |
+| R-08 closure | Accepted 2026-12-05: exact-revision CI/review passed and PR #7431 merged as `6e802366a`; public inventory/role/registry/workflow source work is Done |
 | Current implementation branch | `main` (PRs #6499, #6577, #6581, and #6582 are merged) |
 | Current priority | P1: R-02 retention/HTTP/audit acceptance, R-07 source scope, R-09 deployment-record contract, then R-12 controlled deployment and R-13 baseline acceptance |
 | Next runtime branch | Create a separate branch from current `main` for the selected approved follow-up; optional Matrix backup work is not a prerequisite |
 | PR evidence | Historical table: 2026-08-13. Follow-up #7228, #7298 and #5894 observations: 2026-12-04; refresh before reuse |
-| Planning status | R-03 remains Done with its explicit observation waiver. R-08 is In progress pending CI/review; R-05 is Shaping pending recovery-policy reconciliation; R-06 cutovers remain blocked on R-05; R-15 is source-enabled with acceptance unverified |
+| Planning status | R-03 remains Done with its explicit observation waiver. R-08 is Done after CI/review and accepted merge; R-05 is Shaping pending recovery-policy reconciliation; R-06 cutovers remain blocked on R-05; R-15 is source-enabled with acceptance unverified |
 
-Use the [project roadmap](roadmap.md#active-initiatives) for all 14 active
+Use the [project roadmap](roadmap.md#active-initiatives) for the remaining active
 entries, relative effort and dependencies. R-08 now implements the public
 host inventory, role/registry regressions and workflow fixtures, including the
-prepared documentation cleanup. Finish its CI/review; R-09's small record
-contract is another low-effort starting point. R-07 inventory and R-13 policy/test preparation can start
+prepared documentation cleanup. Its CI/review and accepted merge closed R-08;
+R-09's small record contract remains a low-effort foundational start. R-07 now has disabled host guard preparation and an [access decision matrix](host-ingress.md); host/forward policy is unchanged. R-13 policy/test preparation can start
 before their controlled-rollout dependencies pass. Preserve R-12's
 post-cutover auto-upgrade and rollback-retention gates when reconciling draft
 work.
@@ -35,12 +35,14 @@ acquisition, tunnel-only proxy trust, and a focused flake regression check are
 implemented. The [append-only archive](security-log-archive.md) is also
 implemented but disabled pending capacity, provider restrictions, independent
 recovery and notification acceptance. Live HTTP attribution/remediation and
-auditd execution capture remain incomplete.
+execution telemetry acceptance remain incomplete; disabled capture preparation
+is described below.
 Because Traefik/CrowdSec is shared with Matrix, coordinate any eventual edge
 deployment and rerun affected Matrix checks after a material change.
 
 R-15's [production Matrix output](../vms/flake-microvms.nix) enables the
-WhatsApp bridge, despite the bridge runbook's disabled-by-default description.
+WhatsApp bridge. The [reconciled bridge runbook](matrix-whatsapp-bridge.md)
+distinguishes this production override from the reusable module's default false.
 Its registration gate is a Synapse startup dependency. Reconcile source,
 runbook and recorded deployment state before another Matrix deployment; add
 disposable systemd lifecycle/rotation coverage before live registration,
@@ -54,6 +56,11 @@ isolated restore before claiming recovery is proven. Bridge/OIDC activation,
 provider changes, and secret changes still require their own authorization and
 acceptance. Every runtime branch starts from `main` after its required
 predecessor has passed its applicable gate and merged.
+
+Execution telemetry preparation is now implemented behind the disabled
+`sys.security.executionAudit` opt-in. See [coverage, raw-argument privacy and
+loss acceptance](execution-audit.md). Neither raw-audit retention nor the
+archive capacity budget is approved by these synthetic checks.
 
 ## How to use the planning documents
 
@@ -221,7 +228,7 @@ metadata before acting.
 | PR | Observed state | Reuse boundary |
 | --- | --- | --- |
 | [#7228 — security boundaries](https://github.com/telometto/nix-config/pull/7228) | Open, draft, unmerged | Reconcile its NFS, image, builder/store and Paperless work with current library/upstream changes and the accepted deployment gates; source fixes are not private evaluation or live acceptance |
-| [#7298 — architecture documentation](https://github.com/telometto/nix-config/pull/7298) | Open, unmerged | Reuse prepared R-08 inventory/role/FlareSolverr documentation; registry-exception, role-assertion and host-discovery regressions still need implementation |
+| [#7298 — architecture documentation](https://github.com/telometto/nix-config/pull/7298) | Open, unmerged | Prepared documentation was reused in accepted R-08 PR #7431; registry, role and host-discovery regressions are now implemented. Review any remaining independent scope separately |
 | [#5894 — KubeVirt base](https://github.com/telometto/nix-config/pull/5894) | Open, draft, unmerged | A separate platform decision; consider overlap before R-16 guest-flake extraction, without treating this draft as deployed infrastructure |
 
 ### Historical snapshot on 2026-08-13
@@ -294,4 +301,13 @@ explicitly waived baseline observation.
 Documentation may merge independently because it changes no runtime state.
 Runtime implementation must retain the dependency and observation order above.
 
+R-12 source preparation now builds on [the merged R-09 contract](controlled-deployment.md): a
+pinned deploy-rs declaration, explicit CI and target-free prepared receipts.
+Disposable sudo/health/rollback/console and final receipt acceptance remain;
+Blizzard auto-upgrade is unchanged until a separately approved cutover.
+
+R-13 now implements the [custom downloader sandbox and authority inventory](downloader-hardening.md). Existing state/media and accepted admin exceptions remain. The full disposable KVM fixture passed in CI; real helper/storage/VPN compatibility, AppArmor evidence and controlled rollout are still required.
+
 R-14 now has a [source persistence manifest and recovery design](persistence-recovery-design.md), plus a synthetic persistent-root baseline that passed all six recovery subtests in CI. Recovery objectives, authorized topology and the next public-only lab scope need selection; no installer, tmpfs/noexec policy or physical migration is implemented.
+
+R-16 now has a [standalone guest deployment ownership/contract design](guest-deployment-contract.md). Platform, contract publication and external repository/access choices remain open. No extraction, independent flake or host/updater reference change is implemented.

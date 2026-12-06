@@ -126,6 +126,10 @@ under `.github/tests/` run before classification on every invocation.
 | Other existing check definitions | Their check and formatting |
 | Lockfile, flake, treefmt, CI control scripts/tests/workflow, shared helpers/loaders/core/VM infrastructure, or any unmapped runtime file | Full suite |
 
+The deployment-record schema also defines runtime image option types through
+`lib/oci-image-reference.nix`; schema-only changes therefore select the full
+suite and trigger the separate Configuration Validation workflow.
+
 Every Nix file change retains global output evaluation, even when its check
 builds are targeted. Documentation and mapped Python/fixture changes avoid that
 global evaluation; building their selected checks still evaluates those checks'
@@ -284,3 +288,12 @@ nix-instantiate --eval --strict --json tests/architecture-inventory.nix
 The existing `role-defaults` check additionally evaluates the real NixOS role
 assertion for neither, desktop-only, server-only and conflicting selections.
 Private host evaluation remains a separate CI responsibility.
+
+### Controlled deployment evaluation
+
+The evaluator explicitly discovers `deploy.nodes` and each profile and evaluates
+its activation derivation. Root checks include pinned deploy-rs `deploy-schema`
+and `deploy-activate`, plus the public `controlled-deployment` contract. These
+checks package and inspect activation entry points; CI does not execute them.
+The real Blizzard activation package may build its full system closure. See
+[R-12 preparation and remaining acceptance](controlled-deployment.md).

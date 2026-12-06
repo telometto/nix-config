@@ -70,6 +70,14 @@ class WorkflowFixtures(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
         return result
 
+    def test_deployment_schema_triggers_configuration_validation(self):
+        triggers = workflow("validate-config")["on"]
+        for event in ("pull_request", "push"):
+            with self.subTest(event=event):
+                self.assertIn(
+                    "lib/deployment-record.schema.json", triggers[event]["paths"]
+                )
+
     def test_discovery_jobs_with_sparse_checkout_and_empty_inventory(self):
         for name in ("validate-config", "health-check"):
             job = workflow(name)["jobs"]["discover-hosts"]

@@ -454,6 +454,8 @@ selected.
 
 ### VM-only updates
 
+Independent guest deployment ownership is a separate [R-16 design](../docs/guest-deployment-contract.md). Existing per-guest updates already work; that proposal creates no new flake or repository and changes neither host installation nor the updater reference.
+
 The shared MicroVM adapter defaults `restartIfChanged` to `true`, so a host
 switch installs the new host-managed runner before restarting an affected guest.
 An individual instance can explicitly override this through `vmConfig` if it has
