@@ -221,6 +221,11 @@
           pkgs = nixpkgs.legacyPackages.${system};
         };
 
+        host-ingress = import ./tests/host-ingress.nix { pkgs = nixpkgs.legacyPackages.${system}; };
+        host-ingress-runtime = import ./tests/host-ingress-runtime.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         execution-audit = import ./tests/execution-audit.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };

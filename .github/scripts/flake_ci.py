@@ -13,6 +13,7 @@ SYSTEM = "x86_64-linux"
 LIFECYCLE = "microvm-lifecycle"
 CROWDSEC = {"crowdsec-http", "crowdsec-observability"}
 ARCHIVE = {"security-log-archive", "security-log-archive-runtime"}
+INGRESS = {"host-ingress", "host-ingress-runtime"}
 EXECUTION = {"execution-audit", "execution-audit-runtime"}
 MATRIX = {
     "matrix-whatsapp-lifecycle",
@@ -49,6 +50,7 @@ CHECKS = {
     "user-accounts",
     "victoriametrics",
     *ARCHIVE,
+    *INGRESS,
     *EXECUTION,
 }
 # Exact file mappings only: new files under auto-loaded trees default to full.
@@ -56,6 +58,9 @@ CHECKS = {
 # common VM infrastructure deliberately remain unmapped.
 # The deployment record schema defines runtime image types and stays unmapped.
 DEPENDENCIES = {
+    "lib/host-ingress-guard.nix": INGRESS,
+    "modules/security/host-ingress.nix": INGRESS,
+    "tests/host_ingress_test.py": INGRESS,
     "tests/deployment_record_test.py": {"deployment-provenance"},
     "tests/architecture-inventory-check.nix": {"architecture-inventory"},
     "tests/host_workflows.py": {"architecture-inventory"},

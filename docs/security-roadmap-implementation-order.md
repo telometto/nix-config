@@ -24,7 +24,7 @@ Use the [project roadmap](roadmap.md#active-initiatives) for the remaining activ
 entries, relative effort and dependencies. R-08 now implements the public
 host inventory, role/registry regressions and workflow fixtures, including the
 prepared documentation cleanup. Its CI/review and accepted merge closed R-08;
-R-09's small record contract remains a low-effort foundational start. R-07 inventory and R-13 policy/test preparation can start
+R-09's small record contract remains a low-effort foundational start. R-07 now has disabled host guard preparation and an [access decision matrix](host-ingress.md); host/forward policy is unchanged. R-13 policy/test preparation can start
 before their controlled-rollout dependencies pass. Preserve R-12's
 post-cutover auto-upgrade and rollback-retention gates when reconciling draft
 work.

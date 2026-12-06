@@ -37,7 +37,7 @@ ______________________________________________________________________
 | [hardware/](hardware/) | NVIDIA driver config (`sys.hardware.nvidia.*`) | `sys.hardware.nvidia.enable` |
 | [networking/](networking/) | `base.nix`, `networkd.nix`, `networkmanager.nix` | `sys.networking.networkd.enable`, `sys.networking.networkmanager.enable` |
 | [programs/](programs/) | System-wide programs: ssh, gaming, java, gnupg, jellyfin-gpu, nix-ld, python-venv, mtr | `sys.programs.gaming.enable` |
-| [security/](security/) | Secret-path declarations, TPM-backed KWallet unlocking, OpenSSH hardening, dedicated Sandfly scan listeners/accounts, and disabled execution metadata collection | `sys.secrets.*`, `sys.security.kwalletTpm.*`, `sys.security.sandflyTarget.*`, `sys.security.executionAudit.*` |
+| [security/](security/) | Secret-path declarations, TPM-backed KWallet unlocking, OpenSSH hardening, dedicated Sandfly scan listeners/accounts, disabled execution metadata collection, and disabled host ingress guards | `sys.secrets.*`, `sys.security.kwalletTpm.*`, `sys.security.sandflyTarget.*`, `sys.security.executionAudit.*`, `sys.security.hostIngress.*` |
 | [services/](services/) | ~60 service modules — see [services/README.md](services/README.md) for the full catalog | `sys.services.grafana.enable`, `sys.services.traefik.enable` |
 | [storage/](storage/) | `filesystems.nix` **only** (`sys.storage.filesystems.*`) — ZFS, NFS, and sanoid live in `services/` | `sys.storage.filesystems.*` |
 | [virtualisation/](virtualisation/) | `virtualisation.nix`, `microvm-base.nix` (`sys.virtualisation.*`), `libvirtd.nix`, `k3s.nix` | `sys.virtualisation.enable` |

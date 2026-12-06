@@ -20,6 +20,15 @@ SPEC.loader.exec_module(ci)
 
 
 class SelectionTests(unittest.TestCase):
+    def test_ingress_policy_changes_select_model_and_kernel_checks(self):
+        for path in (
+            "lib/host-ingress-guard.nix",
+            "modules/security/host-ingress.nix",
+            "tests/host_ingress_test.py",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(ci.INGRESS.issubset(self.selected(path)["checks"]))
+
     def selected(self, *paths):
         plan = ci.classify(paths)
         ci.validate_plan(plan)
