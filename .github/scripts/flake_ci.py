@@ -17,6 +17,7 @@ DOWNLOADERS = {"downloader-sandbox", "downloader-sandbox-runtime"}
 INGRESS = {"host-ingress", "host-ingress-runtime"}
 EXECUTION = {"execution-audit", "execution-audit-runtime"}
 MATRIX = {
+    "identity-oidc",
     "matrix-whatsapp-lifecycle",
     "matrix-baseline",
     "matrix-whatsapp-bridge",
@@ -28,6 +29,8 @@ JELLYFIN = {"jellyfin-firewall", "jellyfin-microvm"}
 GENERATED_DEPLOY_CHECKS = {"deploy-schema", "deploy-activate"}
 # This inventory supports selective mappings. Full builds discover Nix attributes.
 CHECKS = {
+    "identity-oidc",
+    "grafana-oidc",
     "persistence-recovery-runtime",
     "paperless-preparation",
     *GENERATED_DEPLOY_CHECKS,
