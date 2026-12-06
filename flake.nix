@@ -161,10 +161,16 @@
       };
 
       formatter.${system} = treefmtEval.config.build.wrapper;
-      packages.${system}.security-log-archive =
-        nixpkgs.legacyPackages.${system}.callPackage ./packages/security-log-archive
-          { };
+      packages.${system} = {
+        security-log-archive =
+          nixpkgs.legacyPackages.${system}.callPackage ./packages/security-log-archive
+            { };
+        deployment-record = nixpkgs.legacyPackages.${system}.callPackage ./packages/deployment-record { };
+      };
       checks.${system} = {
+        deployment-provenance = import ./tests/deployment-provenance.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
         architecture-inventory = import ./tests/architecture-inventory-check.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };

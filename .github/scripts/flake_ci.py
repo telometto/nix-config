@@ -24,6 +24,7 @@ MATRIX = {
 JELLYFIN = {"jellyfin-firewall", "jellyfin-microvm"}
 # This inventory supports selective mappings. Full builds discover Nix attributes.
 CHECKS = {
+    "deployment-provenance",
     "matrix-whatsapp-lifecycle",
     "architecture-inventory",
     "formatting",
@@ -51,7 +52,9 @@ CHECKS = {
 # Exact file mappings only: new files under auto-loaded trees default to full.
 # Shared Traefik, Cloudflared, Prometheus, Grafana, loaders, lib helpers, and
 # common VM infrastructure deliberately remain unmapped.
+# The deployment record schema defines runtime image types and stays unmapped.
 DEPENDENCIES = {
+    "tests/deployment_record_test.py": {"deployment-provenance"},
     "tests/architecture-inventory-check.nix": {"architecture-inventory"},
     "tests/host_workflows.py": {"architecture-inventory"},
     "modules/security/kwallet-tpm.nix": {"kwallet-tpm"},
@@ -109,6 +112,7 @@ for fixture in (
     DEPENDENCIES[f"tests/crowdsec_{fixture}.py"] = CROWDSEC
 
 PREFIX_DEPENDENCIES = {
+    "packages/deployment-record/": {"deployment-provenance"},
     "tests/cloudflare_metrics/": {"cloudflare-metrics"},
     "packages/crowdsec-bouncer/": CROWDSEC | ARCHIVE,
     "packages/crowdsec-observability/": CROWDSEC | ARCHIVE,
