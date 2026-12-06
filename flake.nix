@@ -364,6 +364,15 @@
           pkgs = nixpkgs.legacyPackages.${system};
         };
 
+        grafana-oidc = import ./tests/grafana-oidc.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          sopsModule = inputs.sops-nix.nixosModules.sops;
+        };
+
+        identity-oidc = import ./tests/identity-oidc.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         grafana-alerts = import ./tests/grafana-alerts.nix {
           inherit (self.nixosConfigurations) blizzard;
           pkgs = nixpkgs.legacyPackages.${system};

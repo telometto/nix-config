@@ -14,9 +14,9 @@ deployment change. Each cutover remains a separate, observable change.
 | Repository anchor | `3d0b6b60804093c3faac5cb232abbd29b5b53a31` |
 | Research snapshot | 2026-08-02 |
 | Support-report SHA-256 | `734a1c7b44c0b0fc299ff55ce74e453e4ce2fc05d2d90c1025377aa8555b0d8f` |
-| Overall status | Planning decisions complete; documentation refreshed; implementation not started |
-| Last verified | 2026-08-02, repository, pinned-source, and support-report review only |
-| Next action | Refresh both anchors, then revalidate the deployed Immich reference implementation |
+| Overall status | Grafana, Gitea and MAS source preparation underway; runtime cutovers remain gated on R-05 |
+| Last verified | 2026-12-05 public pinned modules, Gitea credential interface and MAS parser; full service compatibility remains the dated support snapshot |
+| Next action | Resolve R-05, refresh remaining service compatibility evidence, then revalidate Immich before serial cutovers |
 
 Before implementation:
 
@@ -31,6 +31,11 @@ Before implementation:
 1. Update the affected service's **Last verified** and **Next action** fields.
 1. Stop if the refreshed evidence contradicts this plan; resolve the design
    before changing authentication.
+
+The [Gitea/MAS preparation](identity-oidc-preparation.md) records current source
+interfaces and the protected manual Gitea credential boundary. The historical
+anchor and support snapshot above remain the broader compatibility baseline;
+configuration tests do not refresh every service or establish live acceptance.
 
 ## Completion gates
 
@@ -71,10 +76,10 @@ explicitly approved.
 | Service | Configuration ready | Client registered | Identity ready | OIDC validated | Recovery/rollback verified | Optional password hardening | Last verified | Next action |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Immich | Declared | Existing | Historical record | Operator confirmed | Not verified | Already declared; revalidate | 2026-08-02 operator confirmation and documentation review | Recheck admission, recovery, rollback, web, and mobile behavior |
-| Grafana on Blizzard | Not started | Not started | Not started | Not started | Not started | Requires later approval | 2026-08-02 plan | Add the service-local OIDC interface |
-| Grafana on Snowfall | Not started | Not started | Not started | Not started | Not started | Requires later approval | 2026-08-02 plan | Reuse the interface with an independent client |
-| Gitea | Not started | Not started | Not started | Not started | Not started | Requires later approval | 2026-08-02 plan | Prepare coexistence deployment |
-| Matrix/MAS | Not started | Not started | Not started | Not started | Not started | Requires later approval | 2026-08-02 plan | Add one stable upstream-provider ULID and runtime secret |
+| Grafana on Blizzard | Interface prepared | Not started | Not started | Not started | Not started | Requires later approval | 2026-12-05 public module contracts | Review the prepared interface after R-05/Immich gates |
+| Grafana on Snowfall | Interface prepared | Not started | Not started | Not started | Not started | Requires later approval | 2026-12-05 public module contracts | Reuse with an independent client after Blizzard acceptance |
+| Gitea | Coexistence interface prepared | Not started | Not started | Not started | Not started | Requires later approval | 2026-12-05 pinned source and module contracts | Register the source through the protected admin UI after the serial gates |
+| Matrix/MAS | Upstream interface prepared | Not started | Not started | Not started | Not started | Requires later approval | 2026-12-05 module contracts and native parser | Select the stable ID and provision the separate runtime credential after the serial gates |
 | Grafana on Avalanche | Not started | Deferred | Deferred | Deferred | Deferred | Deferred | 2026-08-02 plan | Make configuration ready; verify a stable browser URL before activation |
 | Actual Budget (disabled) | Not started | Deferred | Deferred | Deferred | Deferred | Deferred | 2026-08-02 plan | Add configuration-only OIDC wiring |
 | Paperless-ngx (disabled) | Not started | Deferred | Deferred | Deferred | Deferred | Deferred | 2026-08-02 plan | Add configuration-only provider wiring |
@@ -89,8 +94,10 @@ explicitly approved.
   service, for example `oidc-grafana-blizzard`. Pocket ID groups control
   admission only; roles and privileges remain application-local. Do not create
   `oidc-<service>-admin` groups for this migration.
-- Request `openid email profile`. Request `groups` only if a later documented
-  service requirement is reviewed and approved.
+- Request `openid email profile` by default. Grafana's prepared admission filter
+  is the reviewed service-specific exception: it requests `groups` because
+  Pocket ID emits the required group claim only for that scope. Any additional
+  service exception needs its own documented review and approval.
 - Set `requiresReauthentication = true` on every Pocket ID service client. An
   emailed Pocket ID one-time code may recover the Pocket ID account, but it
   cannot by itself authorize a relying service; the user must authenticate with
@@ -247,8 +254,8 @@ Rollback:
 
 ### Gitea
 
-**Status:** Not started\
-**Last verified:** 2026-08-02 plan against Gitea 1.27.1\
+**Status:** Disabled coexistence interface prepared\
+**Last verified:** 2026-12-05 against public Gitea 28.4.0 source and module contracts\
 **Next action:** Prepare coexistence configuration; register the `PocketID`
 source only after the global gates and both Grafana instances
 
@@ -280,6 +287,10 @@ Coexistence:
 
 Optional password hardening:
 
+- [ ] Review a transition out of `sys.services.gitea.oidc` coexistence policy.
+  While that option remains enabled, it forces the three local login flags
+  below to `true`; changing wrapper settings alone cannot harden them. The
+  transition must preserve the `PocketID` source and tested recovery access.
 - [ ] After separate review and approval, deploy
   `ENABLE_PASSWORD_SIGNIN_FORM = false`, password
   `ENABLE_BASIC_AUTHENTICATION = false`, and Gitea-local
@@ -314,17 +325,18 @@ and [Gitea configuration settings](https://docs.gitea.com/next/administration/co
 
 ### Grafana — Blizzard, Snowfall, and deferred Avalanche
 
-**Status:** Not started\
-**Last verified:** 2026-08-02 plan against Grafana 13.0.3\
-**Next action:** Implement `sys.services.grafana.oidc`, then deploy one instance
-at a time
+**Status:** Disabled service-local interface prepared\
+**Last verified:** 2026-12-05 public Grafana 13.3.2 module contracts\
+**Next action:** Review the [prepared service-local interface](grafana-oidc.md),
+then complete R-05 and one instance's runtime gates at a time. No host/client
+is enabled by the preparation.
 
 Preparation:
 
-- [ ] Add a service-local `sys.services.grafana.oidc` interface that renders
+- [x] Add a service-local `sys.services.grafana.oidc` interface that renders
   Generic OAuth settings, accepts a runtime `clientSecretFile`, and never
   copies the secret into the store.
-- [ ] Keep issuer/endpoints, client ID, scopes, and hardening switches local to
+- [x] Keep issuer/endpoints, client ID, scopes, and hardening switches local to
   the Grafana module; do not add a global Pocket ID abstraction.
 - [ ] Create separate clients, secrets, callbacks, and groups when each instance
   is activated: `oidc-grafana-blizzard` for `metrics` and
@@ -332,7 +344,8 @@ Preparation:
 - [ ] Register each callback as
   `https://<instance-hostname>/login/generic_oauth`; do not invent a public
   Avalanche callback until its actual browser URL is confirmed.
-- [ ] Request `openid email profile`, keep role synchronization disabled, keep
+- [ ] Request `openid email profile groups` so Pocket ID emits the required
+  admission claim, keep role synchronization disabled, keep
   `oauth_allow_insecure_email_lookup = false`, and manage Grafana roles
   locally.
 - [ ] Inventory local users, organizations, roles, alert automation, and API
@@ -353,6 +366,10 @@ Coexistence:
 
 Optional password hardening:
 
+- [ ] Review a transition out of `sys.services.grafana.oidc` coexistence policy
+  for the affected instance. While enabled, it forces the login form and Basic
+  authentication on; changing `extraSettings` alone is insufficient. Preserve
+  the instance's OAuth configuration and tested administrator recovery path.
 - [ ] After each instance passes its own observation period and receives
   separate approval, set `disable_login_form = true` and
   `[auth.basic] enabled = false` in a distinct deployment.
@@ -383,8 +400,8 @@ Reference: [Grafana Generic OAuth](https://grafana.com/docs/grafana/latest/setup
 
 ### Matrix and Matrix Authentication Service
 
-**Status:** Not started\
-**Last verified:** 2026-08-02 plan against MAS 1.21.0\
+**Status:** Disabled upstream interface prepared\
+**Last verified:** 2026-12-05 against public MAS 1.30.0 source, module contracts and native parser\
 **Next action:** Add one stable Pocket ID upstream provider while MAS passwords
 remain enabled
 
@@ -422,6 +439,12 @@ Coexistence:
 
 Optional password hardening:
 
+- [ ] Review a transition out of
+  `sys.services.matrix-authentication-service.oidc` coexistence policy. While
+  enabled, it overrides password disablement in `settings` and rejects
+  `passwords.enabled = false` through the dedicated option. A settings-only
+  change is insufficient; preserve the stable upstream provider and tested
+  administrator recovery procedure in the separately reviewed transition.
 - [ ] Inventory every enabled human account. Each must be linked or explicitly
   locked/deactivated; bots and token-only identities are tracked separately.
 - [ ] Only after the inventory reaches zero unlinked enabled human accounts and
@@ -463,9 +486,10 @@ runtime Pocket ID objects
 
 Preparation:
 
-- [ ] Extend `sys.services.actual` with only the discovery URL, callback,
-  client ID, runtime client-secret path, and enforcement/login-method controls
-  needed by the NixOS module's `_secret` support.
+- [ ] Prepare the current guest through `microvmServices.actual` and native
+  `services.actual.settings`, including discovery/callback/client identity and
+  the locked module's verified runtime-credential interface. Extending only
+  the old `sys.services.actual` wrapper does not configure this guest.
 - [ ] Record callback `https://actual.<public-domain>/openid/callback`, intended
   client `Actual`, and intended group `oidc-actual`, but do not create the
   client, group, or secret while the VM is disabled.
