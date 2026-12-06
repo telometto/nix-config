@@ -24,8 +24,11 @@ MATRIX = {
     "microvm-network-policy",
 }
 JELLYFIN = {"jellyfin-firewall", "jellyfin-microvm"}
+GENERATED_DEPLOY_CHECKS = {"deploy-schema", "deploy-activate"}
 # This inventory supports selective mappings. Full builds discover Nix attributes.
 CHECKS = {
+    *GENERATED_DEPLOY_CHECKS,
+    "controlled-deployment",
     "deployment-provenance",
     "matrix-whatsapp-lifecycle",
     "architecture-inventory",
@@ -58,6 +61,8 @@ CHECKS = {
 # common VM infrastructure deliberately remain unmapped.
 # The deployment record schema defines runtime image types and stays unmapped.
 DEPENDENCIES = {
+    "tests/deployment_prepare_test.py": {"controlled-deployment"},
+    "tests/deployment_sentinel_test.py": {"controlled-deployment"},
     "lib/host-ingress-guard.nix": INGRESS,
     "modules/security/host-ingress.nix": INGRESS,
     "tests/host_ingress_test.py": INGRESS,
@@ -109,7 +114,8 @@ DEPENDENCIES = {
 }
 # A check definition is consumed only by that check. CrowdSec definitions and
 # Python fixtures select both contracts plus all three external runtime fixtures.
-for check in CHECKS - {"formatting", "cloudflare-metrics"}:
+# deploy-rs generates its definitions from the pinned input, not tests/*.nix.
+for check in CHECKS - {"formatting", "cloudflare-metrics"} - GENERATED_DEPLOY_CHECKS:
     DEPENDENCIES[f"tests/{check}.nix"] = CROWDSEC if check in CROWDSEC else {check}
 for fixture in (
     "http",
@@ -121,7 +127,7 @@ for fixture in (
     DEPENDENCIES[f"tests/crowdsec_{fixture}.py"] = CROWDSEC
 
 PREFIX_DEPENDENCIES = {
-    "packages/deployment-record/": {"deployment-provenance"},
+    "packages/deployment-record/": {"deployment-provenance", "controlled-deployment"},
     "tests/cloudflare_metrics/": {"cloudflare-metrics"},
     "packages/crowdsec-bouncer/": CROWDSEC | ARCHIVE,
     "packages/crowdsec-observability/": CROWDSEC | ARCHIVE,

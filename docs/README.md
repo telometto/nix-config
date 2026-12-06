@@ -81,6 +81,7 @@ flowchart LR
   Password, SSH key, SOPS recipient, and service secret lifecycle policy
 - [roadmap.md](roadmap.md) —
   Curated repo-wide initiatives, priorities, dependencies, relevant paths, and planning links
+- [controlled-deployment.md](controlled-deployment.md) — Pinned deploy-rs preparation, R-09 records, CI boundaries and R-12 acceptance decisions
 - [host-ingress.md](host-ingress.md) — Disabled dual-family host guards, source inventory and R-07 access decisions
 - [execution-audit.md](execution-audit.md) — Disabled execution metadata collector, raw argument privacy decision, loss visibility and R-02 acceptance
 - [guest-deployment-contract.md](guest-deployment-contract.md) — R-16 ownership/contract proposal, dependency closure and extraction acceptance

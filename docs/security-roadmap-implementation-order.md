@@ -301,4 +301,9 @@ explicitly waived baseline observation.
 Documentation may merge independently because it changes no runtime state.
 Runtime implementation must retain the dependency and observation order above.
 
+R-12 source preparation now builds on [the merged R-09 contract](controlled-deployment.md): a
+pinned deploy-rs declaration, explicit CI and target-free prepared receipts.
+Disposable sudo/health/rollback/console and final receipt acceptance remain;
+Blizzard auto-upgrade is unchanged until a separately approved cutover.
+
 R-16 now has a [standalone guest deployment ownership/contract design](guest-deployment-contract.md). Platform, contract publication and external repository/access choices remain open. No extraction, independent flake or host/updater reference change is implemented.
