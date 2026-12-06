@@ -221,6 +221,14 @@
           pkgs = nixpkgs.legacyPackages.${system};
         };
 
+        execution-audit = import ./tests/execution-audit.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        execution-audit-runtime = import ./tests/execution-audit-runtime.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         security-log-archive-runtime = import ./tests/security-log-archive-runtime.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
