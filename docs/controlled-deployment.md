@@ -1,6 +1,6 @@
 # R-12 controlled deployment preparation
 
-This branch is stacked on [R-09 provenance PR #7433](https://github.com/telometto/nix-config/pull/7433).
+This preparation builds on the merged [R-09 provenance contract (#7433)](https://github.com/telometto/nix-config/pull/7433).
 The pinned deployer, declaration, CI checks and prepared-record tool are ready
 for source review. **No target was contacted, copied to, activated or rebooted.**
 Blizzard's monthly auto-upgrade is unchanged. R-12 remains In progress; this

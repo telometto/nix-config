@@ -30,6 +30,15 @@ class SelectionTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn("controlled-deployment", self.selected(path)["checks"])
 
+    def test_ingress_policy_changes_select_model_and_kernel_checks(self):
+        for path in (
+            "lib/host-ingress-guard.nix",
+            "modules/security/host-ingress.nix",
+            "tests/host_ingress_test.py",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(ci.INGRESS.issubset(self.selected(path)["checks"]))
+
     def selected(self, *paths):
         plan = ci.classify(paths)
         ci.validate_plan(plan)
@@ -54,6 +63,18 @@ class SelectionTests(unittest.TestCase):
                 self.assertTrue(ci.ARCHIVE.issubset(plan["checks"]))
                 self.assertFalse(plan["full"])
                 self.assertEqual(plan["evaluate"], path.endswith(".nix"))
+
+    def test_execution_changes_keep_archive_normalization_coverage(self):
+        for path in (
+            "modules/security/execution-audit.nix",
+            "packages/execution-audit/audit.py",
+            "tests/execution_audit_test.py",
+            "packages/security-log-archive/model.py",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(
+                    (ci.EXECUTION | ci.ARCHIVE).issubset(self.selected(path)["checks"])
+                )
 
     def test_crowdsec_producer_changes_retain_archive_contracts(self):
         for path in (

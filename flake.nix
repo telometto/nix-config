@@ -243,6 +243,19 @@
           pkgs = nixpkgs.legacyPackages.${system};
         };
 
+        host-ingress = import ./tests/host-ingress.nix { pkgs = nixpkgs.legacyPackages.${system}; };
+        host-ingress-runtime = import ./tests/host-ingress-runtime.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        execution-audit = import ./tests/execution-audit.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        execution-audit-runtime = import ./tests/execution-audit-runtime.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         security-log-archive-runtime = import ./tests/security-log-archive-runtime.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
@@ -281,6 +294,10 @@
           pkgs = nixpkgs.legacyPackages.${system};
           matrix = self.nixosConfigurations.matrix-synapse-vm;
           blizzard = self.nixosConfigurations.blizzard;
+        };
+
+        matrix-whatsapp-lifecycle = import ./tests/matrix-whatsapp-lifecycle.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
         };
 
         matrix-whatsapp-bridge = import ./tests/matrix-whatsapp-bridge.nix {
