@@ -432,6 +432,10 @@
           sopsModule = inputs.sops-nix.nixosModules.sops;
         };
 
+        grafana-plugins = import ./tests/grafana-plugins.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         identity-oidc = import ./tests/identity-oidc.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
