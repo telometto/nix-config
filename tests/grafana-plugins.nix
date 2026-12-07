@@ -42,5 +42,10 @@ pkgs.runCommand "grafana-plugin-availability" { nativeBuildInputs = [ pkgs.jq ];
     done
     test "$found_backend" = true
   done
+
+  # CVE-2026-106472 is fixed in the standalone Prometheus plugin from 13.2.6.
+  prometheus_version="$(jq -er '.info.version' \
+    "${cfg.services.grafana.settings.paths.plugins}/prometheus/plugin.json")"
+  test "$(printf '%s\n' 13.2.6 "$prometheus_version" | sort -V | head -n1)" = 13.2.6
   touch "$out"
 ''

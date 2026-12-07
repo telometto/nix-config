@@ -102,10 +102,14 @@ host consumers. Their linked VM configurations use library profiles and native
 | [electricity-price-exporter.nix](electricity-price-exporter.nix) | `sys.services.electricityPriceExporter` | Host | Nord Pool electricity price exporter |
 | [scrutiny.nix](scrutiny.nix) | `sys.services.scrutiny` | Host (blizzard) | Disk health monitoring; consumes the root-only `scrutiny/token` SOPS secret as a service credential for local InfluxDB ([runbook](../../docs/scrutiny.md)) |
 
-Grafana includes the lockfile-pinned Prometheus data-source plugin, which also
-serves VictoriaMetrics. Plugins in `sys.services.grafana.plugins` are installed
-alongside it. `checks.<system>.grafana-plugins` checks the rendered plugin
-directory for the required manifests and executable backends.
+Grafana includes the Prometheus data-source plugin, which also serves
+VictoriaMetrics. The local [package](../../packages/grafana-prometheus/default.nix)
+pins the fixed 13.2.6 release with catalog hashes while the lockfile supplies an
+older version, addressing [CVE-2026-106472](https://grafana.com/security/security-advisories/cve-2026-106472/).
+Once nixpkgs supplies 13.2.6 or newer, that package is used directly. Plugins in
+`sys.services.grafana.plugins` are installed alongside it.
+`checks.<system>.grafana-plugins` checks the rendered plugin directory for the
+required manifests, executable backends and the minimum fixed Prometheus version.
 
 #### Infrastructure and Reverse Proxy
 

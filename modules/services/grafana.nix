@@ -6,6 +6,7 @@
 }:
 let
   cfg = config.sys.services.grafana;
+  prometheusPlugin = pkgs.callPackage ../../packages/grafana-prometheus { };
   traefikLib = import ../../lib/traefik.nix { inherit lib; };
   hasDefaultDatasource = lib.any (
     datasource: datasource.isDefault or false
@@ -198,7 +199,7 @@ in
       enable = true;
       # Prometheus is a separate plugin in current Grafana releases. Supply its
       # backend declaratively because automatic plugin downloads are disabled.
-      declarativePlugins = [ pkgs.grafanaPlugins.prometheus ] ++ cfg.plugins;
+      declarativePlugins = [ prometheusPlugin ] ++ cfg.plugins;
 
       settings = lib.recursiveUpdate (lib.recursiveUpdate {
         server = {
