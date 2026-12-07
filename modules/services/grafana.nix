@@ -196,7 +196,9 @@ in
   config = lib.mkIf cfg.enable {
     services.grafana = {
       enable = true;
-      declarativePlugins = cfg.plugins;
+      # Prometheus is a separate plugin in current Grafana releases. Supply its
+      # backend declaratively because automatic plugin downloads are disabled.
+      declarativePlugins = [ pkgs.grafanaPlugins.prometheus ] ++ cfg.plugins;
 
       settings = lib.recursiveUpdate (lib.recursiveUpdate {
         server = {
