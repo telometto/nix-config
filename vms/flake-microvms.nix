@@ -13,20 +13,20 @@ let
     sys.overlays.fromInputs = {
       nixpkgs-unstable = [
         "qbittorrent-nox" # TODO: temporary; until 5.3.1 gets into stable
-    #     "firefly-iii"
-    #     "firefly-iii-data-importer"
-    #     "pocket-id"
-    #     "seerr"
-    #     "jellyfin"
-    #     "jellyfin-web"
-    #     "jellyfin-ffmpeg"
+        #     "firefly-iii"
+        #     "firefly-iii-data-importer"
+        #     "pocket-id"
+        #     "seerr"
+        #     "jellyfin"
+        #     "jellyfin-web"
+        #     "jellyfin-ffmpeg"
       ];
 
-    #   nixpkgs-master = [
-    #     "immich"
-    #     "immich-cli"
-    #     "immich-machine-learning"
-    #   ];
+      #   nixpkgs-master = [
+      #     "immich"
+      #     "immich-cli"
+      #     "immich-machine-learning"
+      #   ];
     };
   };
 
