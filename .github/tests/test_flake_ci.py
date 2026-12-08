@@ -19,6 +19,48 @@ ci = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ci)
 
 
+def declared_check_names(source):
+    block = source.split("checks.${system} = {", 1)[1].split("devShells.", 1)[0]
+    declared = set(re.findall(r"^        ([a-z0-9-]+)\s*=", block, re.MULTILINE))
+    for names in re.findall(
+        r"^        inherit\s+(?:\([^)]*\)\s+)?([^;]+);", block, re.MULTILINE
+    ):
+        declared.update(re.sub(r"#.*", "", names).split())
+    return declared
+
+
+class CheckDeclarationTests(unittest.TestCase):
+    def test_explicit_and_inherited_checks_are_discovered(self):
+        for declaration in (
+            "        inherit (deployChecks) deploy-schema deploy-activate;",
+            "        inherit deploy-schema deploy-activate;",
+            """        inherit
+          (deployChecks)
+          deploy-schema # ignored-comment
+          deploy-activate
+        ;""",
+        ):
+            with self.subTest(declaration=declaration):
+                source = (
+                    """      checks.${system} = {
+        formatting = {
+          inherit (unrelated) nested-only;
+        };
+        # commented-check = {};
+%s
+      };
+      devShells.${system} = {
+        shell-only = {};
+      };
+"""
+                    % declaration
+                )
+                self.assertEqual(
+                    declared_check_names(source),
+                    {"formatting", "deploy-schema", "deploy-activate"},
+                )
+
+
 class SelectionTests(unittest.TestCase):
     def test_downloader_changes_select_contract_and_runtime_checks(self):
         for path in (
@@ -284,8 +326,7 @@ class SelectionTests(unittest.TestCase):
                 self.assertTrue((ROOT / path).is_file(), path)
                 self.assertTrue(checks <= ci.CHECKS)
         source = (ROOT / "flake.nix").read_text()
-        block = source.split("checks.${system} = {", 1)[1].split("devShells.", 1)[0]
-        declared = set(re.findall(r"^        ([a-z0-9-]+)\s*=", block, re.MULTILINE))
+        declared = declared_check_names(source)
         self.assertTrue(ci.CHECKS <= declared, ci.CHECKS - declared)
 
 
