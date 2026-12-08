@@ -7,12 +7,20 @@ on:
       - "**.nix"
       - "flake.lock"
       - "treefmt.nix"
+      - "lib/physical-hosts.json"
+      - "lib/deployment-record.schema.json"
+      - ".github/scripts/discover_hosts.py"
+      - ".github/workflows/validate-config.yml"
   push:
     branches: [main]
     paths:
       - "**.nix"
       - "flake.lock"
       - "treefmt.nix"
+      - "lib/physical-hosts.json"
+      - "lib/deployment-record.schema.json"
+      - ".github/scripts/discover_hosts.py"
+      - ".github/workflows/validate-config.yml"
 
 concurrency:
   group: validate-config-${{ github.ref }}
@@ -27,17 +35,19 @@ jobs:
     outputs:
       hosts: ${{ steps.hosts.outputs.matrix }}
     steps:
-      - name: Checkout flake.nix
+      - name: Checkout public host inventory
         uses: actions/checkout@v6.0.2
         with:
-          sparse-checkout: flake.nix
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/discover_hosts.py
+            lib/physical-hosts.json
           sparse-checkout-cone-mode: false
 
-      - name: Extract host list
+      - name: Read physical host inventory
         id: hosts
         run: |
-          hosts=$(grep -oP '^\s+\K\w+(?=\s*=\s*mkHost)' flake.nix)
-          matrix=$(echo "$hosts" | jq -R . | jq -sc .)
+          matrix=$(python3 -B .github/scripts/discover_hosts.py)
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   validate:

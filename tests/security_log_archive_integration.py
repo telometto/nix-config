@@ -10,7 +10,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -44,7 +44,7 @@ class ProtocolTests(unittest.TestCase):
             identities = []
             # --time is interpreted in the restic process's local timezone.
             for age in (archive.YEAR + 1, archive.YEAR, archive.YEAR - 1):
-                created = datetime.fromtimestamp(now - age, timezone.utc).strftime(
+                created = datetime.fromtimestamp(now - age, UTC).strftime(
                     "%Y-%m-%d %H:%M:%S"
                 )
                 with patch.dict("os.environ", {"TZ": "UTC"}):
@@ -107,7 +107,15 @@ class ProtocolTests(unittest.TestCase):
             password = root / "password"
             password.write_text("disposable-fixture-password")
             repo = root / "repository"
-            admin = ["restic", "--repo", str(repo), "--password-file", str(password)]
+            admin = [
+                "restic",
+                "--cache-dir",
+                str(root / "admin-cache"),
+                "--repo",
+                str(repo),
+                "--password-file",
+                str(password),
+            ]
             subprocess.run([*admin, "init"], check=True, capture_output=True)
             identity = json.loads(subprocess.check_output([*admin, "cat", "config"]))[
                 "id"

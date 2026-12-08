@@ -371,5 +371,7 @@ PAM_EXTERN int pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc,
 PAM_EXTERN int pam_sm_setcred(pam_handle_t *pamh, int flags, int argc,
                              const char **argv) {
     (void)pamh; (void)flags; (void)argc; (void)argv;
-    return PAM_IGNORE;
+    /* No credentials are managed here. A cached authentication jump can
+     * propagate PAM_IGNORE from setcred, so this phase must succeed. */
+    return PAM_SUCCESS;
 }
