@@ -79,13 +79,13 @@ in
 
           # GTK and GUI libraries
           glib
-          gtk2
+          # gtk2
           gtk3
           gdk-pixbuf
           cairo
           pango
           atk
-          gnome2.GConf
+          # gnome2.GConf
           gsettings-desktop-schemas
           libnotify
 
@@ -120,7 +120,7 @@ in
           # Image libraries
           libjpeg
           libpng
-          libpng12
+          # libpng12
           libtiff
           librsvg
 
@@ -146,9 +146,9 @@ in
           fuse
 
           # Desktop integration
-          libappindicator-gtk2
-          libdbusmenu-gtk2
-          libindicator-gtk2
+          # libappindicator-gtk2
+          # libdbusmenu-gtk2
+          # libindicator-gtk2
 
           # Other common libraries
           icu

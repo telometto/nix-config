@@ -1,12 +1,15 @@
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
-  csConfig =
-    (pkgs.formats.yaml { }).generate "crowdsec.yaml"
-      config.services.crowdsec.settings.general;
+  csConfig = "${config.services.crowdsec.settings.config.config_paths.config_dir}/config.yaml";
 in
 {
-  # Investigation storage is local-only. No raw HTTP access logs are forwarded:
-  # only the plugin's allowlisted security events and normalized local alerts.
+  # Investigation storage is local-only. Execution metadata is added only when
+  # its separate opt-in is enabled; raw audit and HTTP records are not forwarded.
   services.victorialogs = {
     enable = true;
     listenAddress = "127.0.0.1:9428";
@@ -21,6 +24,7 @@ in
     extraFlags = [
       "--server.http.listen-addr=127.0.0.1:12345"
       "--disable-reporting"
+      "--stability.level=experimental" # Required by loki.write's WAL.
     ];
   };
   environment.etc."alloy/crowdsec.alloy".text = ''
@@ -63,6 +67,20 @@ in
         enabled = true
       }
     }
+  ''
+  + lib.optionalString config.sys.security.executionAudit.enable ''
+    loki.source.journal "execution_audit" {
+      matches = "_SYSTEMD_UNIT=auditd.service SYSLOG_IDENTIFIER=execution-audit"
+      max_age = "24h"
+      labels = {service = "execution-audit", host = "blizzard"}
+      forward_to = [loki.write.security.receiver]
+    }
+    loki.source.journal "execution_audit_status" {
+      matches = "_SYSTEMD_UNIT=execution-audit-status.service SYSLOG_IDENTIFIER=execution-audit-status"
+      max_age = "24h"
+      labels = {service = "execution-audit", host = "blizzard"}
+      forward_to = [loki.write.security.receiver]
+    }
   '';
   systemd.services.crowdsec-alert-archive = {
     description = "Archive normalized CrowdSec alert metadata";
@@ -75,7 +93,7 @@ in
       StateDirectory = "crowdsec-alert-archive";
       StateDirectoryMode = "0700";
       # cscli opens the engine database through SQLite, including its WAL/SHM.
-      ReadWritePaths = [ (builtins.dirOf config.services.crowdsec.settings.general.db_config.db_path) ];
+      ReadWritePaths = [ (builtins.dirOf config.services.crowdsec.settings.config.db_config.db_path) ];
       ExecStart = "${pkgs.python3}/bin/python3 ${../../../packages/crowdsec-observability/alerts.py} /var/lib/crowdsec-alert-archive/seen.sqlite ${config.services.crowdsec.package}/bin/cscli ${csConfig}";
       NoNewPrivileges = true;
       ProtectSystem = "strict";

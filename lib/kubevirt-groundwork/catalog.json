@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "scope": "currently-enabled-non-plex-only-microvms",
   "sourceCommit": "c756f68a4ab5d3a4c33612dc0238458c9611a3ae",
-  "rootImage": "docker://quay.io/containerdisks/debian@sha256:90b09aed0bbca79adf4ebb2445b548332dee59a600de20038639747526a44ba7",
+  "rootImage": null,
   "services": [
     {
       "id": "bazarr",
@@ -1923,5 +1923,8 @@
     "Legacy /persist identity/credentials are not copied; the fresh retained root holds new guest OS state until a per-service identity design is approved.",
     "External media/NFS/virtiofs paths are not mounted by groundwork.",
     "Sizes mirror declared budgets, not observed usage. Review free space, filesystem overhead and restore needs before resuming storage."
-  ]
+  ],
+  "guestOS": "nixos",
+  "guestBuild": "guests/nixos",
+  "imageStatus": "unpublished"
 }

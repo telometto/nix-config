@@ -43,12 +43,6 @@
       frankie.enable = false;
     };
 
-    # Keep the standalone Immich ML container image aligned with the server.
-    overlays.fromInputs.nixpkgs-master = [
-      "immich"
-      "immich-cli"
-      "immich-machine-learning"
-    ];
     hardware.nvidia = {
       enable = true;
       package = pkgs.nvidia_cachyos;
@@ -72,23 +66,32 @@
     ## Pull specific packages from different nixpkgs inputs
     # overlays = {
     #   fromInputs = {
-    # nixpkgs = [
-    #   "pipx"
-    #   "openrazer"
-    # ];
-    # nixpkgs-beta = [ "pipx" ];
-    # nixpkgs-unstable = [ "vscode" ];
-    # nixpkgs-small = [ "pipx" ];
-    # };
+    #     nixpkgs = [
+    #       "pipx"
+    #       "openrazer"
+    #     ];
 
-    ## Add custom overlays
-    # custom = [
-    #   (final: prev: {
-    #     openldap = prev.openldap.overrideAttrs {
-    #       doCheck = !prev.stdenv.hostPlatform.isi686; # temporary fix for 513245
-    #     };
-    #   })
-    # ];
+    #     nixpkgs-beta = [ "pipx" ];
+
+    #     nixpkgs-unstable = [ "vscode" ];
+
+    #     nixpkgs-small = [ "pipx" ];
+
+    #     nixpkgs-master = [
+    #       # "immich"
+    #       # "immich-cli"
+    #       # "immich-machine-learning"
+    #     ];
+    #   };
+
+    #   ## Add custom overlays
+    #   custom = [
+    #     (final: prev: {
+    #       openldap = prev.openldap.overrideAttrs {
+    #         doCheck = !prev.stdenv.hostPlatform.isi686; # temporary fix for 513245
+    #       };
+    #     })
+    #   ];
     # };
 
     services = {

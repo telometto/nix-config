@@ -8,11 +8,14 @@
   ...
 }:
 let
+  images = import ../lib/oci-images.nix;
+  pinnedImage = lib.types.strMatching (import ../lib/oci-image-reference.nix);
   cfg = config.services.immich-machine-learning-container;
   containerPort = consts.ports.secondary.immichMachineLearning.containerPort;
 
-  imageSuffix = lib.optionalString (cfg.acceleration != "cpu") "-${cfg.acceleration}";
-  defaultImage = "ghcr.io/immich-app/immich-machine-learning:v${pkgs.immich.version}${imageSuffix}";
+  defaultImage =
+    images."immich-${pkgs.immich.version}-${cfg.acceleration}"
+      or (throw "No reviewed Immich ML digest for ${pkgs.immich.version}/${cfg.acceleration}; add a manifest pin or set a digest-qualified image override.");
 in
 {
   options.services.immich-machine-learning-container = {
@@ -37,9 +40,9 @@ in
     };
 
     image = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
+      type = lib.types.nullOr pinnedImage;
       default = null;
-      description = "Container image to use. Defaults to the current nixpkgs Immich version with the selected acceleration suffix.";
+      description = "Container image to use. Defaults to a reviewed digest for the current nixpkgs Immich version and acceleration backend. Overrides must be fully qualified and digest qualified.";
     };
 
     acceleration = lib.mkOption {

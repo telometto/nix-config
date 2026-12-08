@@ -2,7 +2,6 @@
 
 import argparse
 import json
-from pathlib import Path
 import re
 import socket
 import subprocess
@@ -10,6 +9,7 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 
 def free_port():
@@ -25,6 +25,12 @@ def main():
     parser.add_argument("--config", required=True)
     parser.add_argument("--settings", required=True)
     args = parser.parse_args()
+    settings = json.loads(Path(args.settings).read_text())
+    alloy_flags = [
+        flag
+        for flag in settings["alloyExtraFlags"]
+        if not flag.startswith("--server.http.listen-addr=")
+    ]
     port, alloy_port = free_port(), free_port()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -105,8 +111,8 @@ def main():
                     "run",
                     str(root / "config.alloy"),
                     f"--storage.path={root}/alloy",
+                    *alloy_flags,
                     f"--server.http.listen-addr=127.0.0.1:{alloy_port}",
-                    "--disable-reporting",
                 ],
                 stdout=alloy_log,
                 stderr=subprocess.STDOUT,
@@ -147,9 +153,7 @@ def main():
                 for panel in dashboard["panels"][:4] + [dashboard["panels"][-1]]:
                     result = query(panel["targets"][0]["expr"])
                     assert result.strip(), panel["title"]
-                for expression in json.loads(Path(args.settings).read_text())[
-                    "logAlertQueries"
-                ]:
+                for expression in settings["logAlertQueries"]:
                     result = [json.loads(row) for row in query(expression).splitlines()]
                     assert result, expression
                     counts = result[0]

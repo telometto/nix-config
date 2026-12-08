@@ -20,6 +20,34 @@ SPEC.loader.exec_module(ci)
 
 
 class SelectionTests(unittest.TestCase):
+    def test_downloader_changes_select_contract_and_runtime_checks(self):
+        for path in (
+            "lib/downloader-service-sandbox.nix",
+            "modules/services/qbittorrent.nix",
+            "modules/services/sabnzbd.nix",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(ci.DOWNLOADERS.issubset(self.selected(path)["checks"]))
+
+    def test_prepared_record_changes_retain_preparation_contracts(self):
+        for path in (
+            "packages/deployment-record/prepare.py",
+            "lib/deployment-record.schema.json",
+            "tests/deployment_prepare_test.py",
+            "tests/deployment_sentinel_test.py",
+        ):
+            with self.subTest(path=path):
+                self.assertIn("controlled-deployment", self.selected(path)["checks"])
+
+    def test_ingress_policy_changes_select_model_and_kernel_checks(self):
+        for path in (
+            "lib/host-ingress-guard.nix",
+            "modules/security/host-ingress.nix",
+            "tests/host_ingress_test.py",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(ci.INGRESS.issubset(self.selected(path)["checks"]))
+
     def selected(self, *paths):
         plan = ci.classify(paths)
         ci.validate_plan(plan)
@@ -44,6 +72,18 @@ class SelectionTests(unittest.TestCase):
                 self.assertTrue(ci.ARCHIVE.issubset(plan["checks"]))
                 self.assertFalse(plan["full"])
                 self.assertEqual(plan["evaluate"], path.endswith(".nix"))
+
+    def test_execution_changes_keep_archive_normalization_coverage(self):
+        for path in (
+            "modules/security/execution-audit.nix",
+            "packages/execution-audit/audit.py",
+            "tests/execution_audit_test.py",
+            "packages/security-log-archive/model.py",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(
+                    (ci.EXECUTION | ci.ARCHIVE).issubset(self.selected(path)["checks"])
+                )
 
     def test_crowdsec_producer_changes_retain_archive_contracts(self):
         for path in (
@@ -115,6 +155,12 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(plan["full"])
         self.assertEqual(set(plan["checks"]), {"cloudflare-metrics", "formatting"})
 
+    def test_deployment_schema_keeps_full_runtime_evaluation(self):
+        plan = self.selected("lib/deployment-record.schema.json")
+        self.assertTrue(plan["full"])
+        self.assertTrue(plan["evaluate"])
+        self.assertIn("deployment-provenance", plan["checks"])
+
     def test_mixed_changes_union_requirements(self):
         plan = self.selected(
             "vms/matrix-storage.nix", "tests/crowdsec_http.py", "README.md"
@@ -131,6 +177,9 @@ class SelectionTests(unittest.TestCase):
             "system-loader.nix",
             "lib/traefik.nix",
             "lib/microvm-install-services.nix",
+            "lib/physical-hosts.json",
+            "lib/host-configurations.nix",
+            "vms/validate-vm-outputs.nix",
             "vms/base.nix",
             "modules/core/users.nix",
             "home/programs/fastfetch.nix",
@@ -152,6 +201,20 @@ class SelectionTests(unittest.TestCase):
                 self.assertTrue(plan["evaluate"])
                 self.assertTrue(plan["lifecycle"])
                 self.assertTrue(plan["crowdsec"])
+
+    def test_architecture_inventory_definition_selects_its_check(self):
+        for path in (
+            "tests/architecture-inventory.nix",
+            "tests/architecture-inventory-check.nix",
+            "tests/host_workflows.py",
+        ):
+            with self.subTest(path=path):
+                plan = self.selected(path)
+                self.assertEqual(
+                    set(plan["checks"]), {"architecture-inventory", "formatting"}
+                )
+                self.assertEqual(plan["evaluate"], path.endswith(".nix"))
+                self.assertFalse(plan["full"])
 
     def test_crowdsec_inputs_select_runtime_fixtures(self):
         for path in (
@@ -234,18 +297,6 @@ class SelectionTests(unittest.TestCase):
         plan = self.selected()
         self.assertFalse(plan["grouped"])
         self.assertFalse(plan["lifecycle"])
-
-    def test_codex_paths_select_the_adapter_check(self):
-        for path in (
-            "home/programs/codex.nix",
-            "lib/codex-generators.nix",
-            "tests/codex-adapter.nix",
-            "tests/codex-check.nix",
-            "tests/codex_activation.py",
-            "tests/fixtures/codex-plugin/.codex-plugin/plugin.json",
-        ):
-            with self.subTest(path=path):
-                self.assertIn("codex-adapter", self.selected(path)["checks"])
 
     def test_exact_mappings_exist_and_reference_declared_checks(self):
         for path, checks in ci.DEPENDENCIES.items():

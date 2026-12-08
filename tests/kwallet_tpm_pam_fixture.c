@@ -98,9 +98,17 @@ int main(int argc, char **argv) {
     int result = pam_start_confdir(argv[2], argv[3], &conv, argv[1], &pamh);
     if (result != PAM_SUCCESS) return 3;
     result = pam_authenticate(pamh, 0);
+    int setcred = -1;
+    int deletecred = -1;
+    if (result == PAM_SUCCESS) {
+        setcred = pam_setcred(pamh, PAM_ESTABLISH_CRED);
+        if (setcred == PAM_SUCCESS)
+            deletecred = pam_setcred(pamh, PAM_DELETE_CRED);
+    }
     const char *seen = pam_getenv(pamh, "FIXTURE_SEEN");
     const char *after = pam_getenv(pamh, "FIXTURE_AFTER");
-    printf("result=%d prompts=%d seen=%s after=%s\n", result, prompts,
+    printf("result=%d setcred=%d deletecred=%d prompts=%d seen=%s after=%s\n",
+           result, setcred, deletecred, prompts,
            seen ? seen : "-", after ? after : "-");
     pam_end(pamh, result);
     return 0;

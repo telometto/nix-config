@@ -13,7 +13,12 @@ SYSTEM = "x86_64-linux"
 LIFECYCLE = "microvm-lifecycle"
 CROWDSEC = {"crowdsec-http", "crowdsec-observability"}
 ARCHIVE = {"security-log-archive", "security-log-archive-runtime"}
+DOWNLOADERS = {"downloader-sandbox", "downloader-sandbox-runtime"}
+INGRESS = {"host-ingress", "host-ingress-runtime"}
+EXECUTION = {"execution-audit", "execution-audit-runtime"}
 MATRIX = {
+    "identity-oidc",
+    "matrix-whatsapp-lifecycle",
     "matrix-baseline",
     "matrix-whatsapp-bridge",
     "microvm-publication",
@@ -21,11 +26,21 @@ MATRIX = {
     "microvm-network-policy",
 }
 JELLYFIN = {"jellyfin-firewall", "jellyfin-microvm"}
+GENERATED_DEPLOY_CHECKS = {"deploy-schema", "deploy-activate"}
 # This inventory supports selective mappings. Full builds discover Nix attributes.
 CHECKS = {
+    "microvm-borgbackup",
+    "identity-oidc",
+    "grafana-oidc",
+    "persistence-recovery-runtime",
+    "paperless-preparation",
+    *GENERATED_DEPLOY_CHECKS,
+    "controlled-deployment",
+    "deployment-provenance",
+    "matrix-whatsapp-lifecycle",
+    "architecture-inventory",
     "formatting",
     "kubevirt-groundwork",
-    "codex-adapter",
     "cloudflare-metrics",
     "microvm-publication",
     "matrix-baseline",
@@ -46,12 +61,30 @@ CHECKS = {
     "user-accounts",
     "victoriametrics",
     *ARCHIVE,
+    *DOWNLOADERS,
+    *INGRESS,
+    *EXECUTION,
 }
 # Exact file mappings only: new files under auto-loaded trees default to full.
 # Shared Traefik, Cloudflared, Prometheus, Grafana, loaders, lib helpers, and
 # common VM infrastructure deliberately remain unmapped.
+# The deployment record schema defines runtime image types and stays unmapped.
 DEPENDENCIES = {
     "tests/kubevirt-groundwork-check.nix": {"kubevirt-groundwork"},
+    "tests/microvm_borg_runtime.py": {"microvm-borgbackup"},
+    "tests/runtime_secret_environment_test.py": {"paperless-preparation"},
+    "tests/proton_bridge_init_test.py": {"paperless-preparation"},
+    "lib/downloader-service-sandbox.nix": DOWNLOADERS,
+    "modules/services/qbittorrent.nix": DOWNLOADERS,
+    "modules/services/sabnzbd.nix": DOWNLOADERS,
+    "tests/deployment_prepare_test.py": {"controlled-deployment"},
+    "tests/deployment_sentinel_test.py": {"controlled-deployment"},
+    "lib/host-ingress-guard.nix": INGRESS,
+    "modules/security/host-ingress.nix": INGRESS,
+    "tests/host_ingress_test.py": INGRESS,
+    "tests/deployment_record_test.py": {"deployment-provenance"},
+    "tests/architecture-inventory-check.nix": {"architecture-inventory"},
+    "tests/host_workflows.py": {"architecture-inventory"},
     "modules/security/kwallet-tpm.nix": {"kwallet-tpm"},
     "hosts/kaizer/kwallet-tpm.nix": {"kwallet-tpm"},
     "packages/kwallet-tpm/default.nix": {"kwallet-tpm"},
@@ -59,17 +92,15 @@ DEPENDENCIES = {
     "packages/kwallet-tpm/enroll.py": {"kwallet-tpm"},
     "tests/kwallet_tpm_test.py": {"kwallet-tpm"},
     "tests/kwallet_tpm_pam_fixture.c": {"kwallet-tpm"},
-    "home/programs/codex.nix": {"codex-adapter"},
-    "lib/codex-generators.nix": {"codex-adapter"},
-    "tests/codex-check.nix": {"codex-adapter"},
-    "tests/codex_activation.py": {"codex-adapter"},
     "modules/services/scripts/cloudflare_metrics.py": {"cloudflare-metrics"},
     "modules/services/cloudflare-metrics.nix": {"cloudflare-metrics"},
     "hosts/blizzard/monitoring/cloudflare-alerts.nix": {"cloudflare-metrics"},
     "dashboards/host/blizzard/cloudflare-overview.json": {"cloudflare-metrics"},
     "modules/services/crowdsec.nix": CROWDSEC | MATRIX,
     "hosts/blizzard/security/crowdsec.nix": CROWDSEC | MATRIX | ARCHIVE,
-    "hosts/blizzard/monitoring/crowdsec.nix": CROWDSEC,
+    "hosts/blizzard/monitoring/crowdsec.nix": CROWDSEC | EXECUTION,
+    "modules/security/execution-audit.nix": EXECUTION | ARCHIVE,
+    "tests/execution_audit_test.py": EXECUTION | ARCHIVE,
     "hosts/blizzard/monitoring/crowdsec-alerts.nix": CROWDSEC,
     "dashboards/host/blizzard/crowdsec.json": CROWDSEC,
     "modules/services/matrix-synapse.nix": MATRIX,
@@ -99,7 +130,8 @@ DEPENDENCIES = {
 }
 # A check definition is consumed only by that check. CrowdSec definitions and
 # Python fixtures select both contracts plus all three external runtime fixtures.
-for check in CHECKS - {"formatting", "cloudflare-metrics"}:
+# deploy-rs generates its definitions from the pinned input, not tests/*.nix.
+for check in CHECKS - {"formatting", "cloudflare-metrics"} - GENERATED_DEPLOY_CHECKS:
     DEPENDENCIES[f"tests/{check}.nix"] = CROWDSEC if check in CROWDSEC else {check}
 for fixture in (
     "http",
@@ -138,11 +170,12 @@ GROUNDWORK_MODULES = {
 PREFIX_DEPENDENCIES = {
     "lib/kubevirt-groundwork/": {"kubevirt-groundwork"},
     "tests/kubevirt_groundwork/": {"kubevirt-groundwork"},
-    "tests/fixtures/codex-plugin/": {"codex-adapter"},
+    "packages/deployment-record/": {"deployment-provenance", "controlled-deployment"},
     "tests/cloudflare_metrics/": {"cloudflare-metrics"},
     "packages/crowdsec-bouncer/": CROWDSEC | ARCHIVE,
     "packages/crowdsec-observability/": CROWDSEC | ARCHIVE,
-    "packages/security-log-archive/": ARCHIVE,
+    "packages/security-log-archive/": ARCHIVE | EXECUTION,
+    "packages/execution-audit/": EXECUTION | ARCHIVE,
 }
 # CI control changes are full even if a file extension looks like documentation.
 CI_CONTROL = (
