@@ -471,6 +471,10 @@ class PamTests(unittest.TestCase):
         )
         self.assertNotIn("fixture-only-password", result.stdout + result.stderr)
         self.assertIn("prompts=0", result.stdout)
+        if denied:
+            self.assertIn("setcred=-1 deletecred=-1", result.stdout)
+        else:
+            self.assertIn("result=0 setcred=0 deletecred=0", result.stdout)
         return result.stdout
 
     def test_success_reaches_wallet_and_clears_token(self):

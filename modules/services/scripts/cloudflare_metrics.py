@@ -30,7 +30,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-
 LOG = logging.getLogger("cloudflare-metrics")
 
 API_BASE = "https://api.cloudflare.com/client/v4"
@@ -312,7 +311,9 @@ class UnsupportedStateVersion(ValueError):
 
 def parse_duration(value: str) -> int:
     """Parse a compact duration such as 30s, 5m, 2h, or 1d."""
-    match = re.fullmatch(r"\s*(\d+)\s*(s|sec|m|min|h|hr|d|day)s?\s*", value, re.I)
+    match = re.fullmatch(
+        r"\s*(\d+)\s*(s|sec|m|min|h|hr|d|day)s?\s*", value, re.IGNORECASE
+    )
     if not match:
         raise ValueError(f"unsupported duration: {value!r}")
     amount = int(match.group(1))
@@ -2146,7 +2147,7 @@ class CollectorService:
 
 def make_handler(collector: Collector) -> type[BaseHTTPRequestHandler]:
     class MetricsHandler(BaseHTTPRequestHandler):
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             if self.path == "/metrics":
                 payload = collector.metrics().encode()
                 self.send_response(200)

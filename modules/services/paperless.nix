@@ -7,6 +7,30 @@
 let
   cfg = config.sys.services.paperless;
   traefikLib = import ../../lib/traefik.nix { inherit lib; };
+  # User secrets are installed before services; regular secrets may need a producer unit.
+  sopsProvidesKey = lib.any (
+    secret: secret.path == cfg.secretKeyFile && !(secret.neededForUsers or false)
+  ) (lib.attrValues (config.sops.secrets or { }));
+  keyFileUnits = lib.optional (
+    sopsProvidesKey && config.systemd.services ? sops-install-secrets
+  ) "sops-install-secrets.service";
+  secretConsumers = [
+    "paperless-secret-key"
+    "paperless-scheduler"
+    "paperless-web"
+    "paperless-consumer"
+    "paperless-task-queue"
+  ]
+  ++ lib.optional config.services.paperless.exporter.enable "paperless-exporter";
+  secretEnvironment = import ../../lib/runtime-secret-environment.nix {
+    inherit lib pkgs;
+    name = "paperless";
+    variable = "PAPERLESS_SECRET_KEY";
+    source = cfg.secretKeyFile;
+    group = config.services.paperless.group;
+    requiredBy = map (name: "${name}.service") secretConsumers;
+    requiredUnits = keyFileUnits;
+  };
 in
 {
   options.sys.services.paperless = {
@@ -85,6 +109,9 @@ in
 
         database.createLocally = cfg.database.createLocally;
         inherit (cfg) configureTika;
+        # The pinned native module shares this across daemons, its key gate,
+        # paperless-manage and the exporter. Preserve the upstream launchers.
+        environmentFile = lib.mkIf (cfg.secretKeyFile != null) secretEnvironment.path;
 
         settings = {
           PAPERLESS_OCR_LANGUAGE = lib.mkDefault "eng+nor+ita";
@@ -100,9 +127,6 @@ in
         // lib.optionalAttrs (cfg.reverseProxy.enable && cfg.reverseProxy.domain != null) {
           PAPERLESS_URL = "https://${cfg.reverseProxy.domain}";
         }
-        // lib.optionalAttrs (cfg.secretKeyFile != null) {
-          PAPERLESS_SECRET_KEY = cfg.secretKeyFile;
-        }
         // cfg.settings;
       };
 
@@ -115,7 +139,15 @@ in
 
     networking.firewall.allowedTCPPorts = lib.mkIf cfg.openFirewall [ cfg.port ];
 
+    systemd.services.paperless-secret-environment = lib.mkIf (
+      cfg.secretKeyFile != null
+    ) secretEnvironment.service;
+
     assertions = [
+      {
+        assertion = cfg.secretKeyFile == null || !(cfg.settings ? PAPERLESS_SECRET_KEY);
+        message = "Paperless must use either secretKeyFile or an explicit PAPERLESS_SECRET_KEY setting, not two competing key sources.";
+      }
       {
         assertion = !cfg.reverseProxy.enable || cfg.reverseProxy.domain != null;
         message = "sys.services.paperless.reverseProxy.domain must be set when reverseProxy is enabled";

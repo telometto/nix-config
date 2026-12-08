@@ -6,6 +6,7 @@
 }:
 let
   cfg = config.sys.services.sabnzbd;
+  writablePaths = [ cfg.dataDir ] ++ cfg.sandbox.extraReadWritePaths;
   inherit (cfg) configFile;
   port = toString cfg.port;
   execStart = "${pkgs.sabnzbd}/bin/sabnzbd -f ${configFile} -s 0.0.0.0:${port}";
@@ -13,6 +14,19 @@ in
 {
   options.sys.services.sabnzbd = {
     enable = lib.mkEnableOption "SABnzbd";
+
+    sandbox = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Apply the tested downloader sandbox; disable only for a documented compatibility exception.";
+      };
+      extraReadWritePaths = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Existing absolute download/media/work directories in addition to dataDir; no directories are created.";
+      };
+    };
 
     port = lib.mkOption {
       type = lib.types.port;
@@ -66,6 +80,7 @@ in
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
       wantedBy = [ "multi-user.target" ];
+      unitConfig.RequiresMountsFor = lib.mkIf cfg.sandbox.enable writablePaths;
       serviceConfig = {
         User = cfg.user;
         Group = "users";
@@ -73,7 +88,12 @@ in
         ExecStart = execStart;
         Restart = "on-failure";
         UMask = "002";
-      };
+      }
+      // lib.optionalAttrs cfg.sandbox.enable (
+        import ../../lib/downloader-service-sandbox.nix {
+          inherit writablePaths;
+        }
+      );
     };
 
     networking.firewall = lib.mkIf cfg.openFirewall {

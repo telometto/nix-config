@@ -39,13 +39,13 @@ different account, enabling `zeno` can conflict, and changing a UID does not
 rewrite ownership of existing files. Check the host's current account and file
 ownership state before treating a reimage or UID change as routine.
 
-4. Register the host in `flake.nix`:
+4. Add the hostname to [`lib/physical-hosts.json`](../lib/physical-hosts.json).
+   Flake construction and CI share this public inventory. Names must be unique
+   lowercase DNS labels of 1–63 characters. Validate discovery without private
+   inputs:
 
-```nix
-nixosConfigurations = {
-  # ... existing hosts ...
-  <hostname> = mkHost "<hostname>" [ ];
-};
+```bash
+python3 -B .github/scripts/discover_hosts.py
 ```
 
 5. Configure SOPS for the new host if it will run any secrets-enabled services

@@ -32,6 +32,7 @@ in
     enable = true;
     inherit (reg) port;
     dataDir = "/var/lib/sabnzbd";
+    sandbox.extraReadWritePaths = [ mediaStorage.guestPath ];
     openFirewall = false;
   };
 }
