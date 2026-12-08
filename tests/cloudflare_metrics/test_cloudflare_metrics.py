@@ -16,7 +16,6 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-
 SOURCE = (
     Path(__file__).parents[2]
     / "modules"
@@ -716,22 +715,24 @@ class RecoveryTests(unittest.TestCase):
     def test_truncation_checks_the_registered_analytics_datasets(self) -> None:
         api = FakeAPI(response={"synthetic": [{}, {}]})
 
-        with mock.patch.dict(
-            cloudflare_metrics.ANALYTICS_DATASETS,
-            {"synthetic": "syntheticAdaptiveGroups"},
-            clear=True,
-        ):
-            with self.assertRaisesRegex(
+        with (
+            mock.patch.dict(
+                cloudflare_metrics.ANALYTICS_DATASETS,
+                {"synthetic": "syntheticAdaptiveGroups"},
+                clear=True,
+            ),
+            self.assertRaisesRegex(
                 cloudflare_metrics.CloudflareError,
                 "row limit reached within one five-minute bucket",
-            ):
-                cloudflare_metrics.query_complete_analytics(
-                    api,
-                    "zone-id",
-                    0,
-                    cloudflare_metrics.ANALYTICS_BUCKET_SECONDS,
-                    row_limit=2,
-                )
+            ),
+        ):
+            cloudflare_metrics.query_complete_analytics(
+                api,
+                "zone-id",
+                0,
+                cloudflare_metrics.ANALYTICS_BUCKET_SECONDS,
+                row_limit=2,
+            )
 
     def test_truncated_analytics_ranges_are_bisected(self) -> None:
         class TruncatingAPI(FakeAPI):

@@ -2,39 +2,53 @@
   name,
   media ? true,
 }:
-{ consts, ... }:
+{ consts, lib, ... }:
 let
   reg = (import ./vm-registry.nix { inherit consts; }).${name};
+  spec = (import ../lib/arr-services.nix).${name};
   mediaStorage = import ./media-storage.nix;
   dataDir = "/var/lib/${name}";
 in
 {
   imports = [
     ./base.nix
-    ../modules/services/${name}.nix
     (import ./mkMicrovmConfig.nix (
       reg
       // {
-        volumes = [
-          {
-            mountPoint = dataDir;
-            image = "${name}-state.img";
-            size = 10240;
-          }
-        ];
-        extraShares = if media then [ mediaStorage.share ] else [ ];
+        extraShares = lib.optional media mediaStorage.share;
       }
     ))
   ];
 
-  networking.firewall.allowedTCPPorts = [ reg.port ];
-  systemd.tmpfiles.rules = [ "d ${dataDir} 0700 ${name} ${name} -" ];
+  microvmServices = {
+    ${name}.enable = true;
+    volumes.${name} = {
+      image = "${name}-state.img";
+      # This deployment disables DynamicUser for Arr services. Preserve the
+      # existing mounts instead of Prowlarr's DynamicUser backing path.
+      mountPoint = dataDir;
+    };
+  };
 
-  sys.services.${name} = {
-    enable = true;
-    inherit (reg) port;
+  networking.firewall.allowedTCPPorts = [ reg.port ];
+  systemd.tmpfiles.rules = lib.optional (name != "sonarr") "d ${dataDir} 0700 ${name} ${name} -";
+
+  services.${name} = {
     inherit dataDir;
-    reverseProxy.enable = false;
+    openFirewall = false;
+  }
+  // lib.setAttrByPath (spec.portOption or [
+    "settings"
+    "server"
+    "port"
+  ]
+  ) reg.port;
+
+  # Keep the shared-media permissions used by the original guest service.
+  systemd.services.${name}.serviceConfig = {
+    DynamicUser = lib.mkForce false;
+    SupplementaryGroups = [ "users" ];
+    UMask = lib.mkForce "002";
   };
 
   sys.services.arrExporter.${name} = {

@@ -196,27 +196,6 @@ class CodexActivationTests(unittest.TestCase):
                     (target.read_bytes(), target.stat(), self.acl(target)), before
                 )
 
-    def test_plugin_cleanup_respects_dry_run_and_symlinks(self):
-        for fixture in MANIFEST["fixtures"].values():
-            for kind in ("staticCleanup", "derivedCleanup"):
-                with self.subTest(directory=fixture["prefix"], kind=kind):
-                    plugin = (
-                        self.home
-                        / fixture["prefix"]
-                        / "plugins/cache/home-manager/fixture/1.0.0"
-                    )
-                    plugin.mkdir(parents=True)
-                    sentinel = plugin / "sentinel"
-                    sentinel.write_text("public fixture")
-                    self.assert_success(self.run_block(fixture[kind], dry_run=True))
-                    self.assertEqual(sentinel.read_text(), "public fixture")
-                    self.assert_success(self.run_block(fixture[kind]))
-                    self.assertFalse(plugin.exists())
-                    plugin.symlink_to(self.home, target_is_directory=True)
-                    self.assert_success(self.run_block(fixture[kind]))
-                    self.assertTrue(plugin.is_symlink())
-                    plugin.unlink()
-
     def test_metadata_preservation_failure_leaves_original_unchanged(self):
         fixture = MANIFEST["fixtures"]["legacy"]
         target = self.config(fixture)

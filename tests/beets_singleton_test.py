@@ -3,19 +3,18 @@
 import copy
 import importlib.util
 import json
-import sys
-import shutil
 import os
+import shutil
 import subprocess
+import sys
+import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
-import unittest
 from unittest.mock import patch
-from contextlib import nullcontext
 
-import beets_workflow_test as workflow
 import beets_import_test as media_fixtures
-
+import beets_workflow_test as workflow
 
 RECORDING = "c5659cc0-b86b-4e2f-95f3-8d55b0d1e672"
 ARTIST = "813bb97f-8c8d-4e12-8984-440925e88f03"
@@ -133,9 +132,9 @@ main()
 
     def task(self):
         from beets import config
-        from beets.library import Item
-        from beets.autotag import TrackInfo, Distance, Recommendation
+        from beets.autotag import Distance, Recommendation, TrackInfo
         from beets.autotag.match import TrackMatch
+        from beets.library import Item
 
         config.clear()
         config.read(user=False)

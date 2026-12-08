@@ -15,19 +15,11 @@ in
   imports = [
     ./base.nix
     ./sops-base.nix
-    (import ./mkMicrovmConfig.nix (
-      reg
-      // {
-        volumes = [
-          {
-            mountPoint = dataDir;
-            image = "pocket-id-state.img";
-            size = 2048;
-          }
-        ];
-      }
-    ))
+    (import ./mkMicrovmConfig.nix reg)
   ];
+
+  microvmServices.pocket-id.enable = true;
+  microvmServices.volumes.pocket-id.image = "pocket-id-state.img";
 
   assertions = [
     {

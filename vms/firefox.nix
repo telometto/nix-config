@@ -31,7 +31,8 @@ in
           {
             mountPoint = "/var/lib/containers";
             image = "containers-storage.img";
-            size = 4096;
+            # Leave room for existing layers and image-pull staging during updates.
+            size = 16384;
           }
           {
             mountPoint = transferDir;

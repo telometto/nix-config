@@ -70,8 +70,10 @@ by changing future reporting.
 - Alloy reads only the Traefik and alert-archive journals, then forwards only
   the two structured security event types. Regular access logs are discarded.
   Event timestamps retain the original detection/enforcement time.
-  A local WAL supports delivery recovery; the initial journal read is limited
-  to 24 hours. This is not an off-host forensic archive or an exactly-once log.
+  A local WAL supports delivery recovery. Alloy runs with
+  `--stability.level=experimental`, as required by `loki.write` WAL support.
+  The initial journal read is limited to 24 hours. This is not an off-host
+  forensic archive or an exactly-once log.
 - VictoriaLogs listens on `127.0.0.1:9428`; Grafana accesses it through its
   backend. Retention is 90 days with a 10 GiB disk retention target and 5 GiB
   free-space reserve. The size target deletes older daily partitions; it is
@@ -123,8 +125,10 @@ The daily `crowdsec-update-hub` timer refreshes the catalogue, prints an upgrade
 preview and checks installed item status. An available upgrade deliberately
 fails the check with exit code 2 so Grafana reports **CrowdSec rules need
 maintenance**; network/check failures also require attention. It does not
-replace rules or restart the engine. The upstream reload-after-index-refresh
-is disabled because this NixOS service does not implement reload.
+replace rules or restart the engine. The upstream automatic rule upgrade and
+reload are overridden to keep upgrades subject to review. A manual
+`sudo systemctl reload crowdsec` validates the configuration before sending
+SIGHUP to the engine.
 
 For a reviewed upgrade on Blizzard:
 
@@ -134,8 +138,8 @@ For a reviewed upgrade on Blizzard:
    `/var/lib/crowdsec`, including rule data and symlink targets. Hub content is
    mutable state; a NixOS generation rollback alone does not restore it.
 1. In a maintenance window, run `sudo cscli hub upgrade` without `--force`.
-   Find the generated configuration path in `systemctl show crowdsec -p ExecStart`
-   and validate it with the running package's `crowdsec -c <path> -t` as the
+   Validate `/etc/crowdsec/config.yaml` (which also loads `config.yaml.local`)
+   with the running package's `crowdsec -c /etc/crowdsec/config.yaml -t` as the
    `crowdsec` user before restarting. Run validation from `/` or another
    directory readable by that user; the AppSec loader must be able to stat its
    working directory, which a private SSH home directory prevents.
