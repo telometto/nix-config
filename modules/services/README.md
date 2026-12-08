@@ -18,6 +18,11 @@ let cfg = config.sys.services.<name>; in
 Most modules expose additional options (port, openFirewall, data directory,
 secrets references, etc.) alongside the mandatory `enable` flag.
 
+The custom qBittorrent/SABnzbd units enable the shared downloader sandbox by
+default. Declare extra save/media/work paths in `sandbox.extraReadWritePaths`;
+the owning guests retain their existing `/data` share. See
+[R-13 hardening and compatibility gates](../../docs/downloader-hardening.md).
+
 The six Arr entry files use [`lib/arr-service.nix`](../../lib/arr-service.nix)
 and share upstream port/exporter metadata in
 [`lib/arr-services.nix`](../../lib/arr-services.nix). Deployment ports still
@@ -29,6 +34,9 @@ each alert owner retains its expressions, rule IDs, timing and no-data policy.
 
 The `service-families` flake check exercises disabled/overridden Arr modules,
 browser network modes, credential pairing and temporary credential rendering.
+The `identity-oidc` check exercises opt-in Gitea/MAS coexistence, protected
+runtime secret paths and the pinned MAS parser; see
+[identity preparation](../../docs/identity-oidc-preparation.md).
 The `grafana-alerts` check validates the rendered alert models, including the
 archive's opt-in configuration, and runs Cloudflare health-query fixtures.
 
@@ -36,22 +44,27 @@ ______________________________________________________________________
 
 ### Service catalog
 
+Rows marked **Host wrapper** describe retained `sys.services.*` modules for
+host consumers. Their linked VM configurations use library profiles and native
+`services.*` options; configure those guests in `vms/`. See the
+[MicroVM deployment note](#microvm-deployment-note) for the boundary.
+
 #### Media — PVR / Arr stack
 
 | Module file | Option prefix | Typical location | Purpose |
 |-------------|--------------|-----------------|---------|
-| [sonarr.nix](sonarr.nix) | `sys.services.sonarr` | MicroVM | TV show PVR |
-| [radarr.nix](radarr.nix) | `sys.services.radarr` | MicroVM | Movie PVR |
-| [prowlarr.nix](prowlarr.nix) | `sys.services.prowlarr` | MicroVM | Indexer aggregator |
-| [bazarr.nix](bazarr.nix) | `sys.services.bazarr` | MicroVM | Subtitle management |
-| [readarr.nix](readarr.nix) | `sys.services.readarr` | MicroVM | Books PVR |
-| [lidarr.nix](lidarr.nix) | `sys.services.lidarr` | MicroVM | Music PVR |
+| [sonarr.nix](sonarr.nix) | `sys.services.sonarr` | Host wrapper; [VM config](../../vms/sonarr.nix) | TV show PVR |
+| [radarr.nix](radarr.nix) | `sys.services.radarr` | Host wrapper; [VM config](../../vms/radarr.nix) | Movie PVR |
+| [prowlarr.nix](prowlarr.nix) | `sys.services.prowlarr` | Host wrapper; [VM config](../../vms/prowlarr.nix) | Indexer aggregator |
+| [bazarr.nix](bazarr.nix) | `sys.services.bazarr` | Host wrapper; [VM config](../../vms/bazarr.nix) | Subtitle management |
+| [readarr.nix](readarr.nix) | `sys.services.readarr` | Host wrapper; [VM config](../../vms/readarr.nix) | Books PVR |
+| [lidarr.nix](lidarr.nix) | `sys.services.lidarr` | Host wrapper; [VM config](../../vms/lidarr.nix) | Music PVR |
 | [qbittorrent.nix](qbittorrent.nix) | `sys.services.qbittorrent` | MicroVM (WG-routed) | Torrent client |
 | [cross-seed.nix](cross-seed.nix) | `sys.services.cross-seed` | MicroVM | Automatic complete-content cross-seeding; [provisioning](../../docs/cross-seed.md) |
 | [sabnzbd.nix](sabnzbd.nix) | `sys.services.sabnzbd` | MicroVM (WG-routed) | Usenet client |
-| [ombi.nix](ombi.nix) | `sys.services.ombi` | MicroVM | Media request portal (legacy) |
-| [seerr.nix](seerr.nix) | `sys.services.seerr` | MicroVM (`overseerr-vm`) | Media request portal; [migration](../../docs/seerr.md) |
-| [tautulli.nix](tautulli.nix) | `sys.services.tautulli` | MicroVM | Plex statistics |
+| [ombi.nix](ombi.nix) | `sys.services.ombi` | Host wrapper; [VM config](../../vms/ombi.nix) | Media request portal (legacy) |
+| [seerr.nix](seerr.nix) | `sys.services.seerr` | Host wrapper; [VM config](../../vms/overseerr.nix) | Media request portal; [migration](../../docs/seerr.md) |
+| [tautulli.nix](tautulli.nix) | `sys.services.tautulli` | Host wrapper; [VM config](../../vms/tautulli.nix) | Plex statistics |
 | [jellyfin.nix](jellyfin.nix) | `sys.services.jellyfin` | Host → MicroVM (blizzard) | Staged media server migration; [Jellyfin operations](../../docs/jellyfin-vps.md) |
 | [plex.nix](plex.nix) | `sys.services.plex` | Host (blizzard) | Plex media server |
 
@@ -60,8 +73,8 @@ ______________________________________________________________________
 | Module file | Option prefix | Typical location | Purpose |
 |-------------|--------------|-----------------|---------|
 | [firefly.nix](firefly.nix) | `sys.services.firefly` | MicroVM | Firefly III personal finance |
-| [actual.nix](actual.nix) | `sys.services.actual` | MicroVM | Actual Budget (personal finance) |
-| [paperless.nix](paperless.nix) | `sys.services.paperless` | MicroVM | Document management |
+| [actual.nix](actual.nix) | `sys.services.actual` | Host wrapper; [VM config](../../vms/actual.nix) | Actual Budget (personal finance) |
+| [paperless.nix](paperless.nix) | `sys.services.paperless` | MicroVM | Document management and shared runtime-key interface ([ingestion preparation](../../docs/paperless-mail-preparation.md)) |
 | [protonmail-bridge.nix](protonmail-bridge.nix) | `sys.services.protonmail-bridge` | Host | Proton Mail IMAP/SMTP bridge |
 | [glance.nix](glance.nix) | `sys.services.glance` | Not currently deployed | Self-hosted dashboard |
 
@@ -76,7 +89,7 @@ ______________________________________________________________________
 
 | Module file | Option prefix | Typical location | Purpose |
 |-------------|--------------|-----------------|---------|
-| [grafana.nix](grafana.nix) | `sys.services.grafana` | Host (blizzard) | Dashboards and alerting |
+| [grafana.nix](grafana.nix) | `sys.services.grafana` | Hosts | Dashboards, alerting and opt-in service-local [OIDC coexistence](../../docs/grafana-oidc.md) |
 | [grafana-cloud.nix](grafana-cloud.nix) | `sys.services.grafanaCloud` | Host | Grafana Cloud remote-write config |
 | [grafana-pushover.nix](grafana-pushover.nix) | `sys.services.grafanaPushover` | Host | Pushover alert contact point |
 | [blackbox.nix](blackbox.nix) | `sys.services.blackbox` | Host | Public HTTP/TLS availability probes ([runbook](../../docs/blackbox-monitoring.md)) |
@@ -88,6 +101,15 @@ ______________________________________________________________________
 | [arr-exporter.nix](arr-exporter.nix) | `sys.services.arrExporter` | MicroVM | Prometheus exporter for Arr stack |
 | [electricity-price-exporter.nix](electricity-price-exporter.nix) | `sys.services.electricityPriceExporter` | Host | Nord Pool electricity price exporter |
 | [scrutiny.nix](scrutiny.nix) | `sys.services.scrutiny` | Host (blizzard) | Disk health monitoring; consumes the root-only `scrutiny/token` SOPS secret as a service credential for local InfluxDB ([runbook](../../docs/scrutiny.md)) |
+
+Grafana includes the Prometheus data-source plugin, which also serves
+VictoriaMetrics. The local [package](../../packages/grafana-prometheus/default.nix)
+pins the fixed 13.2.6 release with catalog hashes while the lockfile supplies an
+older version, addressing [CVE-2026-106472](https://grafana.com/security/security-advisories/cve-2026-106472/).
+Once nixpkgs supplies 13.2.6 or newer, that package is used directly. Plugins in
+`sys.services.grafana.plugins` are installed alongside it.
+`checks.<system>.grafana-plugins` checks the rendered plugin directory for the
+required manifests, executable backends and the minimum fixed Prometheus version.
 
 #### Infrastructure and Reverse Proxy
 
@@ -121,6 +143,7 @@ ______________________________________________________________________
 
 | Module file | Option prefix | Typical location | Purpose |
 |-------------|--------------|-----------------|---------|
+| [microvm-borgbackup.nix](microvm-borgbackup.nix) | `sys.services.microvmBorgbackup` | Host | Facts-only ZFS/MicroVM lifecycle and independent Borg jobs ([contract](../../docs/microvm-borgbackup.md)) |
 | [borgbackup.nix](borgbackup.nix) | `sys.services.borgbackup` | Host + VMs | Deduplicating off-site backup |
 | [security-log-archive.nix](security-log-archive.nix) | `sys.services.securityLogArchive` | Blizzard + Snowfall administration | Disabled append-only security-log archive and independent recovery |
 | [ups.nix](ups.nix) | `sys.services.ups` | Host (blizzard) | UPS monitoring (NUT) |
@@ -174,10 +197,21 @@ ______________________________________________________________________
 ### MicroVM deployment note
 
 Most Arr-stack, search, finance, Matrix, Paperless, Gitea, and Immich services
-run inside MicroVMs rather than directly on the host. The service module in
-`modules/services/` defines the NixOS options and configuration; the VM
-definition in `vms/<name>.nix` imports the module and wires it into the MicroVM
-network.
+run inside MicroVMs rather than directly on the host. All guest constructors
+and shared infrastructure come from the required `nix-microvms` library;
+`vms/<name>.nix` supplies deployment policy and service settings.
+
+The six Arr guests, Actual, Ombi, Tautulli and Seerr select library profiles
+through `microvmServices.*` and configure native NixOS `services.*` options.
+Their retained `modules/services/` wrappers are available for host consumers;
+editing those wrappers does not configure these guests. The six Arr entry
+files share [`vms/mkArrVm.nix`](../../vms/mkArrVm.nix).
+
+AdGuard selects a library profile for persistence while still importing its
+local `adguardhome.nix` wrapper. Specialized guests such as Matrix, Paperless,
+Gitea and Immich retain local service composition. See
+[reusable library integration](../../vms/README.md#reusable-library-integration)
+for profile selection, native overrides and the policies owned by this repository.
 
 See [vms/README.md](../../vms/README.md) for the full VM inventory, IP
 addressing, network topology, and deployment details.

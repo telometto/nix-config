@@ -17,7 +17,6 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-
 TOKEN = "Bearer synthetic-crowdsec-http-token"
 COOKIE = "session=synthetic-crowdsec-http-cookie"
 RESPONSE_COOKIE = "session=synthetic-crowdsec-http-response-cookie"

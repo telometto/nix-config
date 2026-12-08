@@ -5,26 +5,14 @@ in
 {
   imports = [
     ./base.nix
-    ../modules/services/actual.nix
-    (import ./mkMicrovmConfig.nix (
-      reg
-      // {
-        # NOTE: Actual uses DynamicUser=true, requiring /var/lib/private/
-        volumes = [
-          {
-            mountPoint = "/var/lib/private/actual";
-            image = "actual-state.img";
-            size = 10240;
-          }
-        ];
-      }
-    ))
+    (import ./mkMicrovmConfig.nix reg)
   ];
 
-  networking.firewall.allowedTCPPorts = [ reg.port ];
+  microvmServices.actual.enable = true;
+  microvmServices.volumes.actual.image = "actual-state.img";
 
-  sys.services.actual = {
-    enable = true;
+  networking.firewall.allowedTCPPorts = [ reg.port ];
+  services.actual.settings = {
     inherit (reg) port;
     dataDir = "/var/lib/actual";
   };

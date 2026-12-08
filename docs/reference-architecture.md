@@ -6,18 +6,20 @@ Information reference for this repo's moving parts, options, and commands.
 
 `system` is hard-pinned to `x86_64-linux` in `flake.nix`. All machines are x86_64.
 
-### Outputs
+### Selected Outputs
 
 | Output | Description |
 |--------|-------------|
 | `nixosConfigurations.{snowfall,blizzard,avalanche,kaizer}` | The four physical hosts |
-| `nixosConfigurations.<vm-name>` (×28) | MicroVM guests defined in `vms/` |
+| `nixosConfigurations.<vm-name>` | MicroVM guests; see the [current inventory](../vms/README.md#inventory) |
 | `formatter.x86_64-linux` | treefmt wrapper (`nix fmt`) |
 | `checks.x86_64-linux.formatting` | treefmt formatting check |
+| `checks.x86_64-linux.architecture-inventory` | Public physical-host/guest construction, registry/output consistency and host workflow fixtures |
 | `checks.x86_64-linux.cloudflare-metrics` | Cloudflare metrics Python unit tests |
 | `checks.x86_64-linux.blackbox-observability` | Rendered public HTTP/TLS probe, alert, exporter-hardening, and dashboard contract tests |
 | `checks.x86_64-linux.matrix-baseline` | Matrix publication, listener, firewall, routing, authentication, systemd-ordering, service-hardening, and runtime-secret-path contract tests |
 | `checks.x86_64-linux.matrix-whatsapp-bridge` | Opt-in Matrix–WhatsApp listener, registration, secret-ownership, PostgreSQL, and systemd contract tests |
+| `checks.x86_64-linux.microvm-library` | Public contracts for library-backed guest assembly, registry/state/network policy and compatible service profiles |
 | `checks.x86_64-linux.microvm-network-policy` | NixOS integration test for MicroVM identity, lateral, gateway, and bridge isolation |
 | `checks.x86_64-linux.microvm-publication` | Rendered publication contract and failure-case evaluation tests |
 | `checks.x86_64-linux.sandfly-target` | Sandfly target policy, Tailscale, account, and sudo contract tests |
@@ -88,17 +90,21 @@ ______________________________________________________________________
 
 ## Home Manager Options (`hm.*`)
 
-All Home Manager options are defined under the `hm.*` namespace in `home/`.
+Repository-defined Home Manager options use the `hm.*` namespace in `home/`.
 
 | Namespace | Defined in | Purpose |
 |-----------|-----------|---------|
 | `hm.langs` | `home/base.nix` | Regional formatting locale; does not set UI language |
 | `hm.desktop.{gnome,kde,hyprland,xdg}.enable` | `home/desktop/` | Desktop environment integration |
-| `hm.programs.{browsers,development,terminal,media,social,gaming,gpg,tools,beets,fastfetch,gitea,codex}.enable` | `home/programs/` | User program bundles; `gitea` and `codex` are opt-in integrations |
+| `hm.programs.{browsers,development,terminal,media,social,gaming,gpg,tools,beets,fastfetch,gitea}.enable` | `home/programs/` | User program bundles; `gitea` is an opt-in integration |
 | `hm.services.{autotidy,gpgAgent,sshAgent}.enable` | `home/services/` | User-level background services; `autotidy` is opt-in with declarative YAML settings |
 | `hm.security.sops.*` | `home/security/sops.nix` | User-level SOPS secret decryption |
 | `hm.accounts.{email,calendar,contact}.enable` | `home/accounts/` | PIM accounts (email, calendar, contacts) |
 | `hm.files.enable` | `home/files/files.nix` | Managed dotfiles |
+
+Codex uses the upstream `programs.codex.*` options directly in the
+[Snowfall user override](../home/overrides/user/zeno-snowfall.nix). See the
+[Codex configuration notes](../home/README.md#codex) for its XDG layout.
 
 Shared user packages use the native `home.packages` option in
 [`home/packages.nix`](../home/packages.nix). See the
@@ -228,17 +234,17 @@ the Gitea user secrets/template are only declared when
 Disabling the owner removes the dependent declarations instead of leaving a
 dangling decryption rule or Git include.
 
-See also: [Architecture Blueprint — Section 8: Secrets Architecture](Project_Architecture_Blueprint.md#section-8---secrets-architecture) for a full diagram.
+See also: [Architecture Blueprint — Section 8: Secrets Architecture](Project_Architecture_Blueprint.md#8-secrets-architecture) for a full diagram.
 
 ______________________________________________________________________
 
 ## VM Registry & MicroVM Helper
 
-VMs do **not** use `system-loader.nix`. They are built with a minimal module set assembled by `vms/flake-microvms.nix::mkMicrovm`, which provides only what a VM needs. The physical hosts that run VMs use `microvm.host` (injected by `mkHost`).
+VMs do **not** use `system-loader.nix`. They are assembled by `vms/flake-microvms.nix` using the required public `nix-microvms.lib.mkMicrovm` constructor and this deployment's inputs. The physical hosts that run VMs use `microvm.host` (injected by `mkHost`).
 
 - [`vms/vm-registry.nix`](../vms/vm-registry.nix): Central data registry. Single source of truth for CID, MAC, IP, prefix, gateway, optional dedicated host bridge, port, memory, vCPU, and DNS per VM. Import-time validation rejects duplicate allocations, invalid subnets, tap/bridge collisions, and overlapping dedicated networks.
-- [`vms/mkMicrovmConfig.nix`](../vms/mkMicrovmConfig.nix): Helper function that generates common MicroVM infrastructure config (hypervisor, networking, volumes, shares) from a registry entry. Each VM file imports this and passes its registry entry plus any extra volumes or shares.
-- [`vms/base.nix`](../vms/base.nix): Shared hardened base config for all VMs. Includes SSH host keys, admin user, firewall, and stateVersion.
+- [`vms/mkMicrovmConfig.nix`](../vms/mkMicrovmConfig.nix): Thin adapter around the published library's infrastructure helper. Supplies deployment network defaults, resolver and authoritative registry RAM/CPU allocations; preserves existing state images and guest interfaces. The legacy implementation and opt-in fallback have been removed.
+- [`vms/base.nix`](../vms/base.nix): Composes the public library baseline and profiles with local AppArmor, SSH key paths, tooling and deployment policy. Keeps the existing `/persist` disk instead of creating a separate SSH image. Compatible services use library profiles and native NixOS overrides; custom/staged workloads and shared storage manifests remain local.
 
 See [`vms/README.md`](../vms/README.md) for the full VM list and per-VM details.
 
