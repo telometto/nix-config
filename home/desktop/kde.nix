@@ -158,7 +158,6 @@ in
       pkgs.kdePackages.kdeconnect-kde
       pkgs.kdePackages.kcalc
       pkgs.kdePackages.kolourpaint
-      pkgs.kdePackages.kgamma
       pkgs.kdePackages.plasma-vault
       pkgs.kdePackages.yakuake
       pkgs.nomacs

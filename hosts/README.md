@@ -4,6 +4,11 @@ Per-machine NixOS configurations defining hardware, roles, users, and services.
 
 ### Hosts Overview
 
+[`lib/physical-hosts.json`](../lib/physical-hosts.json) is the public inventory
+used by both flake construction and CI discovery. Names must be unique,
+lowercase DNS labels of 1–63 characters; hyphenated names are supported.
+Discovery reads JSON without evaluating the flake or fetching private inputs.
+
 | Host | Role | Desktop | Standout Features |
 |------|------|---------|------------------|
 | [snowfall/](snowfall/) | Desktop | KDE | AMD GPU, distributed builds server, openrazer (RGB), Prometheus+Grafana+Traefik+Cloudflare tunnel, RAPL + electricity-price exporters |
@@ -173,12 +178,12 @@ External modules (e.g. `nixos-hardware`) still require an `imports` block:
 
 1. Create `<hostname>.nix` with role and user configuration
 
-1. Register in [flake.nix](../flake.nix):
+1. Add the hostname to [the physical-host inventory](../lib/physical-hosts.json).
+   [flake.nix](../flake.nix) constructs its configuration with the existing
+   `mkHost` function; no separate host list or workflow edits are needed.
 
-   ```nix
-   nixosConfigurations = {
-     <hostname> = mkHost "<hostname>" [ ];
-   };
+   ```bash
+   python3 -B .github/scripts/discover_hosts.py
    ```
 
 1. Build and switch:

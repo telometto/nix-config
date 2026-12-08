@@ -13,7 +13,7 @@ Prices are cached for the entire day.
 
 import os
 from datetime import datetime
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import requests
 

@@ -46,6 +46,11 @@ flowchart LR
 
 ______________________________________________________________________
 
+Image defaults and explicit overrides require fully qualified registry/repository
+references with reviewed manifest digests. See the
+[OCI inventory and update policy](../docs/deployment-provenance.md#oci-inventory-and-updates);
+new Immich versions require a matching version/backend pin.
+
 ### Available Containers
 
 | Option | File | Port(s) | Purpose |
@@ -60,6 +65,13 @@ ______________________________________________________________________
 **`ollama.nix`** — Standalone LLM inference server. Supports ROCm (AMD GPU) or
 CPU-only image selection. Usable on any host that has Podman. Enable via
 `services.ollama-container.enable = true` in a user's HM config.
+The API is published on loopback by default. Set `listenAddresses` to explicit
+host IP addresses when remote clients need access; Snowfall additionally uses
+its Tailscale IPv4. This restricts the host-side listener while keeping
+`OLLAMA_HOST=0.0.0.0` inside the container so port forwarding works.
+Rootless networking uses pasta with `--freebind`, so configured addresses can
+appear after startup or return after an outage without restarting the container.
+Publication remains restricted to `listenAddresses` throughout.
 
 **`immich-machine-learning.nix`** — Standalone Immich machine-learning worker.
 Supports CUDA (NVIDIA GPU) or CPU-only image selection. Intended for keeping
@@ -134,11 +146,14 @@ ______________________________________________________________________
 
 ### Creating a New Container Module
 
-1. Create `containers/<name>.nix` as a Home Manager module:
+1. Add a reviewed `<name>` entry to [lib/oci-images.json](../lib/oci-images.json)
+   following the [OCI update policy](../docs/deployment-provenance.md#oci-inventory-and-updates).
+   Create `containers/<name>.nix` as a Home Manager module using that inventory entry:
 
 ```nix
 { lib, config, ... }:
 let
+  images = import ../lib/oci-images.nix;
   cfg = config.services.<name>;
 in
 {
@@ -150,7 +165,7 @@ in
     virtualisation.quadlet.containers.<name> = {
       autoStart = true;
       containerConfig = {
-        image = "registry/image:tag";
+        image = images.<name>;
         publishPorts = [ "8080:80" ];
         volumes = [ "/host/path:/container/path" ];
         environments = {

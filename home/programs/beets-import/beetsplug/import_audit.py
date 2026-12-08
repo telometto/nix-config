@@ -27,8 +27,9 @@ class ImportAuditPlugin(BeetsPlugin):
             os.fsync(stream.fileno())
 
     def policy(self, task):
-        from .import_policy import automatic_choice
         from beetsplug.chroma import _matches
+
+        from .import_policy import automatic_choice
 
         return automatic_choice(task, _matches, self.recording_evidence)
 
@@ -36,6 +37,7 @@ class ImportAuditPlugin(BeetsPlugin):
         if task.is_album or not self.config["collect_recording_evidence"].get(bool):
             return
         from beets import plugins
+
         from .recording_evidence import collect
 
         enabled = any(plugin.name == "chroma" for plugin in plugins.find_plugins())

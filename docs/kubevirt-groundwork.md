@@ -20,7 +20,8 @@ Every application service PR, including SearxNG #13, targets that same head.
 The common tree includes only shared infrastructure and empty reservation slots;
 SearxNG's implementation remains on its own service branch. Individual service
 PRs are independent siblings. Both umbrellas remain draft and unmerged to main.
-Service integration, runtime promotion and deployment require later authorization.
+Service-specific runtime implementation remains separately owned. The NixOS guest
+conversion is preparation only; deployment still requires separate authorization.
 
 Each service owns `hosts/blizzard/virtualisation/ID-preview.nix` and
 `clusters/blizzard-actual-pilot/migrations/ID/` in homelab-apps. The shared catalog,
@@ -91,3 +92,25 @@ credential/state delivery and replace failing readiness before requesting live
 preview authorization. Disk/data, API/OIDC, media/hardlink, VPN/kill-switch,
 GPU and database/identity acceptance depend on that service. Production cutover
 and old VM retirement remain separate decisions.
+
+## NixOS guest foundation
+
+The mirrored catalog now selects NixOS and explicitly records an unpublished
+root image (`rootImage: null`, `imageStatus: unpublished`). The application
+scaffold reserves a blank root until a reviewed artifact is published and pinned;
+it cannot boot an application. No fallback to the historical Debian image is
+permitted. Disabled canonical disk registrations and selective CI are unchanged.
+
+The public `homelab-apps/guests/nixos` entry point builds self-contained virtio
+NixOS images and independent software generations without this host flake or
+`nix-secrets`. CPU, RAM and lifecycle remain in KubeVirt. Guest software updates
+use a staged generation, private SSH reconnection and explicit confirmation,
+with a rollback deadline and interrupted-update recovery on the retained root.
+The historical Actual guest remains unchanged. SearxNG keeps its own PR pair.
+
+The current-main integration retains `actualPilot.enable = false` and the
+production MicroVM/service modules. The publication destination, private SSH
+transport/key provisioning and isolated CDI/Flux/guest acceptance remain open
+operator gates. Source builds do not authorize activation or prove coexistence
+with production networking. Off-host backups and production-state migration
+remain outside this work.
