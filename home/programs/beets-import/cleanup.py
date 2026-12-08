@@ -1,13 +1,13 @@
 """Journaled retirement of explicitly selected working sources after publication."""
 
-from dataclasses import asdict
 import json
 import os
-from pathlib import Path
 import shutil
 import stat
 import subprocess
 import tempfile
+from dataclasses import asdict
+from pathlib import Path
 
 import cli
 from metadata import Approval, SourceRecord, sha256, verify_candidate

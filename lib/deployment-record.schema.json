@@ -1,0 +1,726 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "imageReference": {
+      "type": "string",
+      "pattern": "^((localhost|[a-z0-9-]+(\\.[a-z0-9-]+)+)(:[0-9]+)?|[a-z0-9-]+:[0-9]+)/[a-zA-Z0-9._/-]+(:[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$",
+      "not": {
+        "pattern": "\\s"
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "recordId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "recordedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "result": {
+      "enum": [
+        "prepared",
+        "success",
+        "failed",
+        "rolled-back"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "dirty": {
+          "const": false
+        },
+        "lockSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "outputAttribute": {
+          "type": "string",
+          "pattern": "^nixosConfigurations\\.[a-z][a-z0-9-]*$"
+        }
+      },
+      "required": [
+        "revision",
+        "dirty",
+        "lockSha256",
+        "outputAttribute"
+      ]
+    },
+    "deployer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "closure": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^/nix/store/[0-9a-z]{32}-[^/\\s]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "host",
+        "tool",
+        "version",
+        "closure"
+      ]
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "system": {
+          "enum": [
+            "x86_64-linux",
+            "aarch64-linux"
+          ]
+        },
+        "currentToplevel": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^/nix/store/[0-9a-z]{32}-[^/\\s]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bootedToplevel": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^/nix/store/[0-9a-z]{32}-[^/\\s]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "generation": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "host",
+        "system",
+        "currentToplevel",
+        "bootedToplevel",
+        "generation"
+      ]
+    },
+    "intended": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "toplevel": {
+          "type": "string",
+          "pattern": "^/nix/store/[0-9a-z]{32}-[^/\\s]+$"
+        },
+        "images": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/imageReference"
+          }
+        }
+      },
+      "required": [
+        "toplevel",
+        "images"
+      ]
+    },
+    "health": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result": {
+            "enum": [
+              "pass",
+              "fail",
+              "unknown"
+            ]
+          },
+          "phase": {
+            "enum": [
+              "pre",
+              "post",
+              "rollback"
+            ]
+          },
+          "vantage": {
+            "type": "string",
+            "minLength": 1
+          },
+          "threshold": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidenceSha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "observedAt",
+          "result",
+          "phase",
+          "vantage",
+          "threshold",
+          "evidenceSha256"
+        ]
+      }
+    },
+    "rollback": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "toplevel": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^/nix/store/[0-9a-z]{32}-[^/\\s]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "generation": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "retentionRoot": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^/nix/var/nix/gcroots/[^\\s]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bootEntry": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verifiedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "trigger": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "enum": [
+            "not-needed",
+            "pass",
+            "fail",
+            "unknown"
+          ]
+        },
+        "recoveryEvidenceSha256": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "toplevel",
+        "generation",
+        "retentionRoot",
+        "bootEntry",
+        "verifiedAt",
+        "trigger",
+        "result",
+        "recoveryEvidenceSha256"
+      ]
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "uri": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._/-]+$"
+          },
+          "kind": {
+            "enum": [
+              "evaluation",
+              "build",
+              "ci",
+              "health",
+              "recovery"
+            ]
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          }
+        },
+        "required": [
+          "name",
+          "sha256",
+          "uri",
+          "kind",
+          "revision"
+        ]
+      }
+    },
+    "startedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finishedAt": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "controller": {
+      "type": "string",
+      "minLength": 1
+    },
+    "approvalReference": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "observedContainers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workload": {
+            "type": "string",
+            "minLength": 1
+          },
+          "manifest": {
+            "$ref": "#/$defs/imageReference"
+          },
+          "platformDigest": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "containerId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "platform": {
+            "type": "string",
+            "minLength": 1
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "workload",
+          "manifest",
+          "platformDigest",
+          "containerId",
+          "platform",
+          "observedAt"
+        ]
+      }
+    },
+    "guests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedRunner": {
+            "type": "string",
+            "pattern": "^/nix/store/[0-9a-z]{32}-[^/\\s]+$"
+          },
+          "observedRunner": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^/nix/store/[0-9a-z]{32}-[^/\\s]+$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "expectedRunner",
+          "observedRunner"
+        ]
+      }
+    },
+    "retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1
+        },
+        "retainUntil": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "independentCopy": {
+          "enum": [
+            "unknown",
+            "pending",
+            "verified"
+          ]
+        }
+      },
+      "required": [
+        "owner",
+        "location",
+        "retainUntil",
+        "independentCopy"
+      ]
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "recordId",
+    "recordedAt",
+    "result",
+    "source",
+    "deployer",
+    "target",
+    "intended",
+    "health",
+    "rollback",
+    "evidence",
+    "startedAt",
+    "finishedAt",
+    "controller",
+    "approvalReference",
+    "observedContainers",
+    "guests",
+    "retention"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "const": "success"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "health": {
+            "minItems": 1,
+            "items": {
+              "properties": {
+                "result": {
+                  "const": "pass"
+                }
+              }
+            },
+            "contains": {
+              "properties": {
+                "phase": {
+                  "const": "post"
+                }
+              }
+            }
+          },
+          "target": {
+            "properties": {
+              "currentToplevel": {
+                "type": "string",
+                "pattern": "^/nix/store/[0-9a-z]{32}-[^/\\s]+$"
+              },
+              "bootedToplevel": {
+                "type": "string",
+                "pattern": "^/nix/store/[0-9a-z]{32}-[^/\\s]+$"
+              },
+              "generation": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "rollback": {
+            "properties": {
+              "toplevel": {
+                "type": "string",
+                "pattern": "^/nix/store/[0-9a-z]{32}-[^/\\s]+$"
+              },
+              "generation": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "retentionRoot": {
+                "type": "string",
+                "pattern": "^/nix/var/nix/gcroots/[^\\s]+$"
+              },
+              "bootEntry": {
+                "type": "string",
+                "minLength": 1
+              },
+              "verifiedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approvalReference": {
+            "type": "string",
+            "minLength": 1
+          },
+          "deployer": {
+            "properties": {
+              "closure": {
+                "type": "string",
+                "pattern": "^/nix/store/[0-9a-z]{32}-[^/\\s]+$"
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1,
+                "not": {
+                  "enum": [
+                    "UNVERIFIED",
+                    "unknown",
+                    "latest"
+                  ]
+                }
+              }
+            }
+          },
+          "evidence": {
+            "allOf": [
+              {
+                "contains": {
+                  "properties": {
+                    "kind": {
+                      "const": "evaluation"
+                    }
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "kind": {
+                      "const": "build"
+                    }
+                  }
+                }
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "kind": {
+                      "const": "ci"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "retention": {
+            "properties": {
+              "retainUntil": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "const": "rolled-back"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rollback": {
+            "properties": {
+              "toplevel": {
+                "type": "string",
+                "pattern": "^/nix/store/[0-9a-z]{32}-[^/\\s]+$"
+              },
+              "generation": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "result": {
+                "const": "pass"
+              },
+              "trigger": {
+                "type": "string",
+                "minLength": 1
+              },
+              "recoveryEvidenceSha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "health": {
+            "contains": {
+              "properties": {
+                "phase": {
+                  "const": "rollback"
+                },
+                "result": {
+                  "const": "pass"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

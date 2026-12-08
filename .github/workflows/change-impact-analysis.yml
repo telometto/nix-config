@@ -10,6 +10,8 @@ on:
       - "lib/**"
       - "flake.nix"
       - "flake.lock"
+      - ".github/scripts/discover_hosts.py"
+      - ".github/workflows/change-impact-analysis.yml"
 
 concurrency:
   group: impact-analysis-${{ github.ref }}
@@ -80,15 +82,15 @@ jobs:
               if [[ ! " ${vm_changes[@]} " =~ " ${vm} " ]]; then
                 vm_changes+=("$vm")
               fi
-            elif [[ "$file" =~ ^flake\.(nix|lock)$ ]]; then
+            elif [[ "$file" =~ ^(flake\.(nix|lock)|lib/(physical-hosts\.json|host-configurations\.nix))$ ]]; then
               flake_changes=true
             fi
           done < changed_files.txt
 
-          printf '%s\n' "${host_changes[@]}" > affected_hosts.txt
-          printf '%s\n' "${module_changes[@]}" > affected_modules.txt
-          printf '%s\n' "${home_changes[@]}" > affected_home.txt
-          printf '%s\n' "${vm_changes[@]}" > affected_vms.txt
+          printf '%s\n' "${host_changes[@]}" | sed '/^$/d' > affected_hosts.txt
+          printf '%s\n' "${module_changes[@]}" | sed '/^$/d' > affected_modules.txt
+          printf '%s\n' "${home_changes[@]}" | sed '/^$/d' > affected_home.txt
+          printf '%s\n' "${vm_changes[@]}" | sed '/^$/d' > affected_vms.txt
           echo "$flake_changes" > flake_changed.txt
 
       - name: Analyze host impacts
@@ -135,7 +137,7 @@ jobs:
 
           if [ -s affected_home.txt ] || [ -s affected_modules.txt ]; then
             echo "**Potentially affected hosts (via home/modules):**" >> impact-report.md
-            all_hosts=$(grep -oP '^\s+\K\w+(?=\s*=\s*mkHost)' flake.nix)
+            all_hosts=$(python3 -B .github/scripts/discover_hosts.py --format lines)
             for host in $all_hosts; do
               echo "- **$host** (indirect impact)" >> impact-report.md
             done
@@ -206,7 +208,7 @@ jobs:
           echo "" >> impact-report.md
 
           if [ "$(cat flake_changed.txt)" = "true" ]; then
-            echo "**Flake changes detected:**" >> impact-report.md
+            echo "**Shared flake/inventory changes detected:**" >> impact-report.md
             
             if git diff origin/${BASE_REF}...HEAD flake.nix | grep -q "inputs\."; then
               echo "- 🔄 **Input changes**: Dependencies updated" >> impact-report.md
@@ -215,12 +217,12 @@ jobs:
               echo "  - New security updates may be included" >> impact-report.md
             fi
             
-            if git diff origin/${BASE_REF}...HEAD flake.lock > /dev/null 2>&1; then
+            if grep -Fxq 'flake.lock' changed_files.txt; then
               echo "- 🔒 **Lock file updated**: Dependency versions pinned" >> impact-report.md
               
               # Show some statistics about lock changes
-              added_deps=$(git diff origin/${BASE_REF}...HEAD flake.lock | grep -c '^+.*"locked"' || echo "0")
-              removed_deps=$(git diff origin/${BASE_REF}...HEAD flake.lock | grep -c '^-.*"locked"' || echo "0")
+              added_deps=$(git diff origin/${BASE_REF}...HEAD flake.lock | grep -c '^+.*"locked"' || true)
+              removed_deps=$(git diff origin/${BASE_REF}...HEAD flake.lock | grep -c '^-.*"locked"' || true)
               
               if [ "$added_deps" -gt 0 ] || [ "$removed_deps" -gt 0 ]; then
                 echo "  - Dependencies added: $added_deps" >> impact-report.md
@@ -269,7 +271,7 @@ jobs:
           fi
 
           if [ "$(cat flake_changed.txt)" = "true" ]; then
-            echo "- 📦 **Dependency updates**: Consider staging deployment first" >> impact-report.md
+            echo "- 📦 **Shared configuration updates**: Consider staging deployment first" >> impact-report.md
           fi
 
           if [ "$high_impact" = true ]; then
@@ -294,7 +296,7 @@ jobs:
             done < affected_hosts.txt
           else
             echo "**Build test all hosts:**" >> impact-report.md
-            all_hosts=$(grep -oP '^\s+\K\w+(?=\s*=\s*mkHost)' flake.nix)
+            all_hosts=$(python3 -B .github/scripts/discover_hosts.py --format lines)
             for host in $all_hosts; do
               echo "- \`nix build .#nixosConfigurations.$host.config.system.build.toplevel\`" >> impact-report.md
             done

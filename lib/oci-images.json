@@ -1,0 +1,191 @@
+{
+  "brave": {
+    "repository": "docker.io/linuxserver/brave",
+    "tag": "latest",
+    "digest": "sha256:7870b33299721b24945416b9f0424768a9110150720ec5d4c4cfa61c1d912be9",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "firefox": {
+    "repository": "docker.io/linuxserver/firefox",
+    "tag": "latest",
+    "digest": "sha256:3f5c9e74becea3cc10f41ffee9831e7f5a7d2ea01a7b4dcd64db59a7cccd7949",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "immich-2.7.5-cpu": {
+    "repository": "ghcr.io/immich-app/immich-machine-learning",
+    "tag": "v2.7.5",
+    "digest": "sha256:a2501141440f10516d329fdfba2c68082e19eb9ba6016c061ac80d23beadf7f3",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "immich-2.7.5-cuda": {
+    "repository": "ghcr.io/immich-app/immich-machine-learning",
+    "tag": "v2.7.5-cuda",
+    "digest": "sha256:304142175e345f0155d7642f637cfdceae60e89075ff03938cb2886d52c65a62",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "immich-3.3.6-cpu": {
+    "repository": "ghcr.io/immich-app/immich-machine-learning",
+    "tag": "v3.3.6",
+    "digest": "sha256:14367bfb374b8576ddf49abd67c5ca0190a4c7fcf6303cdad65d7f7bf1a50bc2",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "immich-3.3.6-cuda": {
+    "repository": "ghcr.io/immich-app/immich-machine-learning",
+    "tag": "v3.3.6-cuda",
+    "digest": "sha256:2c2721c54c5e245b095eea3eb0cda743d112a3f537555b39e2e9a112879a50c1",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "immich-3.4.1-cpu": {
+    "repository": "ghcr.io/immich-app/immich-machine-learning",
+    "tag": "v3.4.1",
+    "digest": "sha256:8adebf414256f6e4f837bfbb66fa94f14f4da7260e3a1d65cbba49e4e35d8764",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "immich-3.4.1-cuda": {
+    "repository": "ghcr.io/immich-app/immich-machine-learning",
+    "tag": "v3.4.1-cuda",
+    "digest": "sha256:aaa7eb0f47e3815a1c575790085474e01c129df7c47ffbbcbfd80947d4c41339",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "immich-3.4.2-cpu": {
+    "repository": "ghcr.io/immich-app/immich-machine-learning",
+    "tag": "v3.4.2",
+    "digest": "sha256:739405742a79bd7447227c553bb62ed5491aa36acf00bc667af7f9c93b6fae91",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "immich-3.4.2-cuda": {
+    "repository": "ghcr.io/immich-app/immich-machine-learning",
+    "tag": "v3.4.2-cuda",
+    "digest": "sha256:0a8aeaeb6771da78c4f54bc00b429b113267db50aa121aa6e30f78ef86a31e33",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "libretranslate": {
+    "repository": "docker.io/libretranslate/libretranslate",
+    "tag": "latest",
+    "digest": "sha256:ebb53bc483dba812ada3544e64ed47a3ead042cd48bd50f00c10dd079a7e0401",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "lingarr": {
+    "repository": "docker.io/lingarr/lingarr",
+    "tag": "latest",
+    "digest": "sha256:c448e581e0970525f6b29aad7db9e9389efe99d30e08b91498fddac68e831261",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "nominatim": {
+    "repository": "docker.io/mediagis/nominatim",
+    "tag": "5.3",
+    "digest": "sha256:168c30e20fbba0c2e8199fca7a8aa2640e8cc1a62f8b05b1958897796fdb38f1",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "ollama-cpu": {
+    "repository": "docker.io/ollama/ollama",
+    "tag": "latest",
+    "digest": "sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "ollama-rocm": {
+    "repository": "docker.io/ollama/ollama",
+    "tag": "rocm",
+    "digest": "sha256:5e20dfeafab8bb7ff7990bfaf9abbcb8def9126be4f276f4fcbc48d03eb6fd18",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "subgen-amd": {
+    "repository": "docker.io/mccloud/subgen",
+    "tag": "amd",
+    "digest": "sha256:2c0ac6bfa9ff68f5169225b76c91e5a8d6b5b3f1030b1f90e6588cafae0497c9",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "subgen-cpu": {
+    "repository": "docker.io/mccloud/subgen",
+    "tag": "cpu",
+    "digest": "sha256:5a5cc1dfcacf0e9cee16e89082666c7a8bcbe51d1bd5621760ba640578f57020",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "subgen-latest": {
+    "repository": "docker.io/mccloud/subgen",
+    "tag": "latest",
+    "digest": "sha256:4494fa99a17aa3ccb11f7ca48b2150238e785e5369260ad505979a28cd002577",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "trigger-clickhouse-latest": {
+    "repository": "docker.io/bitnamilegacy/clickhouse",
+    "tag": "latest",
+    "digest": "sha256:aca8db51b177630eb405c6401e5f820e9e71d366d60562974d709bbddea7ad12",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.docker.distribution.manifest.list.v2+json"
+  },
+  "trigger-docker-proxy-latest": {
+    "repository": "docker.io/tecnativa/docker-socket-proxy",
+    "tag": "latest",
+    "digest": "sha256:be1ac64f33bd82043beb504822a17ba6b71668ea1ad7cf51a9a01d27bb7ab047",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "trigger-electric": {
+    "repository": "docker.io/electricsql/electric",
+    "tag": "1.2.4",
+    "digest": "sha256:20da3d0b0e74926c5623392db67fd56698b9e374c4aeb6cb5cadeb8fea171c36",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "trigger-minio-2025.4.22": {
+    "repository": "docker.io/bitnamilegacy/minio",
+    "tag": "2025.4.22",
+    "digest": "sha256:50cec18ac4184af4671a78aedd5554942c8ae105d51a465fa82037949046da01",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.docker.distribution.manifest.list.v2+json"
+  },
+  "trigger-postgres": {
+    "repository": "docker.io/library/postgres",
+    "tag": "14",
+    "digest": "sha256:c0e9c0e9bac7e4c1834b698217a03ee5c708de30d313c84a506972de0e24b059",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "trigger-redis": {
+    "repository": "docker.io/library/redis",
+    "tag": "7",
+    "digest": "sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "trigger-registry": {
+    "repository": "docker.io/library/registry",
+    "tag": "2",
+    "digest": "sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "trigger-supervisor-v4.4.5": {
+    "repository": "ghcr.io/triggerdotdev/supervisor",
+    "tag": "v4.4.5",
+    "digest": "sha256:3fea5b4359afff3b4ee680a508cad94b3940465a153accf3a99c0a07eda9d674",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "trigger-webapp-v4.4.5": {
+    "repository": "ghcr.io/triggerdotdev/trigger.dev",
+    "tag": "v4.4.5",
+    "digest": "sha256:d5432c37b484ae8d7ef8b5c6185e79c3726cb821bf4e3d187e218855b5c6f150",
+    "resolvedAt": "2026-12-05",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  }
+}
