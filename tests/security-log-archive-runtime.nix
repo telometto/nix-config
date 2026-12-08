@@ -96,7 +96,8 @@ pkgs.testers.runNixOSTest {
     source.succeed("install -d -m 0700 /var/lib/archive-test/credentials; cp /var/lib/archive-test/upload-ssh /var/lib/archive-test/credentials/upload-ssh")
     transport = json.loads(source.succeed("cat /etc/archive-runtime.json"))['upload_options']['rclone.program']
     # Restic must not change input flags on the test driver's serial terminal.
-    restic = "CREDENTIALS_DIRECTORY=/var/lib/archive-test/credentials ${pkgs.restic}/bin/restic </dev/null --repo rclone:blizzard-security-logs --password-file /var/lib/archive-test/password -o " + shlex.quote('rclone.program=' + transport) + " -o 'rclone.args=serve restic --stdio --append-only' "
+    # Detached units also need a cache path independent of HOME and XDG variables.
+    restic = "CREDENTIALS_DIRECTORY=/var/lib/archive-test/credentials ${pkgs.restic}/bin/restic </dev/null --cache-dir /var/lib/archive-test/restic-cache --repo rclone:blizzard-security-logs --password-file /var/lib/archive-test/password -o " + shlex.quote('rclone.program=' + transport) + " -o 'rclone.args=serve restic --stdio --append-only' "
     source.succeed(restic + "cat config")
 
     emit('/archive-before-outage')

@@ -1,6 +1,6 @@
-{ lib, hmMaster }:
+{ lib, homeManager }:
 let
-  upstream = import "${hmMaster}/modules/lib/generators.nix" { inherit lib; };
+  upstream = import "${homeManager}/modules/lib/generators.nix" { inherit lib; };
   # Keep the upstream merger's parsing, conflict, symlink, and cleanup behavior.
   # Fail visibly on input updates if a repair no longer matches exactly once.
   replaceOnce =
@@ -15,8 +15,6 @@ let
     lib.replaceStrings [ before ] [ after ] script;
 in
 {
-  inherit (upstream) mkImpureConfigCleanup;
-
   mkImpureConfigMerger =
     args:
     let

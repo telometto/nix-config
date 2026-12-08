@@ -129,9 +129,11 @@ rejects an intervening rule.
 
 `tests/kwallet-tpm.nix` evaluates the module enabled, disabled and reused on a
 second synthetic host without private inputs. It builds the production package
-and runs synthetic enrollment and real Linux PAM control-flow tests. The
-hermetic PAM fixture disables kernel audit transport; the audited PAM fixture
-can also be run locally outside a restricted sandbox.
+and runs synthetic enrollment and real Linux PAM control-flow tests, including
+authentication and credential establishment/deletion with missing, rejected and
+valid wallet credentials. The hermetic PAM fixture disables kernel audit
+transport; the audited PAM fixture can also be run locally outside a restricted
+sandbox.
 
 These checks do not enroll the real TPM, inspect a real wallet, prove complete
 boot-chain integrity, deploy Kaizer or verify reboot acceptance. Those remain
