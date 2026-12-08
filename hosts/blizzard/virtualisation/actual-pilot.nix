@@ -1,5 +1,4 @@
-{ ... }:
-{
+_: {
   # TODO: temporary: keep disabled until pilot networking is validated
   # alongside the production MicroVMs.
   sys.virtualisation.actualPilot = {
