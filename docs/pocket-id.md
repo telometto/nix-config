@@ -204,6 +204,11 @@ ______________________________________________________________________
 
 ## Onboard users
 
+This is the current SMTP-free operating model. The proposed mail-enabled
+migration workflow remains a decision under
+[R-05 foundation and recovery](pocket-id-foundation.md); no new recovery model
+is selected by the source review, and operational acceptance remains open.
+
 User signup is restricted to expiring tokens:
 
 1. Sign in as a Pocket ID administrator.
@@ -267,14 +272,15 @@ used only to create the account on its first approved login. Do not manually
 pre-create an unlinked Immich account; follow the lifecycle and recovery
 procedure in [Immich OAuth Operations](immich.md).
 
-This deployment intentionally overlays Pocket ID from the pinned
-`nixpkgs-unstable` input and requires version 2.10 or newer. Pocket ID 2.10
-rejects plain-HTTP callback URLs on non-loopback hosts by default while
-preserving loopback HTTP and application-specific callback schemes. Version
-2.11 introduced `ALLOW_INSECURE_CALLBACK_URLS` and defaulted it to `true` for
-compatibility; the Nix configuration sets it to `false` whenever the installed
-version supports it. Evaluation fails below version 2.10 so removing the
-overlay cannot silently reopen this boundary.
+This deployment uses Pocket ID from the primary stable `nixpkgs` input pinned
+in `flake.lock` and requires version 2.10 or newer. Update `nixpkgs` to change
+the guest package version. Pocket ID 2.10 rejects plain-HTTP callback URLs on
+non-loopback hosts by default while preserving loopback HTTP and
+application-specific callback schemes. Version 2.11 introduced
+`ALLOW_INSECURE_CALLBACK_URLS` and defaulted it to `true` for compatibility;
+the Nix configuration sets it to `false` whenever the installed version
+supports it. Evaluation fails below version 2.10 so a package-source change
+cannot silently reopen this boundary.
 
 Before deploying any Pocket ID version change, take a fresh snapshot or
 logical export. After rebuilding, verify the health check, discovery endpoint,

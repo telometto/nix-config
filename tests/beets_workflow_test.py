@@ -1,16 +1,16 @@
 """Practical workflow tests; every media/source operation uses temporary fixtures."""
 
+import errno
+import importlib
+import io
 import json
 import os
-import io
-import importlib
-import errno
-from contextlib import redirect_stdout
-from dataclasses import replace
-from pathlib import Path
 import shutil
 import subprocess
 import unittest
+from contextlib import redirect_stdout
+from dataclasses import replace
+from pathlib import Path
 from unittest.mock import patch
 
 import beets_bulk_test as fixtures

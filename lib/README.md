@@ -6,6 +6,37 @@ Reusable Nix functions and data shared across the configuration.
 
 ______________________________________________________________________
 
+### Physical-host inventory and construction
+
+[`physical-hosts.json`](physical-hosts.json) is the single public list of
+physical hosts. [`host-configurations.nix`](host-configurations.nix) validates
+nonempty, unique lowercase DNS labels, constructs each host through `mkHost`,
+and rejects names that would shadow guest outputs. The existing MicroVM
+configuration values are retained when the output sets are combined.
+
+CI uses [discover_hosts.py](../.github/scripts/discover_hosts.py) to validate
+and render the same list as JSON or lines, without Nix or private inputs.
+The [architecture inventory check](../tests/architecture-inventory.nix) covers
+the Nix construction boundary; CI unit tests cover discovery and sparse
+checkout behavior.
+
+______________________________________________________________________
+
+### codex-generators.nix
+
+Wraps the selected Home Manager input's mutable configuration merger with
+ownership and POSIX ACL preservation and conflict checks. Only the native
+[Codex module](../home/programs/codex.nix) receives this repair; other programs
+keep the upstream generator. Script replacements must each match exactly once
+so input updates fail visibly when the repair needs review.
+
+The [Codex mutable-settings check](../tests/codex-mutable-settings.nix) exercises
+the generated activation script with temporary public fixtures. See the
+[Codex configuration notes](../home/README.md#codex) for directory behavior,
+concurrent-writer limits and validation commands.
+
+______________________________________________________________________
+
 ### user-registry.nix
 
 Normalizes role-keyed `VARS.users` metadata for the user-option, account, and
