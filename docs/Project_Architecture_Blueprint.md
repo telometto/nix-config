@@ -2,6 +2,8 @@
 
 > **Last verified: 2026-07-31**
 >
+> **Inventory and validation refreshed: 2026-12-05**
+>
 > **Project Type:** NixOS Flake Configuration
 >
 > **Architecture Pattern:** Modular Auto-Loading with Role-Based Composition
@@ -10,7 +12,9 @@ ______________________________________________________________________
 
 ## 1. Executive Summary
 
-This repository implements a modular NixOS flake configuration for 4 physical hosts and 26 MicroVMs.
+This repository implements a modular NixOS flake configuration for physical hosts and MicroVM guests.
+See the [public host inventory](../lib/physical-hosts.json), [host overview](../hosts/README.md#hosts-overview)
+and [MicroVM inventory](../vms/README.md#inventory) for machines and allocation exceptions.
 The design centres on three auto-loading mechanisms that eliminate manual `imports` lists, a
 two-namespace option system (`sys.*` / `hm.*`), role files that bundle machine-class defaults,
 and layered Home Manager composition that allows fine-grained per-user overrides without
@@ -27,21 +31,24 @@ flowchart TD
     SL -->|"imports every .nix"| MOD["modules/**"]
     HL -->|"imports every .nix"| HOST["hosts/<hostname>/**"]
     HML -->|"imports every .nix\nexcluding overrides/"| HOME["home/**"]
-    F -->|merged from vms/flake-microvms.nix| VMS["nixosConfigurations.*-vm\n(26 MicroVMs)"]
-    F --> HOSTS["nixosConfigurations\nsnowfall · blizzard · avalanche · kaizer"]
+    F -->|merged from vms/flake-microvms.nix| VMS["nixosConfigurations.*-vm"]
+    HI["lib/physical-hosts.json"] --> F
+    F --> HOSTS["physical nixosConfigurations"]
 ```
 
 ______________________________________________________________________
 
 ## 2. Flake Structure
 
-### Outputs
+### Selected outputs
 
 | Output | Value |
 |--------|-------|
-| `nixosConfigurations` | 4 named hosts + 26 `-vm` entries (merged from `vms/flake-microvms.nix`) |
+| `nixosConfigurations` | Validated physical-host inventory plus guest outputs; see the [inventory](../vms/README.md#inventory) |
+| `packages.x86_64-linux.security-log-archive` | Security-log archive tooling |
 | `formatter.x86_64-linux` | treefmt wrapper (nixfmt, shfmt, yamlfmt, mdformat, jsonfmt, ruff) |
 | `checks.x86_64-linux.formatting` | treefmt formatting check |
+| `checks.x86_64-linux.architecture-inventory` | Public host/guest construction and registry/output consistency contracts |
 | `checks.x86_64-linux.cloudflare-metrics` | Cloudflare metrics Python unit tests |
 | `checks.x86_64-linux.blackbox-observability` | Rendered public HTTP/TLS probe, alert, exporter-hardening, and dashboard contract tests |
 | `checks.x86_64-linux.matrix-baseline` | Matrix publication, listener, firewall, routing, authentication, systemd-ordering, service-hardening, and runtime-secret-path contract tests |
@@ -53,7 +60,8 @@ ______________________________________________________________________
 | `checks.x86_64-linux.victoriametrics` | VictoriaMetrics listener, firewall, authentication, client credentials, and startup-order contract tests |
 | `devShells.x86_64-linux.default` | nil, nixfmt, deadnix, statix, sops, ssh-to-age |
 
-There are no `homeConfigurations`, `packages`, `apps`, or `templates` outputs.
+There are no `homeConfigurations`, `apps`, or `templates` outputs. The table
+lists selected checks; `flake.nix` declares the complete check inventory.
 
 ### mkHost
 
@@ -72,20 +80,27 @@ There are no `homeConfigurations`, `packages`, `apps`, or `templates` outputs.
 
 `specialArgs` passed to every module: `inputs`, `system`, `VARS`, `consts`, `self`, `hostname`.
 
-### Flake input groups
+[`lib/host-configurations.nix`](../lib/host-configurations.nix) constructs these
+hosts from [`lib/physical-hosts.json`](../lib/physical-hosts.json), rejects
+invalid/duplicate names and prevents physical hosts from shadowing guest outputs.
+CI reads the same public inventory without evaluating the flake.
+
+### Selected flake input groups
+
+The diagram shows selected inputs without duplicating moving channel pins.
+Use `flake.nix` and `flake.lock` for the current aliases and revisions.
 
 ```mermaid
 flowchart LR
     subgraph Core
-        NP["nixpkgs nixos-26.05 (stable)"]
-        NPB["nixpkgs-beta nixos-26.05 (symmetry alias)"]
-        NPU[nixpkgs-unstable nixos-unstable]
-        NPS[nixpkgs-small nixos-unstable-small]
+        NP["nixpkgs (primary)"]
+        NPB[nixpkgs-beta]
+        NPU[nixpkgs-unstable]
+        NPS[nixpkgs-unstable-small]
         NHW[nixos-hardware]
     end
     subgraph Build
-        HM[hm-stable home-manager/release-26.05]
-        HMU[hm-unstable home-manager/master]
+        HM[hm-stable]
         SOPS[sops-nix]
         LB[lanzaboote]
         MVM[microvm]
@@ -107,7 +122,7 @@ flowchart LR
     Build --> F
     Secrets --> F
     Dev --> F
-    F --> OUT1[nixosConfigurations\n4 hosts + 26 VMs]
+    F --> OUT1[nixosConfigurations\nphysical hosts + MicroVM guests]
     F --> OUT2[formatter / checks / devShells]
 ```
 
@@ -384,7 +399,7 @@ flowchart TD
     MK["vms/mkMicrovmConfig.nix\nTransforms registry attrs into NixOS module:\nmicrovm.hypervisor = cloud-hypervisor\nmicrovm.vsock.cid\nmicrovm.mem / vcpu\nmicrovm.interfaces / volumes\nnetworking + systemd.network\nAuto-appends /persist volume\nand /nix/store virtiofs share"]
     SVC["vms/<name>.nix\nPer-VM service module\n(actual application config)"]
     FM["vms/flake-microvms.nix\nmkMicrovm helper\nwraps each VM"]
-    OUT["nixosConfigurations.*-vm\n(26 entries merged into flake outputs)"]
+    OUT["nixosConfigurations.*-vm\nvalidated against registry allocations"]
 
     REG --> MK
     BASE --> FM
@@ -735,7 +750,7 @@ ______________________________________________________________________
 1. Add `hardware-configuration.nix` (from `nixos-generate-config`).
 1. Add `<hostname>.nix` with `sys.role.*`, user enables, and any service toggles.
 1. Optionally add `packages.nix` for host-specific packages.
-1. Register in `flake.nix`: `<hostname> = mkHost "<hostname>" [];`
+1. Add the hostname to `lib/physical-hosts.json`; the flake and CI share this inventory.
 
 ### Add a user
 

@@ -12,8 +12,6 @@
       enable = lib.mkDefault true;
 
       systemd = {
-        enable = lib.mkDefault true;
-
         emergencyAccess = lib.mkDefault config.sops.secrets."system/hashedPw".path;
       };
     };

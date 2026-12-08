@@ -1,5 +1,10 @@
 # Tutorial: Provision a New Host
 
+This tutorial assumes NixOS is already installed. Disaster recovery, retained
+data and recovery identity requirements are tracked separately in the
+[R-14 persistence/recovery design](persistence-recovery-design.md); that design
+is not an implemented installer or approved disk plan.
+
 Goal: Bring a new machine under this repo, with auto-loaded system and Home Manager modules, a desktop flavor (optional), and enabled users from `VARS`.
 
 ## Provisioning Flow
@@ -13,7 +18,7 @@ sequenceDiagram
     M->>R: git clone
     M->>M: nixos-generate-config (hardware-configuration.nix)
     R->>R: create hosts/<hostname>/
-    R->>R: register in flake.nix
+    R->>R: register in lib/physical-hosts.json
     M->>S: configure SOPS age key
     M->>M: nixos-rebuild switch --flake .#<hostname>
     M-->>M: system built, users created, HM active
@@ -95,15 +100,15 @@ recipient, update the private `nix-secrets` repository, and re-encrypt the
 affected secret files. Until that guide is complete for the host, any
 secrets-enabled service can fail with a SOPS decryption error.
 
-## Step 5: Register in flake.nix
+## Step 5: Register in the physical-host inventory
 
-Add an entry to `nixosConfigurations` in `flake.nix`:
+Add the hostname to [`lib/physical-hosts.json`](../lib/physical-hosts.json).
+The flake uses that inventory to construct each physical host with `mkHost`;
+CI reads the same list without evaluating private inputs. Use a unique,
+lowercase DNS label of 1–63 characters, then validate the inventory:
 
-```nix
-nixosConfigurations = {
-  # ... existing hosts ...
-  <hostname> = mkHost "<hostname>" [ ];
-};
+```bash
+python3 -B .github/scripts/discover_hosts.py
 ```
 
 ## Step 6: Build and Switch

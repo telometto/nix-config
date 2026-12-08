@@ -23,7 +23,11 @@
     title = "Bazarr";
     port = 6767;
     exporterPort = 9711;
-    portOption = [ "listenPort" ];
+    portOption = [
+      "settings"
+      "general"
+      "port"
+    ];
     configSubPath = "config/config.ini";
   };
   prowlarr = {
