@@ -39,17 +39,21 @@ let
               type = lib.types.attrs;
               default = { };
             };
-            virtualisation.docker = lib.mkOption {
-              type = lib.types.attrs;
-              default = { };
-            };
-            virtualisation.quadlet.containers = lib.mkOption {
-              type = lib.types.attrsOf lib.types.attrs;
-              default = { };
-            };
-            virtualisation.quadlet.pods = lib.mkOption {
-              type = lib.types.attrsOf lib.types.attrs;
-              default = { };
+            virtualisation = {
+              docker = lib.mkOption {
+                type = lib.types.attrs;
+                default = { };
+              };
+              quadlet = {
+                containers = lib.mkOption {
+                  type = lib.types.attrsOf lib.types.attrs;
+                  default = { };
+                };
+                pods = lib.mkOption {
+                  type = lib.types.attrsOf lib.types.attrs;
+                  default = { };
+                };
+              };
             };
             sops = lib.mkOption {
               type = lib.types.attrs;
