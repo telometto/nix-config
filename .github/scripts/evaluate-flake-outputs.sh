@@ -98,6 +98,8 @@ evaluate_attr() {
 configuration_names=""
 check_names=""
 dev_shell_names=""
+deployment_node_names=""
+deployment_profile_names=""
 
 append_summary "## 🔍 Flake Output Evaluation"
 
@@ -112,6 +114,25 @@ while IFS= read -r configuration_name; do
     "nixosConfigurations.$configuration_name" \
     "$flake_ref#nixosConfigurations.$configuration_name.config.system.build.toplevel.drvPath"
 done <<< "$configuration_names"
+
+list_attr_names \
+  "deployment nodes" \
+  "$flake_ref#deploy.nodes" \
+  deployment_node_names
+
+while IFS= read -r node_name; do
+  [[ -n $node_name ]] || continue
+  list_attr_names \
+    "deployment profiles for $node_name" \
+    "$flake_ref#deploy.nodes.$node_name.profiles" \
+    deployment_profile_names
+  while IFS= read -r profile_name; do
+    [[ -n $profile_name ]] || continue
+    evaluate_attr \
+      "deploy.nodes.$node_name.profiles.$profile_name.path" \
+      "$flake_ref#deploy.nodes.$node_name.profiles.$profile_name.path.drvPath"
+  done <<< "$deployment_profile_names"
+done <<< "$deployment_node_names"
 
 evaluate_attr \
   "formatter.$flake_system" \

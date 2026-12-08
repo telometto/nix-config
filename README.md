@@ -37,7 +37,7 @@ flowchart LR
 | [modules/](modules/) | System modules (`sys.*` options) — auto-loaded |
 | [home/](home/) | Home Manager modules (`hm.*` options) — auto-loaded |
 | [hosts/](hosts/) | Host configurations — auto-loaded per host |
-| [vms/](vms/) | MicroVM definitions (28 wired VM outputs) |
+| [vms/](vms/) | MicroVM definitions and current inventory |
 | [containers/](containers/) | Rootless Podman containers (Home Manager modules) |
 | [lib/](lib/) | Shared helpers (Traefik, Grafana, constants) |
 | [dashboards/](dashboards/) | Grafana dashboard JSON files |
@@ -78,7 +78,7 @@ role-wide, host-wide, and per-user Home Manager packages.
 
 Full evaluation commands require SSH access to the private `nix-secrets` flake.
 If that key is unavailable, use CI as the source of truth and see
-[Reference: CI](docs/reference-ci.md#local-validation-matrix).
+[Reference: CI](docs/reference-ci.md#introduction).
 
 | Command | Description |
 |---------|-------------|

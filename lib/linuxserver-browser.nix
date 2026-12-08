@@ -45,9 +45,9 @@ in
     enable = lib.mkEnableOption title;
 
     image = lib.mkOption {
-      type = lib.types.str;
+      type = lib.types.strMatching (import ./oci-image-reference.nix);
       default = image;
-      description = "Container image to run.";
+      description = "Fully qualified container image with a manifest digest.";
     };
 
     dataDir = lib.mkOption {

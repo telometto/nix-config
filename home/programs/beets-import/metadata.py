@@ -1,18 +1,17 @@
 """Media records and preservation checks for guided beets imports."""
 
-from dataclasses import dataclass
 import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import uuid
+from dataclasses import dataclass
+from pathlib import Path
 
 from mediafile import MediaFile, UnreadableFileError
-from mutagen.id3 import Frame, ID3TimeStamp, ID3, ID3NoHeaderError
-
+from mutagen.id3 import ID3, Frame, ID3NoHeaderError, ID3TimeStamp
 
 FFMPEG = "ffmpeg"
 FFPROBE = "ffprobe"

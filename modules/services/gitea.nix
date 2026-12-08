@@ -157,6 +157,10 @@ in
       default = true;
     };
 
+    oidc.enable = lib.mkEnableOption ''
+      coexistence settings for a manually registered Pocket ID authentication source
+    '';
+
     ssh = {
       enable = lib.mkEnableOption "Gitea built-in SSH server";
 
@@ -245,7 +249,20 @@ in
             ) cfg.lfs.s3Backend.externalEndpoint;
           };
         })
-        cfg.settings
+        (lib.recursiveUpdate cfg.settings (
+          lib.optionalAttrs cfg.oidc.enable {
+            oauth2_client = {
+              ENABLE_AUTO_REGISTRATION = true;
+              ACCOUNT_LINKING = "login";
+            };
+            service = {
+              ENABLE_PASSWORD_SIGNIN_FORM = true;
+              ENABLE_BASIC_AUTHENTICATION = true;
+              ENABLE_PASSKEY_AUTHENTICATION = true;
+              REQUIRE_EXTERNAL_REGISTRATION_PASSWORD = false;
+            };
+          }
+        ))
       ];
     };
 

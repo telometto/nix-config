@@ -8,8 +8,8 @@ MicroVM and its `search` publication keep their existing definitions.
 
 ## Review and deployment order
 
-The host stack is `dev/kubevirt` -> `dev/kubevirt-base` ->
-`dev/kubevirt-searxng`. PR #5894 retains `dev-kubevirt` as its compatibility head.
+The independent host branch `dev/kubevirt-searxng` targets shared umbrella
+`dev-kubevirt` (#5894); canonical `dev/kubevirt` is its synchronized alias.
 The companion homelab-apps branch is also `dev/kubevirt-searxng`. All PRs stay
 draft; no merge or activation is part of this preparation.
 
@@ -24,7 +24,7 @@ After review, a separately authorized deployment needs these steps:
    running generation. Stop if it would interrupt production MicroVMs. Enabling
    the guard changes k3s preStart; a live activation may restart k3s. Neither
    `nix build` nor source validation authorizes that restart.
-1. Record the 18 running production MicroVM identities/PIDs and available storage
+1. Record the current production MicroVM inventory/identities/PIDs and available storage
    and RAM before the authorized boot/activation. After host preparation succeeds,
    confirm the new root directory is empty and the guard accepted its ownership.
    Do not clear a guard failure by deleting or moving an existing image.
@@ -34,8 +34,9 @@ After review, a separately authorized deployment needs these steps:
    default-deny/importer policy; the application can remain suspended throughout.
 1. In a second Git change, resume `pilot-searx`. It depends on KubeVirt and
    `pilot-searx-storage`. Wait for VM Ready, guest-agent connection, HTTP readiness
-   and Flux Ready. First boot installs signed Debian dependencies and pulls the
-   pinned official application image; later cached boots need no registry.
+   and Flux Ready. The NixOS generation already contains guest packages and
+   native units; first application start pulls the pinned official image.
+   Later cached starts need no registry.
 1. Test private forwarding, searches, preferences, rate limiting and cache
    connectivity. Compare the production MicroVM PIDs and public search endpoint
    with the recorded baseline. A local smoke test does not prove live CDI,
@@ -89,10 +90,13 @@ Check cached-image startup while registry access is unavailable. Image and
 settings rollback uses the previous reviewed Git revision; it does not replace
 the retained disk.
 
-The generic runner/bootstrap and base OS remain first-boot provisioning. Editing
-cloud-init does not upgrade an already initialized guest. Such changes need a
-separate guest-update or replacement-root procedure; this preview does not claim
-a Git-driven OS upgrade pipeline.
+The public `homelab-apps/guests/nixos` entry point now builds this guest
+independently of the host flake. NixOS owns software, DHCP, the firewall, guest
+agent and application/cache units. NoCloud only provisions a separately reviewed
+public administration key. OS/runner updates use a staged NixOS generation,
+private SSH reconnection and explicit confirmation, with deadline rollback and
+recovery after interruption. This preserves the retained root and preview
+identity; application disk/schema rollback remains separately owned.
 
 The current settings retain POST search, image proxying, the limiter, engine
 preferences and weights. The pinned SearxNG version uses plugin class names;
@@ -113,3 +117,20 @@ Before any production cutover, complete live search/private-access and Git
 update/reversal acceptance, an explicit route/auth review, and the separately
 planned backup/restore gate. Off-host backups remain deferred; rsync.net is the
 selected destination. Other workloads are queued in [the migration matrix](kubevirt-migrations.md).
+
+## NixOS artifact and access gates
+
+The companion service PR keeps the existing application image/settings/limiter,
+private policies, disk serials and `Always` strategy. Its NixOS generation and
+owned native unit contract are buildable, but no NixOS OCI artifact is published
+or pinned yet. The application repository deliberately declares a blank root,
+`imageReady: false` and `imageStatus: unpublished`. Keep both Flux layers
+suspended. Never substitute the Debian disk or a fabricated NixOS digest.
+
+Before any later storage resume: decide the registry/publication policy, publish
+and pin the actual digest, review the current disabled host pilot/coexistence
+boundary, and select private guest administration/host-key verification. An old
+Debian preview root must not be reused as NixOS without a separately agreed
+retained-root/identity procedure; do not delete or overwrite it. The decision
+register is `homelab-apps/docs/nixos-guest-decisions.md`. Local build/runtime
+fixtures do not establish CDI/Flux/NetworkPolicy acceptance on Blizzard.

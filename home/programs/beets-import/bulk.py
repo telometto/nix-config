@@ -1,20 +1,19 @@
 """Durable bulk inventory and bounded import orchestration."""
 
-from collections import Counter
-from contextlib import closing
-from dataclasses import asdict
 import errno
 import json
-from pathlib import Path
 import sqlite3
 import subprocess
 import sys
+from collections import Counter
+from contextlib import closing
+from dataclasses import asdict
+from pathlib import Path
 from urllib.parse import quote
 
 import cli
-from metadata import Approval, sha256, source_metadata
 from beetsplug.import_policy import SINGLETON_POLICY_VERSION
-
+from metadata import Approval, sha256, source_metadata
 
 OUTCOMES = (
     "pending",

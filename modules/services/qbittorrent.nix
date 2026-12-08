@@ -7,6 +7,7 @@
 }:
 let
   cfg = config.sys.services.qbittorrent;
+  writablePaths = [ cfg.dataDir ] ++ cfg.sandbox.extraReadWritePaths;
   torrentPort = cfg.torrentPort or null;
   tcpPorts = [ cfg.webPort ] ++ lib.optional (torrentPort != null) torrentPort;
   udpPorts = lib.optional (torrentPort != null) torrentPort;
@@ -17,6 +18,19 @@ in
 {
   options.sys.services.qbittorrent = {
     enable = lib.mkEnableOption "qBittorrent (nox)";
+
+    sandbox = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Apply the tested downloader sandbox; disable only for a documented compatibility exception.";
+      };
+      extraReadWritePaths = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Existing absolute download/media/work directories in addition to dataDir; no directories are created.";
+      };
+    };
 
     webPort = lib.mkOption {
       type = lib.types.port;
@@ -88,6 +102,7 @@ in
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
       wantedBy = [ "multi-user.target" ];
+      unitConfig.RequiresMountsFor = lib.mkIf cfg.sandbox.enable writablePaths;
       serviceConfig = {
         User = cfg.user;
         Group = cfg.group;
@@ -95,7 +110,12 @@ in
         ExecStart = execStart;
         Restart = "on-failure";
         UMask = "002";
-      };
+      }
+      // lib.optionalAttrs cfg.sandbox.enable (
+        import ../../lib/downloader-service-sandbox.nix {
+          inherit writablePaths;
+        }
+      );
     };
 
     networking.firewall = lib.mkIf cfg.openFirewall {
