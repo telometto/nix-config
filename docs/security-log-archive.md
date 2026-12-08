@@ -3,8 +3,10 @@
 The implementation is **disabled on Blizzard and Snowfall**. It is ready for
 source review and isolated validation. Provisioning, capacity acceptance, live
 delivery, recovery, and notification acceptance remain deployment gates. Do not
-close R-02: its HTTP attribution/remediation acceptance and auditd execution
-capture remain separate work.
+close R-02: its HTTP attribution/remediation acceptance and execution telemetry
+acceptance remain separate work. [Execution metadata preparation](execution-audit.md)
+is implemented behind a disabled opt-in; raw-argument policy and capture sizing
+must be decided before enabling it.
 
 ## Contract and readable data
 
@@ -31,6 +33,7 @@ uploads. There is no exactly-once or post-compromise authenticity guarantee.
 | Tailscale SSH | Journal metadata for `ssh-conn-` messages; its free-form payload is omitted |
 | sudo | Actor, target user, TTY, executable without command arguments, session state |
 | Kernel | Selected AppArmor denial fields and existing `microvm-policy` message fields |
+| Execution audit (separate disabled opt-in) | Reserved-key execution identity without arguments, parser drops and numeric kernel/dispatcher status; no raw audit records |
 
 Query strings, fragments, authorization headers, cookies, bodies, arbitrary
 producer fields and raw-message passthrough are excluded. Paths, User-Agent,
