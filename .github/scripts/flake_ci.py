@@ -40,6 +40,7 @@ CHECKS = {
     "matrix-whatsapp-lifecycle",
     "architecture-inventory",
     "formatting",
+    "kubevirt-groundwork",
     "cloudflare-metrics",
     "microvm-publication",
     "matrix-baseline",
@@ -69,6 +70,7 @@ CHECKS = {
 # common VM infrastructure deliberately remain unmapped.
 # The deployment record schema defines runtime image types and stays unmapped.
 DEPENDENCIES = {
+    "tests/kubevirt-groundwork-check.nix": {"kubevirt-groundwork"},
     "tests/microvm_borg_runtime.py": {"microvm-borgbackup"},
     "tests/runtime_secret_environment_test.py": {"paperless-preparation"},
     "tests/proton_bridge_init_test.py": {"paperless-preparation"},
@@ -140,7 +142,34 @@ for fixture in (
 ):
     DEPENDENCIES[f"tests/crowdsec_{fixture}.py"] = CROWDSEC
 
+# Reserved registration paths may not exist until their independent PR is stacked.
+# Their check requires the entire module value to equal a default-false disk-only
+# registration. Runtime wiring belongs in unmapped files and receives full CI.
+GROUNDWORK_IDS = (
+    "bazarr",
+    "cross-seed",
+    "firefox",
+    "gitea",
+    "immich",
+    "jellyfin",
+    "matrix-synapse",
+    "pocket-id",
+    "prowlarr",
+    "qbittorrent",
+    "radarr",
+    "readarr",
+    "sabnzbd",
+    "seerr",
+    "sonarr",
+    "wireguard",
+)
+GROUNDWORK_MODULES = {
+    f"hosts/blizzard/virtualisation/{name}-preview.nix" for name in GROUNDWORK_IDS
+}
+
 PREFIX_DEPENDENCIES = {
+    "lib/kubevirt-groundwork/": {"kubevirt-groundwork"},
+    "tests/kubevirt_groundwork/": {"kubevirt-groundwork"},
     "packages/deployment-record/": {"deployment-provenance", "controlled-deployment"},
     "tests/cloudflare_metrics/": {"cloudflare-metrics"},
     "packages/crowdsec-bouncer/": CROWDSEC | ARCHIVE,
@@ -200,7 +229,11 @@ def classify(paths):
         if path.endswith(".md"):
             # No checks consume Markdown as a runtime input.
             continue
-        mapped = DEPENDENCIES.get(path)
+        mapped = (
+            {"kubevirt-groundwork"}
+            if path in GROUNDWORK_MODULES
+            else DEPENDENCIES.get(path)
+        )
         if mapped is None:
             for prefix, dependencies in PREFIX_DEPENDENCIES.items():
                 if path.startswith(prefix):
