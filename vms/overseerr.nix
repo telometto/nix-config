@@ -5,30 +5,23 @@ in
 {
   imports = [
     ./base.nix
-    ../modules/services/seerr.nix
-    (import ./mkMicrovmConfig.nix (
-      reg
-      // {
-        volumes = [
-          {
-            # Keep the existing VM identity and disk for Seerr's automatic
-            # Overseerr migration. See ../docs/seerr.md before the first start.
-            mountPoint = "/var/lib/overseerr";
-            image = "overseerr-state.img";
-            size = 10240;
-          }
-        ];
-      }
-    ))
+    (import ./mkMicrovmConfig.nix reg)
   ];
 
   networking.firewall.allowedTCPPorts = [ reg.port ];
 
-  sys.services.seerr = {
-    enable = true;
+  microvmServices = {
+    seerr.enable = true;
+    # Seerr uses the existing Overseerr disk and a static service account.
+    volumes.seerr = {
+      image = "overseerr-state.img";
+      mountPoint = "/var/lib/overseerr";
+    };
+  };
+
+  services.seerr = {
     inherit (reg) port;
     openFirewall = false;
-    reverseProxy.enable = false;
   };
 
   services.seerr.configDir = "/var/lib/overseerr";

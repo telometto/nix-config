@@ -6,20 +6,20 @@
     nixpkgs-rustdesk.url = "github:telometto/nixpkgs/add-rustdesk-nightly";
 
     # Primary channel - most packages come from here
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    deploy-rs = {
+      url = "github:serokell/deploy-rs/34e1c5895f8bfd00e2dfb12548c0041407dce717";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     # Bleeding edge
     nixpkgs-master.url = "github:NixOS/nixpkgs/master";
     # Latest stable alias (same target as nixpkgs; kept for symmetry and future bumps)
-    nixpkgs-beta.url = "github:NixOS/nixpkgs/nixos-26.05";
-    nixpkgs-stable-small.url = "github:NixOS/nixpkgs/nixos-26.05-small";
+    nixpkgs-beta.url = "github:NixOS/nixpkgs/27.05-pre";
+    nixpkgs-stable-small.url = "github:NixOS/nixpkgs/nixos-26.11-small";
     # Unstable forward-pin: use sys.overlays.fromInputs for packages that need nixos-unstable
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     # Bleeding-edge forward-pin: use sys.overlays.fromInputs to pull individual packages from here
     nixpkgs-unstable-small.url = "github:NixOS/nixpkgs/nixos-unstable-small";
-
-    # Temporary cloudflared 2026.10.3 pin for the eMudhra certificate compromise.
-    # https://github.com/NixOS/nixpkgs/pull/576762
-    nixpkgs-cloudflared.url = "github:NixOS/nixpkgs/6ed958b166ece07c2ef51894610b876cbcda6a93";
 
     nixos-hardware.url = "github:NixOS/nixos-hardware/master";
 
@@ -42,12 +42,7 @@
     };
 
     hm-stable = {
-      url = "github:nix-community/home-manager/release-26.05";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    hm-master = {
-      url = "github:nix-community/home-manager/master";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -60,11 +55,10 @@
     };
 
     lanzaboote = {
-      url = "github:nix-community/lanzaboote/v1.0.0";
+      url = "github:nix-community/lanzaboote/v1.2.0";
       inputs = {
         nixpkgs.follows = "nixpkgs";
         pre-commit.inputs.flake-compat.follows = "flake-compat";
-        pre-commit.inputs.gitignore.follows = "gitignore";
       };
     };
 
@@ -81,6 +75,15 @@
     microvm = {
       url = "github:microvm-nix/microvm.nix";
       inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    nix-microvms = {
+      url = "github:telometto/nix-microvms";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        microvm.follows = "microvm";
+        treefmt-nix.follows = "treefmt-nix";
+      };
     };
 
     disko = {
@@ -118,6 +121,7 @@
       system = "x86_64-linux";
       VARS = import nix-secrets.vars.varsFile;
       consts = import ./lib/constants.nix;
+      deployChecks = inputs.deploy-rs.lib.${system}.deployChecks self.deploy;
       treefmtEval = inputs.treefmt-nix.lib.evalModule nixpkgs.legacyPackages.${system} ./treefmt.nix;
       microvmConfigurations = import ./vms/flake-microvms.nix {
         inherit
@@ -156,19 +160,47 @@
         };
     in
     {
-      nixosConfigurations = {
-        snowfall = mkHost "snowfall" [ ];
-        blizzard = mkHost "blizzard" [ ];
-        avalanche = mkHost "avalanche" [ ];
-        kaizer = mkHost "kaizer" [ ];
-      }
-      // microvmConfigurations;
+      nixosConfigurations = import ./lib/host-configurations.nix {
+        physicalHosts = builtins.fromJSON (builtins.readFile ./lib/physical-hosts.json);
+        inherit mkHost microvmConfigurations;
+      };
 
       formatter.${system} = treefmtEval.config.build.wrapper;
-      packages.${system}.security-log-archive =
-        nixpkgs.legacyPackages.${system}.callPackage ./packages/security-log-archive
-          { };
+      deploy.nodes.blizzard = import ./lib/blizzard-deployment.nix {
+        deployLib = inputs.deploy-rs.lib.${system};
+        configuration = self.nixosConfigurations.blizzard;
+        hostname = consts.tailscale.hosts.blizzard.ipv4;
+        sshUser = VARS.users.zeno.user;
+      };
+      apps.${system}.deploy = {
+        type = "app";
+        program = "${inputs.deploy-rs.packages.${system}.deploy-rs}/bin/deploy";
+      };
+      packages.${system} = {
+        deploy-rs = inputs.deploy-rs.packages.${system}.deploy-rs;
+        security-log-archive =
+          nixpkgs.legacyPackages.${system}.callPackage ./packages/security-log-archive
+            { };
+        deployment-record = nixpkgs.legacyPackages.${system}.callPackage ./packages/deployment-record { };
+      };
       checks.${system} = {
+        deploy-schema = deployChecks.deploy-schema;
+        deploy-activate = deployChecks.deploy-activate;
+        controlled-deployment = import ./tests/controlled-deployment.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          deployInput = inputs.deploy-rs;
+        };
+        deployment-provenance = import ./tests/deployment-provenance.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+        architecture-inventory = import ./tests/architecture-inventory-check.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        microvm-library = import ./tests/microvm-library.nix {
+          inherit inputs system;
+        };
+
         formatting = treefmtEval.config.build.check inputs.self;
 
         kubevirt-groundwork = import ./tests/kubevirt-groundwork-check.nix {
@@ -179,10 +211,14 @@
           inherit nixpkgs system;
         };
 
-        codex-adapter = import ./tests/codex-check.nix {
+        codex-mutable-settings = import ./tests/codex-mutable-settings.nix {
           inherit nixpkgs system;
-          hmStable = inputs.hm-stable;
-          hmMaster = inputs.hm-master;
+          homeManager = inputs.hm-stable;
+        };
+
+        paperless-preparation = import ./tests/paperless-preparation.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          sopsModule = inputs.sops-nix.nixosModules.sops;
         };
 
         package-scopes =
@@ -212,7 +248,33 @@
           hmStable = inputs.hm-stable;
         };
 
+        microvm-borgbackup = import ./tests/microvm-borgbackup.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         security-log-archive = import ./tests/security-log-archive.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        downloader-sandbox = import ./tests/downloader-sandbox.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          qbittorrentVm = self.nixosConfigurations.qbittorrent-vm;
+          sabnzbdVm = self.nixosConfigurations.sabnzbd-vm;
+        };
+        downloader-sandbox-runtime = import ./tests/downloader-sandbox-runtime.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        host-ingress = import ./tests/host-ingress.nix { pkgs = nixpkgs.legacyPackages.${system}; };
+        host-ingress-runtime = import ./tests/host-ingress-runtime.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        execution-audit = import ./tests/execution-audit.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        execution-audit-runtime = import ./tests/execution-audit-runtime.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
 
@@ -254,6 +316,10 @@
           pkgs = nixpkgs.legacyPackages.${system};
           matrix = self.nixosConfigurations.matrix-synapse-vm;
           blizzard = self.nixosConfigurations.blizzard;
+        };
+
+        matrix-whatsapp-lifecycle = import ./tests/matrix-whatsapp-lifecycle.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
         };
 
         matrix-whatsapp-bridge = import ./tests/matrix-whatsapp-bridge.nix {
@@ -331,6 +397,16 @@
           pkgs = nixpkgs.legacyPackages.${system};
         };
 
+        ollama-bindings = import ./tests/ollama-bindings.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        ollama-startup = import ./tests/ollama-startup.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          hmStable = inputs.hm-stable;
+          quadlet = inputs.quadlet-nix;
+        };
+
         scrutiny = import ./tests/scrutiny.nix {
           inherit (self.nixosConfigurations) blizzard;
           pkgs = nixpkgs.legacyPackages.${system};
@@ -355,8 +431,25 @@
           pkgs = nixpkgs.legacyPackages.${system};
         };
 
+        grafana-oidc = import ./tests/grafana-oidc.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          sopsModule = inputs.sops-nix.nixosModules.sops;
+        };
+
+        grafana-plugins = import ./tests/grafana-plugins.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        identity-oidc = import ./tests/identity-oidc.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         grafana-alerts = import ./tests/grafana-alerts.nix {
           inherit (self.nixosConfigurations) blizzard;
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
+        persistence-recovery-runtime = import ./tests/persistence-recovery-runtime.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
 

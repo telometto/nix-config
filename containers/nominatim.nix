@@ -2,6 +2,8 @@
 # Home Manager module - runs rootless via quadlet-nix
 { lib, config, ... }:
 let
+  images = import ../lib/oci-images.nix;
+  pinnedImage = lib.types.strMatching (import ../lib/oci-image-reference.nix);
   cfg = config.services.nominatim-container;
 in
 {
@@ -15,9 +17,9 @@ in
     };
 
     image = lib.mkOption {
-      type = lib.types.str;
-      default = "docker.io/mediagis/nominatim:5.3";
-      description = "Container image to use.";
+      type = pinnedImage;
+      default = images.nominatim;
+      description = "Fully qualified container image with a manifest digest.";
     };
 
     dataDir = lib.mkOption {

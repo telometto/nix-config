@@ -2,11 +2,10 @@
 
 import importlib.util
 import json
-from pathlib import Path
 import sys
-from tempfile import TemporaryDirectory
 import unittest
-
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 checker_path = (
     Path(sys.argv.pop(1))

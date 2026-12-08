@@ -14,20 +14,11 @@ in
     ../modules/services/adguardhome.nix
     ../modules/services/resolved.nix
     ./sops-base.nix
-    (import ./mkMicrovmConfig.nix (
-      reg
-      // {
-        volumes = [
-          {
-            # NOTE: NixOS adguardhome uses DynamicUser=true, requiring /var/lib/private/
-            mountPoint = "/var/lib/private/AdGuardHome";
-            image = "adguard-state.img";
-            size = 10240;
-          }
-        ];
-      }
-    ))
+    (import ./mkMicrovmConfig.nix reg)
   ];
+
+  microvmServices.adguard.enable = true;
+  microvmServices.volumes.adguard.image = "adguard-state.img";
 
   # SOPS configuration for this MicroVM
   # After first boot, derive the VM's age public key without copying the private key:
