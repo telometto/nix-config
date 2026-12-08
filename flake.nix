@@ -184,8 +184,7 @@
         deployment-record = nixpkgs.legacyPackages.${system}.callPackage ./packages/deployment-record { };
       };
       checks.${system} = {
-        deploy-schema = deployChecks.deploy-schema;
-        deploy-activate = deployChecks.deploy-activate;
+        inherit (deployChecks) deploy-schema deploy-activate;
         controlled-deployment = import ./tests/controlled-deployment.nix {
           pkgs = nixpkgs.legacyPackages.${system};
           deployInput = inputs.deploy-rs;

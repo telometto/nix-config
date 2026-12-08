@@ -149,7 +149,7 @@ in
       role = "server";
       package = pkgs.k3s_1_35;
       nodeName = "blizzard";
-      nodeIP = cfg.nodeIP;
+      inherit (cfg) nodeIP;
       disable = [
         "traefik"
         "servicelb"
@@ -158,27 +158,37 @@ in
       configPath = "/etc/k3s-actual-pilot/config.json";
     };
 
-    environment.etc."k3s-actual-pilot/config.json".text = builtins.toJSON {
-      "data-dir" = stateDir;
-      "write-kubeconfig" = kubeconfig;
-      "write-kubeconfig-mode" = "0600";
-      "cluster-cidr" = "10.44.0.0/16";
-      "service-cidr" = "10.45.0.0/16";
-      "cluster-dns" = "10.45.0.10";
-      "advertise-address" = cfg.nodeIP;
-      "flannel-backend" = "vxlan";
-      "snapshotter" = "native";
-      "kubelet-arg" = [
-        "root-dir=/var/lib/kubelet-actual-pilot"
-        "read-only-port=0"
+    environment = {
+      systemPackages = [
+        pkgs.kubectl
+        (pkgs.writeShellScriptBin "actual-pilot-virtctl" ''
+          exec ${virtctl}/bin/virtctl --kubeconfig ${kubeconfig} "$@"
+        '')
       ];
-      "secrets-encryption" = true;
-      "private-registry" = "/etc/k3s-actual-pilot/registries.json";
-      "image-credential-provider-bin-dir" = toString providerBins;
-      "image-credential-provider-config" = providerConfig;
-    };
-    environment.etc."k3s-actual-pilot/registries.json".text = "{}";
 
+      etc = {
+        "k3s-actual-pilot/config.json".text = builtins.toJSON {
+          "data-dir" = stateDir;
+          "write-kubeconfig" = kubeconfig;
+          "write-kubeconfig-mode" = "0600";
+          "cluster-cidr" = "10.44.0.0/16";
+          "service-cidr" = "10.45.0.0/16";
+          "cluster-dns" = "10.45.0.10";
+          "advertise-address" = cfg.nodeIP;
+          "flannel-backend" = "vxlan";
+          "snapshotter" = "native";
+          "kubelet-arg" = [
+            "root-dir=/var/lib/kubelet-actual-pilot"
+            "read-only-port=0"
+          ];
+          "secrets-encryption" = true;
+          "private-registry" = "/etc/k3s-actual-pilot/registries.json";
+          "image-credential-provider-bin-dir" = toString providerBins;
+          "image-credential-provider-config" = providerConfig;
+        };
+        "k3s-actual-pilot/registries.json".text = "{}";
+      };
+    };
     # Only pod -> host API and kubelet. Keep host-wide trust/rp_filter policy.
     networking.firewall.interfaces.cni0.allowedTCPPorts = [
       6443
@@ -189,70 +199,67 @@ in
       "overlay"
     ];
 
-    environment.systemPackages = [
-      pkgs.kubectl
-      (pkgs.writeShellScriptBin "actual-pilot-virtctl" ''
-        exec ${virtctl}/bin/virtctl --kubeconfig ${kubeconfig} "$@"
-      '')
-    ];
+    systemd = {
+      tmpfiles.rules = [
+        "d ${stateDir} 0700 root root - -"
+        "d /var/lib/kubelet-actual-pilot 0700 root root - -"
+        "d /etc/rancher/k3s-actual-pilot 0700 root root - -"
+        "d /flash/enc/vms/kubevirt-pilot 0700 root root - -"
+        "d /flash/enc/vms/kubevirt-pilot/actual 0700 root root - -"
+        "d /flash/enc/vms/kubevirt-pilot/actual/root 0700 root root - -"
+        "d /flash/enc/vms/kubevirt-pilot/actual/data 0700 root root - -"
+      ];
 
-    systemd.tmpfiles.rules = [
-      "d ${stateDir} 0700 root root - -"
-      "d /var/lib/kubelet-actual-pilot 0700 root root - -"
-      "d /etc/rancher/k3s-actual-pilot 0700 root root - -"
-      "d /flash/enc/vms/kubevirt-pilot 0700 root root - -"
-      "d /flash/enc/vms/kubevirt-pilot/actual 0700 root root - -"
-      "d /flash/enc/vms/kubevirt-pilot/actual/root 0700 root root - -"
-      "d /flash/enc/vms/kubevirt-pilot/actual/data 0700 root root - -"
-    ];
+      services = {
+        k3s = {
+          unitConfig.RequiresMountsFor = [ "/flash/enc/vms" ];
+          requires = [ "actual-pilot-firewall.service" ];
+          after = [ "actual-pilot-firewall.service" ];
+          # These runtime sockets are upstream-global even with a custom data-dir.
+          # Refuse a first start while another/legacy runtime owns them; never clean
+          # up someone else's containerd, Flannel, or old cluster state.
+          preStart = ''
+            ${pkgs.util-linux}/bin/mountpoint -q /flash/enc/vms || {
+              echo "Actual pilot: /flash/enc/vms must be mounted before starting" >&2
+              exit 1
+            }
+            ${python}/bin/python ${./scripts/actual_pilot_preflight.py} ${preflightPaths}
+          '';
+        };
 
-    systemd.services.k3s = {
-      unitConfig.RequiresMountsFor = [ "/flash/enc/vms" ];
-      requires = [ "actual-pilot-firewall.service" ];
-      after = [ "actual-pilot-firewall.service" ];
-      # These runtime sockets are upstream-global even with a custom data-dir.
-      # Refuse a first start while another/legacy runtime owns them; never clean
-      # up someone else's containerd, Flannel, or old cluster state.
-      preStart = ''
-        ${pkgs.util-linux}/bin/mountpoint -q /flash/enc/vms || {
-          echo "Actual pilot: /flash/enc/vms must be mounted before starting" >&2
-          exit 1
-        }
-        ${python}/bin/python ${./scripts/actual_pilot_preflight.py} ${preflightPaths}
-      '';
-    };
+        # Filter after destination NAT, before Tailscale's broad INPUT ACCEPT.
+        # This also covers the API ClusterIP; fib LOCAL excludes routed traffic.
+        actual-pilot-firewall = {
+          description = "Private Actual pilot control-plane ingress guard";
+          wantedBy = [ "multi-user.target" ];
+          before = [ "k3s.service" ];
+          after = [ "firewall.service" ];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = "${pkgs.nftables}/bin/nft --file ${firewallRules}";
+          };
+        };
 
-    # Filter after destination NAT, before Tailscale's broad INPUT ACCEPT.
-    # This also covers the API ClusterIP; fib LOCAL excludes routed traffic.
-    systemd.services.actual-pilot-firewall = {
-      description = "Private Actual pilot control-plane ingress guard";
-      wantedBy = [ "multi-user.target" ];
-      before = [ "k3s.service" ];
-      after = [ "firewall.service" ];
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        ExecStart = "${pkgs.nftables}/bin/nft --file ${firewallRules}";
-      };
-    };
-
-    systemd.services.actual-pilot-bootstrap = {
-      description = "Seed missing Flux objects for the private Actual pilot";
-      after = [ "k3s.service" ];
-      requires = [ "k3s.service" ];
-      wantedBy = [ "multi-user.target" ];
-      path = [ pkgs.kubectl ];
-      environment.KUBECONFIG = kubeconfig;
-      startLimitIntervalSec = 900;
-      startLimitBurst = 3;
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = "${python}/bin/python ${./scripts/actual_pilot_bootstrap.py} ${fluxComponents} ${sync}";
-        TimeoutStartSec = 900;
-        Restart = "on-failure";
-        RestartSec = 30;
-        CacheDirectory = "actual-pilot";
-        UMask = "0077";
+        actual-pilot-bootstrap = {
+          description = "Seed missing Flux objects for the private Actual pilot";
+          after = [ "k3s.service" ];
+          requires = [ "k3s.service" ];
+          wantedBy = [ "multi-user.target" ];
+          path = [ pkgs.kubectl ];
+          environment.KUBECONFIG = kubeconfig;
+          startLimitIntervalSec = 900;
+          startLimitBurst = 3;
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${python}/bin/python ${./scripts/actual_pilot_bootstrap.py} ${fluxComponents} ${sync}";
+            TimeoutStartSec = 900;
+            Restart = "on-failure";
+            RestartSec = 30;
+            CacheDirectory = "actual-pilot";
+            UMask = "0077";
+          };
+        };
       };
     };
   };

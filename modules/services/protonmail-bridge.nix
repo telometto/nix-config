@@ -9,7 +9,7 @@ let
 
   initScript = import ../../lib/protonmail-bridge-init.nix {
     inherit lib pkgs;
-    stateDir = cfg.stateDir;
+    inherit (cfg) stateDir;
   };
 in
 {
