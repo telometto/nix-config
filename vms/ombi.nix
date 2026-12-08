@@ -5,31 +5,18 @@ in
 {
   imports = [
     ./base.nix
-    ../modules/services/ombi.nix
-    (import ./mkMicrovmConfig.nix (
-      reg
-      // {
-        volumes = [
-          {
-            mountPoint = "/var/lib/ombi";
-            image = "ombi-state.img";
-            size = 10240;
-          }
-        ];
-      }
-    ))
+    (import ./mkMicrovmConfig.nix reg)
   ];
 
+  microvmServices.ombi.enable = true;
+  microvmServices.volumes.ombi.image = "ombi-state.img";
   networking.firewall.allowedTCPPorts = [ reg.port ];
 
-  systemd.tmpfiles.rules = [
-    "d /var/lib/ombi 0700 ombi ombi -"
-  ];
-
-  sys.services.ombi = {
-    enable = true;
+  services.ombi = {
     inherit (reg) port;
     dataDir = "/var/lib/ombi";
-    reverseProxy.enable = false;
+    openFirewall = false;
   };
+
+  systemd.tmpfiles.rules = [ "d /var/lib/ombi 0700 ombi ombi -" ];
 }
