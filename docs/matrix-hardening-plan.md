@@ -697,26 +697,32 @@ waiver does not remove future OIDC observation or activation requirements.
 Someday / Candidate. Matrix backup/restore does not block other roadmap work.
 The source-side Matrix backup is declared alongside the existing Immich job,
 but repository provisioning and restore verification remain uncompleted.
-If this work is prioritized, move the common mechanism into a reusable module,
-tentatively
-`modules/virtualisation/microvm-offsite-backup.nix`.
+The reusable source extraction is now prepared in
+[`modules/services/microvm-borgbackup.nix`](../modules/services/microvm-borgbackup.nix),
+with [public failure fixtures and operational limits](microvm-borgbackup.md).
+This does not close the real archive/restore gate.
 
 ### Module boundary
 
-Expose a small `sys.virtualisation.microvm.offsiteBackup.jobs.<name>` interface
-containing only caller-owned facts:
+The `sys.services.microvmBorgbackup.jobs.<name>` interface accepts only
+caller-owned facts:
 
-- logical MicroVM instance;
-- authoritative volume contract;
+- exact MicroVM instance name, with at most one enabled job per VM;
+- exact ZFS dataset and state-directory mountpoint;
+- job-owned snapshot name, defaulting to the job name;
+- required/optional image names from the authoritative volume contract and
+  selected-image or whole-directory archive mode;
 - Borg repository and archive name;
 - staggered schedule;
 - SSH key, pinned known-hosts, and passphrase file paths;
-- remote Borg executable and optional existing Pushover integration.
+- optional existing Pushover failure unit. The compiler retains the existing
+  `borg14` remote executable for both callers.
 
-The module should derive and own:
+The module and shared compiler derive and own:
 
-- the `microvm@<name>-vm.service` relationship;
-- the ZFS dataset, temporary snapshot name, and read-only image paths;
+- the `microvm@<vmName>.service` relationship;
+- the snapshot reference and read-only image paths from the caller's dataset,
+  mountpoint, snapshot name and image names;
 - credential ownership/mode preflight;
 - repository preflight before stopping a VM;
 - stop, snapshot, image validation, immediate restart, and active-state check;
@@ -728,10 +734,10 @@ Do not expose shell fragments as the caller interface.
 
 ### Immich migration and Matrix caller
 
-- [ ] Move the existing Immich job onto the module without changing its
+- [x] Move the existing Immich job onto the module without changing its
   repository, schedule, archive name, credentials, volumes, failure behavior,
   or runbook contract.
-- [ ] Add focused evaluation/tests comparing the generated Immich job and its
+- [x] Add focused evaluation/tests comparing the generated Immich job and its
   safety assertions before and after extraction.
 - [x] Extract Matrix's volumes into an authoritative storage contract analogous
   to [`vms/immich-storage.nix`](../vms/immich-storage.nix).

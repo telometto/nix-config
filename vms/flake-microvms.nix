@@ -6,64 +6,60 @@
   ...
 }:
 let
-  inherit (inputs) nixpkgs;
-  microvmModule = inputs.microvm.nixosModules.microvm;
 
   fromInputsOverlays = {
     imports = [ ../modules/core/overlays.nix ];
 
     sys.overlays.fromInputs = {
       nixpkgs-unstable = [
-        "gitea"
-        "firefly-iii"
-        "firefly-iii-data-importer"
-        "pocket-id"
-        "seerr"
-        "jellyfin"
-        "jellyfin-web"
-        "jellyfin-ffmpeg"
+        "qbittorrent-nox" # TODO: temporary; until 5.3.1 gets into stable
+        #     "firefly-iii"
+        #     "firefly-iii-data-importer"
+        #     "pocket-id"
+        #     "seerr"
+        #     "jellyfin"
+        #     "jellyfin-web"
+        #     "jellyfin-ffmpeg"
       ];
 
-      nixpkgs-master = [
-        "immich"
-        "immich-cli"
-        "immich-machine-learning"
-      ];
+      #   nixpkgs-master = [
+      #     "immich"
+      #     "immich-cli"
+      #     "immich-machine-learning"
+      #   ];
     };
   };
 
-  /*
-    paperlessBuildWorkaround = {
-      nixpkgs.overlays = [
-        (_final: prev: {
-          "paperless-ngx" = prev."paperless-ngx".overrideAttrs (_old: {
-            doCheck = false;
-            doInstallCheck = false;
-          });
-        })
-      ];
-    };
-  */
+  # paperlessBuildWorkaround = {
+  #   nixpkgs.overlays = [
+  #     (_final: prev: {
+  #       "paperless-ngx" = prev."paperless-ngx".overrideAttrs (_old: {
+  #         doCheck = false;
+  #         doInstallCheck = false;
+  #       });
+  #     })
+  #   ];
+  # };
 
   mkMicrovm =
     modules:
-    nixpkgs.lib.nixosSystem {
-      inherit system;
-      modules = [
-        fromInputsOverlays
-        # ../modules/core/nixpkgs-module-overrides.nix
-        microvmModule
-      ]
-      ++ modules;
-
+    let
       specialArgs = {
-        inherit inputs system VARS;
+        inherit
+          inputs
+          system
+          VARS
+          ;
         inherit consts;
         jellyfinSettings = import ./jellyfin-settings.nix;
       };
+    in
+    inputs.nix-microvms.lib.mkMicrovm {
+      inherit inputs system specialArgs;
+      modules = [ fromInputsOverlays ] ++ modules;
     };
 in
-{
+import ./validate-vm-outputs.nix (import ./vm-registry.nix { inherit consts; }) {
   adguard-vm = mkMicrovm [
     ./adguard.nix
   ];

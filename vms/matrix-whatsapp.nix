@@ -171,8 +171,9 @@ in
 
   services = {
     mautrix-whatsapp = {
-      # Keep the integration opt-in until private SOPS values, backup evidence,
-      # and interactive-login acceptance have been completed.
+      # The reusable guest default stays opt-in. The production Matrix output
+      # already enables it; provisioning/live acceptance must be checked before
+      # deployment. Optional R-04 backup work is not an activation prerequisite.
       enable = lib.mkDefault false;
       # libolm is deprecated upstream. The locked mautrix-whatsapp package's
       # available non-libolm backend is goolm; keep this explicit until the

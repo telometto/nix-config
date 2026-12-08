@@ -39,6 +39,8 @@ flowchart LR
     end
 ```
 
+- [deployment-provenance.md](deployment-provenance.md) — Deployment receipt contract, immutable container images and acceptance gates.
+
 ### Available Documentation
 
 #### Tutorials
@@ -79,6 +81,12 @@ flowchart LR
   Password, SSH key, SOPS recipient, and service secret lifecycle policy
 - [roadmap.md](roadmap.md) —
   Curated repo-wide initiatives, priorities, dependencies, relevant paths, and planning links
+- [persistence-recovery-design.md](persistence-recovery-design.md) — R-14 source persistence manifest, recovery objectives and disposable acceptance design
+- [downloader-hardening.md](downloader-hardening.md) — R-13 downloader sandboxes, administrative authority, exceptions and acceptance
+- [controlled-deployment.md](controlled-deployment.md) — Pinned deploy-rs preparation, R-09 records, CI boundaries and R-12 acceptance decisions
+- [host-ingress.md](host-ingress.md) — Disabled dual-family host guards, source inventory and R-07 access decisions
+- [execution-audit.md](execution-audit.md) — Disabled execution metadata collector, raw argument privacy decision, loss visibility and R-02 acceptance
+- [guest-deployment-contract.md](guest-deployment-contract.md) — R-16 ownership/contract proposal, dependency closure and extraction acceptance
 - [crowdsec-observability.md](crowdsec-observability.md) —
   Source/decision investigation, local security-event retention, bouncer reporting and health alerts
 - [crowdsec-http-detection.md](crowdsec-http-detection.md) —
@@ -126,6 +134,8 @@ flowchart LR
 - [gitea.md](gitea.md) — Operate and verify the public Gitea publication
 - [immich-backup.md](immich-backup.md) — Provision, operate, and restore the Immich offsite backup
 - [matrix-backup.md](matrix-backup.md) — Provision, operate, and restore the Matrix offsite backup
+- [identity-oidc-preparation.md](identity-oidc-preparation.md) — Prepare Gitea and MAS OIDC coexistence and runtime credentials
+- [grafana-oidc.md](grafana-oidc.md) — Prepare per-instance Grafana OIDC admission, credentials and recovery coexistence
 - [pocket-id.md](pocket-id.md) — Deploy, bootstrap, operate, and recover the Pocket ID provider
 - [immich.md](immich.md) — Provision, migrate, rotate, and recover Immich OAuth
 - [sandfly.md](sandfly.md) — Prepare dedicated Sandfly OpenSSH listeners,

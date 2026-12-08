@@ -7,7 +7,6 @@ import unittest
 from collections.abc import Iterable
 from pathlib import Path
 
-
 ROOT = Path(__file__).parents[2]
 SOURCE = ROOT / "modules" / "services" / "scripts" / "cloudflare_metrics.py"
 DASHBOARD = ROOT / "dashboards" / "host" / "blizzard" / "cloudflare-overview.json"

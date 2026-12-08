@@ -6,12 +6,12 @@ use; unsupported commands fail the test.
 """
 
 import json
-from ipaddress import ip_address, ip_network
 import os
-from pathlib import Path
 import shlex
 import subprocess
 import sys
+from ipaddress import ip_address, ip_network
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 

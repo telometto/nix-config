@@ -15,8 +15,8 @@ copy secret values into this repository.
 - `modules/` defines auto-loaded NixOS options under `sys.*`.
 - `home/` defines auto-loaded Home Manager options under `hm.*`;
   `home/overrides/` is opt-in.
-- `hosts/<hostname>/` contains auto-loaded host configuration. Register new
-  hosts in `flake.nix`.
+- `hosts/<hostname>/` contains auto-loaded host configuration. Register physical
+  hosts in `lib/physical-hosts.json`; `flake.nix` and CI consume that inventory.
 - `vms/` and `containers/` define MicroVM and Quadlet workloads; `lib/` holds
   shared helpers.
 

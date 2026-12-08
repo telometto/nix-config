@@ -95,20 +95,23 @@ in
     overlays = {
       fromInputs = {
         # nixpkgs-gnupg = [ "gnupg" ];
+
         # nixpkgs = [
         #   "pipx"
         #   "openrazer"
         # ];
+
         # nixpkgs-beta = [ "pipx" ];
+
         nixpkgs-unstable = [
           "vscode"
           "codex"
           "chatgpt"
-          "podman-desktop"
+          "ladybird"
         ];
+
         # nixpkgs-stable-small = [ "openblas" ];
       };
-
     };
 
     services = {

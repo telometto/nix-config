@@ -1,16 +1,16 @@
 """Bulk import behavior against generated media and temporary catalogues."""
 
+import errno
 import hashlib
 import importlib
 import json
 import os
-import errno
-from pathlib import Path
 import shutil
 import subprocess
 import sys
-from types import SimpleNamespace
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import beets_import_test as fixtures
@@ -229,9 +229,9 @@ class BulkTests(unittest.TestCase):
 
     def auto_task(self):
         from beets import config
-        from beets.library import Item
-        from beets.autotag import AlbumInfo, TrackInfo, Distance, Recommendation
+        from beets.autotag import AlbumInfo, Distance, Recommendation, TrackInfo
         from beets.autotag.match import AlbumMatch
+        from beets.library import Item
 
         config.clear()
         config.read(user=False)

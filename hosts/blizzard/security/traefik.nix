@@ -293,11 +293,11 @@ in
 
       serviceConfig = {
         # Copy the bouncer token into Traefik's RuntimeDirectory so the
-        # DynamicUser can read it without making the SOPS source world-readable.
-        # The directory is 0750 (only root + dynamic user), so 0444 on the copy
-        # is safe - no other user can even enter the directory.
+        # service can read it without making the SOPS source world-readable.
+        # The 0750 directory restricts the 0444 copy to root and Traefik's
+        # user/group.
         RuntimeDirectory = "traefik";
-        RuntimeDirectoryMode = "0750";
+        RuntimeDirectoryMode = lib.mkForce "0750";
         ExecStartPre = [
           # Fail service startup clearly if plugin installation is incomplete,
           # instead of starting Traefik with all protected routers broken.
