@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "recordId": "ea5828a5-9e64-493d-930d-cee962639ba7",
+  "recordedAt": "2026-12-05T12:00:00Z",
+  "result": "prepared",
+  "source": {
+    "revision": "0000000000000000000000000000000000000000",
+    "dirty": false,
+    "lockSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "outputAttribute": "nixosConfigurations.blizzard"
+  },
+  "deployer": {
+    "host": "snowfall",
+    "tool": "deploy-rs",
+    "version": "UNVERIFIED",
+    "closure": null
+  },
+  "target": {
+    "host": "blizzard",
+    "system": "x86_64-linux",
+    "currentToplevel": null,
+    "bootedToplevel": null,
+    "generation": null
+  },
+  "intended": {
+    "toplevel": "/nix/store/00000000000000000000000000000000-nixos-system-synthetic",
+    "images": []
+  },
+  "health": [],
+  "rollback": {
+    "toplevel": null,
+    "generation": null,
+    "retentionRoot": null,
+    "bootEntry": null,
+    "verifiedAt": null,
+    "trigger": null,
+    "result": "unknown",
+    "recoveryEvidenceSha256": null
+  },
+  "evidence": [],
+  "startedAt": "2026-12-05T12:00:00Z",
+  "finishedAt": null,
+  "controller": "unassigned",
+  "approvalReference": null,
+  "observedContainers": [],
+  "guests": [],
+  "retention": {
+    "owner": "operator",
+    "location": "restricted-evidence-directory",
+    "retainUntil": null,
+    "independentCopy": "unknown"
+  }
+}

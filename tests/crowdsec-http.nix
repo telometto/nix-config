@@ -13,7 +13,7 @@ let
   ];
   acquisitions = lib.filter (
     acquisition: (acquisition.labels.type or null) == "traefik"
-  ) cfg.services.crowdsec.localConfig.acquisitions;
+  ) cfg.services.crowdsec.settings.acquisitions;
   acquisition = builtins.head acquisitions;
   # Project the effective production contracts, without plugins, credentials,
   # real routes, or external certificate/provider dependencies. The runtime

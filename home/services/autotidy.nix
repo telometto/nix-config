@@ -11,7 +11,24 @@ let
   configFile = yamlFormat.generate "autotidy-config.yaml" cfg.settings;
 in
 {
-  imports = [ inputs.autotidy.homeModules.default ];
+  imports = [
+    # TODO: temporary
+    (
+      { pkgs, ... }@args:
+      # Upstream still uses deprecated platform aliases. Scope this adapter to
+      # its module until upstream switches to stdenv.hostPlatform.
+      inputs.autotidy.homeModules.default (
+        args
+        // {
+          pkgs = pkgs // {
+            stdenv = pkgs.stdenv // {
+              inherit (pkgs.stdenv.hostPlatform) isLinux isDarwin;
+            };
+          };
+        }
+      )
+    )
+  ];
 
   options.hm.services.autotidy = {
     enable = lib.mkEnableOption "autotidy file organization";

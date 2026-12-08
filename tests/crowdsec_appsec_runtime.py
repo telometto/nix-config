@@ -2,14 +2,14 @@
 
 import argparse
 import json
-from datetime import datetime, timezone
 import re
-from pathlib import Path
 import socket
 import subprocess
 import tempfile
 import time
 import urllib.request
+from datetime import UTC, datetime
+from pathlib import Path
 
 
 def free_port():
@@ -210,7 +210,7 @@ def main():
                         {"machine_id": "fixture", "password": "fixture-local-only"},
                     )["token"]
                     for expected_hours in (4, 8, 12, 16, 20, 24, 24):
-                        now = datetime.now(timezone.utc).isoformat()
+                        now = datetime.now(UTC).isoformat()
                         api(
                             "/v1/alerts",
                             [

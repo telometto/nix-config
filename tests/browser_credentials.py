@@ -5,7 +5,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-
 for name, fixture in json.loads(Path(sys.argv[1]).read_text()).items():
     script = Path(fixture["script"]).read_text()
     with tempfile.TemporaryDirectory() as directory:

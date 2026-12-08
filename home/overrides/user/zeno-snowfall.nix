@@ -34,74 +34,78 @@
     pkgs.jellyfin-desktop
     pkgs.bubblewrap
     pkgs.chatgpt
+    pkgs.gh-stack
+    pkgs.ladybird
   ]
-  ++ (with pkgs.sweethome3d; [
-    application
-    furniture-editor
-    textures-editor
-  ]);
+  /*
+    ++ (with pkgs.sweethome3d; [
+      application
+      furniture-editor
+      textures-editor
+    ])
+  */
+  ;
+
+  programs.codex = {
+    enable = true;
+    mutableSettings = true;
+
+    context = ''
+      Keep development tools from creating new visible directories directly
+      in $HOME. Check unfamiliar tools' storage defaults and use documented
+      environment variables or configuration to redirect generated files:
+
+      - Caches: $XDG_CACHE_HOME/codex/<tool>
+      - Temporary scratch work: directories created with mktemp -d
+      - Persistent configuration, data, and state: appropriate XDG directories
+
+      Preserve existing user data and project-required paths.
+    '';
+
+    # Merge preferences into $XDG_CONFIG_HOME/codex/config.toml, preserving
+    # local MCP credentials, project trust, and plugin/skill state.
+    settings = {
+      model = "gpt-6.1-sol";
+      model_reasoning_effort = "max";
+      plan_mode_reasoning_effort = "max";
+      personality = "pragmatic";
+      approvals_reviewer = "auto_review";
+      service_tier = "default";
+
+      shell_environment_policy.set = {
+        GOPATH = "${config.xdg.cacheHome}/codex/go";
+        GOMODCACHE = "${config.xdg.cacheHome}/codex/go/pkg/mod";
+        GOCACHE = "${config.xdg.cacheHome}/codex/go/build";
+      };
+
+      features = {
+        terminal_resize_reflow = true;
+        memories = true;
+        network_proxy = true;
+        mentions_v2 = true;
+        prevent_idle_sleep = true;
+        worktrees = true;
+        analytics_plan_history = true;
+        daemon_auto_start = true;
+        login_shell_package_path = true;
+      };
+
+      tui = {
+        theme = "gruvbox-dark";
+        status_line = [
+          "model-with-reasoning"
+          "context-used"
+          "five-hour-limit"
+          "weekly-limit"
+        ];
+        status_line_use_colors = true;
+        session_picker_view = "comfortable";
+      };
+    };
+  };
 
   hm = {
     programs = {
-      codex = {
-        enable = true;
-        preferXdgDirectories = false;
-        mutableSettings = true;
-
-        context = ''
-          Keep development tools from creating new visible directories directly
-          in $HOME. Check unfamiliar tools' storage defaults and use documented
-          environment variables or configuration to redirect generated files:
-
-          - Caches: $XDG_CACHE_HOME/codex/<tool>
-          - Temporary scratch work: directories created with mktemp -d
-          - Persistent configuration, data, and state: appropriate XDG directories
-
-          Preserve existing user data and project-required paths.
-        '';
-
-        # Merge these preferences into ~/.codex/config.toml while preserving
-        # local MCP credentials, project trust, and plugin/skill state.
-        settings = {
-          model = "gpt-6.1-sol";
-          model_reasoning_effort = "max";
-          plan_mode_reasoning_effort = "max";
-          personality = "pragmatic";
-          approvals_reviewer = "auto_review";
-          service_tier = "default";
-
-          shell_environment_policy.set = {
-            GOPATH = "${config.xdg.cacheHome}/codex/go";
-            GOMODCACHE = "${config.xdg.cacheHome}/codex/go/pkg/mod";
-            GOCACHE = "${config.xdg.cacheHome}/codex/go/build";
-          };
-
-          features = {
-            terminal_resize_reflow = true;
-            memories = true;
-            network_proxy = true;
-            mentions_v2 = true;
-            prevent_idle_sleep = true;
-            worktrees = true;
-            analytics_plan_history = true;
-            daemon_auto_start = true;
-            login_shell_package_path = true;
-          };
-
-          tui = {
-            theme = "gruvbox-dark";
-            status_line = [
-              "model-with-reasoning"
-              "context-used"
-              "five-hour-limit"
-              "weekly-limit"
-            ];
-            status_line_use_colors = true;
-            session_picker_view = "comfortable";
-          };
-        };
-      };
-
       development = {
         extraPackages = [
           pkgs.vscode

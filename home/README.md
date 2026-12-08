@@ -16,7 +16,7 @@ NixOS module, building user configurations automatically for enabled users.
 | [accounts/](accounts/) | PIM account definitions | `hm.accounts.email.enable`, `hm.accounts.calendar.enable` |
 | [desktop/](desktop/) | Desktop environment integration | `hm.desktop.gnome.enable`, `hm.desktop.kde.enable` |
 | [files/](files/) | Managed dotfiles and themes | File management, Vesktop themes |
-| [programs/](programs/) | User applications | `hm.programs.terminal.enable`, `hm.programs.browsers.enable`, opt-in `hm.programs.gitea.enable` and `hm.programs.codex.enable` |
+| [programs/](programs/) | User applications | `hm.programs.terminal.enable`, `hm.programs.browsers.enable`, opt-in `hm.programs.gitea.enable` |
 | [security/](security/) | User-level SOPS secrets | `hm.security.sops.*` |
 | [services/](services/) | User services | `hm.services.gpgAgent.enable`, `hm.services.sshAgent.enable` |
 | [overrides/](overrides/) | Per-role, per-host, and per-user overrides | Not auto-loaded — see Override System |
@@ -34,57 +34,60 @@ template option's `path` value rather than reconstructing this path.
 
 ### Codex
 
-[programs/codex.nix](programs/codex.nix) provides opt-in
-`hm.programs.codex.enable`. Its settings, package, profiles, context,
-contextOverride, hooks, plugins, marketplaces, skills, rules, mutableSettings,
-and enableMcpIntegration options alias the corresponding
-[`programs.codex` options](https://github.com/nix-community/home-manager/blob/master/modules/programs/codex/options.nix).
+Codex uses the native Home Manager
+[`programs.codex` options](https://github.com/nix-community/home-manager/blob/release-26.11/modules/programs/codex/options.nix)
+from `hm-stable`. It is enabled for `zeno` on `snowfall` in the
+[user-and-host override](overrides/user/zeno-snowfall.nix). Settings, profiles,
+context, hooks, plugins, marketplaces, skills, rules and MCP integration use
+that upstream namespace directly. The Codex package comes from the host's
+`pkgs`, including any configured package overlay.
 
-The module replaces only the stable Codex module with the locked `hm-master`
-version and supplies its two configuration merge/cleanup helpers locally.
-The [scoped merger repair](../lib/codex-generators.nix) preserves existing
-ownership and access ACLs during mutable replacement. The adapter guards both
-plugin cleanup paths during dry runs and places them after the write boundary.
-Preserving access controls must succeed before a replacement is installed;
-otherwise activation stops without replacing the original configuration.
-Other Home Manager modules continue using `hm-stable`. The Codex package
-comes from the host's `pkgs`, including any configured package overlay.
+The auto-loaded [Codex module](programs/codex.nix) supplies a
+[scoped merger repair](../lib/codex-generators.nix) to preserve an existing
+mutable configuration's ownership, mode and access ACL. Preservation failures
+stop activation before replacing the original file. The repair also checks for
+concurrent ownership and ACL changes. Other Home Manager programs keep their
+upstream merger. The repair checks its upstream script anchors and fails
+visibly when a Home Manager update requires review.
 
-Codex is enabled for `zeno` on `snowfall` in the user-and-host override.
-`hm.programs.codex.preferXdgDirectories = false` retains `~/.codex` for
-configuration, authentication, sessions, and installed skills/plugins while
-other programs keep the shared XDG preference. New installations default to
-`home.preferXdgDirectories`; when enabled, Home Manager sets `CODEX_HOME` to
-`$XDG_CONFIG_HOME/codex`.
+The shared `home.preferXdgDirectories` option controls Codex's directory.
+With the repository's enabled XDG preference, Home Manager sets `CODEX_HOME`
+to `$XDG_CONFIG_HOME/codex`; disabling that shared preference uses `~/.codex`
+and also affects other programs. The former `hm.programs.codex.*` aliases and
+per-Codex directory override have been removed. Existing authentication,
+sessions, skills and plugins are not moved between these directories
+automatically.
 
-`mutableSettings = true` merges declared preferences into the existing writable
-`config.toml` during activation. Close Codex and editors that can write this
-file, and pause any configuration-writing automation before activation. The
-pinned merger checks for conflicts but does not lock out other writers:
-concurrent changes can abort activation or be lost between its final check
-and file replacement. With writers quiesced, declared values win and
+`programs.codex.mutableSettings = true` merges declared preferences into the
+existing writable `config.toml` during activation. Close Codex and editors that
+can write this file, and pause configuration-writing automation before
+activation. The merger checks for conflicts but does not lock out other
+writers: concurrent changes can abort activation or be lost between its final
+check and file replacement. With writers quiesced, declared values win and
 undeclared MCP credentials, project trust, and plugin/skill choices remain.
 Declaring an MCP transport intentionally removes incompatible fields for that
 server: a stdio `command` removes HTTP credentials and URL fields, while a
 `url` removes stdio command, argument, working-directory, and environment fields.
 Removing a declared setting does not remove it from that file; clear it locally
-if needed. Keep tokens and
-other secret values out of `settings` and all repository files. Authentication
-and existing MCP credentials remain local runtime state.
+if needed. Keep tokens and other secret values out of `settings` and all
+repository files. Authentication and existing MCP credentials remain local
+runtime state.
 
-The public-only compatibility fixture at
-[tests/codex-adapter.nix](../tests/codex-adapter.nix) checks the stable/master
-module boundary, directory choices, optional aliases, and disabled behavior
-without opening a user's configuration. Re-evaluate it after updating either
-Home Manager input; its header documents the command.
-The `codex-adapter` flake check evaluates all six cases and runs generated
-activation blocks against temporary fixtures for merge permissions, transport
-changes, symlinks, error handling, and static/derived plugin dry runs. ACL tests
-require a filesystem with POSIX ACL support; the secondary-group test requires
-a supplementary group and can be rerun outside the Nix build sandbox:
+The [Codex mutable-settings check](../tests/codex-mutable-settings.nix) evaluates
+native XDG, legacy-directory, immutable and disabled configurations, then runs
+generated activation blocks against temporary public fixtures. Its
+[activation tests](../tests/codex_activation.py) cover permission and ACL
+preservation, concurrent ACL changes, transport changes, symlinks, dry runs and
+failure handling without opening a user's configuration. The Nix file's
+header gives a build command using only public inputs; the deployment flake
+check is `checks.x86_64-linux.codex-mutable-settings`.
+
+ACL tests require a filesystem with POSIX ACL support. The supplementary-group
+case is skipped when the build user has no supplementary group; rerun it
+outside the Nix build sandbox with:
 
 ```bash
-fixture=$(nix build --no-link --print-out-paths .#checks.x86_64-linux.codex-adapter.manifest)
+fixture=$(nix build --no-link --print-out-paths .#checks.x86_64-linux.codex-mutable-settings.manifest)
 nix shell nixpkgs#acl nixpkgs#bash nixpkgs#python3 --command python3 tests/codex_activation.py "$fixture"
 ```
 

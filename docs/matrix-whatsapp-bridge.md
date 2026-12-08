@@ -1,13 +1,14 @@
 # Matrix–WhatsApp bridge
 
-> Status: declarative pre-login wiring is implemented but disabled by default.
-> Enabling it requires the private SOPS values and explicit runtime acceptance.
+> Status: production source explicitly enables the bridge. The reusable module
+> defaults to false; that default does not describe the production output.
+> Deployment, private provisioning and runtime/login acceptance remain unverified.
 > Matrix backup/restore is optional under R-04. This does not authorize a deployment, a
 > WhatsApp login, or a change to `nix-secrets`.
 >
-> Last reviewed: 2026-10-12
+> Last reviewed: 2026-12-05
 
-This document describes the planned and opt-in addition of
+This document describes the source-enabled, operationally unverified addition of
 [`mautrix-whatsapp`](https://github.com/mautrix/whatsapp) to the Matrix
 deployment. The bridge is a separate Go process that connects
 WhatsApp Web to Matrix through the Matrix Application Service API; it is not a
@@ -234,9 +235,9 @@ an important account.
    `services.mautrix-whatsapp` module and package. The implementation records
    its registration path, data directory, service user, database behavior,
    ffmpeg/LottieConverter closure, and hardening compatibility exception.
-1. **Complete declaratively, not activated:** keep the bridge disabled by
-   default. An explicitly approved VM override may enable it after private
-   secret provisioning and the relevant live checks, with a `127.0.0.1:29318`
+1. **Complete in production source; activation unverified:** the Matrix output
+   already sets `services.mautrix-whatsapp.enable = true`. Review private
+   provisioning and live gates before deploying this output, with a `127.0.0.1:29318`
    listener and a separate
    `/var/lib/mautrix-whatsapp` state image. The port is absent from the host
    registry, MicroVM port forwards, Nginx, Traefik, and Cloudflare routes.
@@ -257,22 +258,23 @@ an important account.
 
 ### Pre-login registration and recovery procedure
 
-Before any activation, explicitly enable the bridge, provision the seven named
-SOPS values in the private secrets flake, and confirm that the derived Matrix
-administrator is the intended account. The VM defaults to
-`services.mautrix-whatsapp.enable = false`; enabling it must be an explicit
-deployment override after the gates above. The guest override belongs in the
-`matrix-synapse-vm` module list in `vms/flake-microvms.nix`, not in the
-Blizzard VM registry (which only controls whether the guest exists):
+Before any Matrix activation, verify the seven named SOPS declarations through
+the normal private provisioning process and confirm the derived Matrix
+administrator is intended. No private values were inspected for this review.
+The reusable module's default false is explicitly overridden to true in the
+production `matrix-synapse-vm` module list in `vms/flake-microvms.nix`:
 
 ```nix
-matrix-synapse-vm = mkMicrovm [
-  ./matrix-synapse.nix
-  { services.mautrix-whatsapp.enable = true; }
-];
+{ services.mautrix-whatsapp.enable = true; }
 ```
 
-Keep that final module out of the production list until the gates above pass.
+This override is already present; do not add a duplicate. Synapse requires
+the registration gate while enabled, so missing bridge prerequisites can
+prevent Synapse startup on the next deployment. The existing R-03 acceptance
+does not prove bridge readiness. If provisioning cannot be completed, the
+operator must choose a separate reviewed temporary bridge disablement or
+complete provisioning before deploying Matrix; this change chooses neither.
+
 The first enabled boot must show all of these units healthy before any login:
 
 ```text
@@ -306,6 +308,65 @@ validation.
 
 ## Acceptance gates
 
+### Disposable systemd fixture and its limits
+
+The public `matrix-whatsapp-lifecycle` check boots a disposable NixOS system
+with the actual guest module, real PostgreSQL and real-package appservice
+registration generation. All credentials and the provider domain are public
+synthetic fixtures. Synapse and the running bridge are minimal registration
+consumers; the bridge fixture checks PostgreSQL authentication and writes
+bridge-owned state. It never connects to WhatsApp or implements Matrix traffic.
+
+The fixture exercises first boot, registration read permissions, missing
+environment failure before both consumers, coordinated password/registration
+rotation, rejection of invalid database credentials, PostgreSQL restart and
+automatic crash recovery (new process and registration), and data persistence
+after reboot. A per-invocation marker proves the synthetic bridge passed its
+checks; Type=simple activation alone is not fixture readiness.
+It preserves the actual unit ordering, registration/database scripts and
+service hardening. It does not establish Matrix/MAS protocol compatibility,
+linked-device or cryptographic-state recovery, real egress filtering or live
+health. Those remain the gates below. Optional offsite restoration stays R-04.
+
+The disposable system/driver build and Python type/lint checks pass locally.
+The complete fixture also passed on the KVM CI runner at source revision
+`1a1c73954a023c4eb5269c7b18034cb49659d16e` on 2026-12-05
+([passing Flake Check](https://github.com/telometto/nix-config/actions/runs/47466823356)).
+Independent fault scenarios reset all participants' start-limit histories
+between scenarios; production limits and within-scenario recovery are retained.
+This covers the synthetic lifecycle, including real PostgreSQL restart/crash
+recovery and reboot persistence. It does not establish the live acceptance below.
+`/dev/kvm` remains unavailable locally; a driver build alone is not a VM test.
+
+### Appservice tokens and cryptographic recovery
+
+The pinned real-package registration test verifies that generated AS/HS
+tokens differ from the input SOPS placeholders. The generator's resulting
+tokens are copied into the runtime bridge configuration and the same
+registration consumed by Synapse. Updating a SOPS appservice-token value
+triggers coordinated regeneration; it does not directly install that literal
+value as the active AS/HS token. Treat the runtime config and registration as
+one generated pair and never recover them independently.
+
+The encryption pickle key is a different boundary: it protects persisted
+cryptographic state. A normal database-password/token rotation test does not
+prove that replacing this key preserves existing encrypted state. Retain the
+matching original key with recovery material; a restore must pair it with the
+appropriate database and bridge state. Do not rotate, delete or reset it as
+an ordinary password repair. If the original key is lost, plan and approve
+the explicit state-loss, relinking and encrypted-history consequences before
+any reset. No key value or recovery bundle is inspected here.
+
+### Operator decisions and live acceptance
+
+| Question | Source / review boundary |
+| --- | --- |
+| Are the intended production bridge prerequisites already provisioned, or is a separate temporary disablement needed before Matrix's next deployment? | Production enablement is confirmed in source; private/live state was not inspected |
+| Which WhatsApp account/phone and intended Matrix administrator may be used for login and recovery acceptance? | No QR/pairing login, provider operation or account action is performed by this change |
+
+The fixture and documentation prepare acceptance; they do not approve these
+operator actions. Complete the following checks on an authorized target:
+
 - The bridge binds only on loopback and has no public Traefik, Cloudflare, Nginx,
   or host-forward route.
 - Synapse starts with the registration file, and a registration change has a
@@ -328,8 +389,8 @@ validation.
 
 Current status: the declarative listener, optional state/database wiring,
 registration gate, least-privilege secret paths, permission policy, static
-contract test, Matrix backup job, and backup runbook are present. The bridge is
-disabled by default. The R-03 prerequisite is complete. Private secret
+contract test, Matrix backup job, and backup runbook are present. Production
+source enables the bridge. The R-03 prerequisite is complete. Private secret
 provisioning, live service checks, and interactive login remain incomplete;
 repository/restore evidence is an optional R-04 follow-up.
 

@@ -1,8 +1,7 @@
 import os
-from pathlib import Path
 import sys
 import tempfile
-
+from pathlib import Path
 
 path = Path(sys.argv[1])
 server = sys.argv[2]
