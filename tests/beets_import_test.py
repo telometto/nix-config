@@ -1,20 +1,19 @@
 """Exercise guided imports using generated audio; never access a real collection."""
 
 import hashlib
-from contextlib import closing
 import importlib
 import json
 import os
-from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
-import struct
 import tempfile
 import unittest
 import zlib
+from contextlib import closing
+from pathlib import Path
 from unittest.mock import patch
-
 
 HELPER = Path(__file__).resolve().parents[1] / "home/programs/beets-import"
 sys.path.insert(0, str(HELPER))
@@ -182,7 +181,7 @@ class ImportTests(unittest.TestCase):
         return module.Approval(record.sha256, fields, "album" if as_album else None)
 
     def rich_metadata(self, path):
-        from mediafile import MediaFile, Image, ImageType
+        from mediafile import Image, ImageType, MediaFile
         from mutagen.id3 import POPM, TXXX
 
         def chunk(kind, data):
@@ -924,6 +923,7 @@ class ImportTests(unittest.TestCase):
     def test_approved_edition_survives_in_file_metadata(self):
         metadata = self.metadata_implementation()
         from dataclasses import replace
+
         from mediafile import MediaFile
 
         record = self.implementation().stage_inputs([self.audio()], self.job)[0]

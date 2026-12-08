@@ -1,8 +1,8 @@
 """Conservative automatic approval; a native recommendation is not a probability."""
 
-import uuid
 import math
 import re
+import uuid
 
 from beets.autotag import Recommendation
 
@@ -42,7 +42,7 @@ def version_cue(value):
             r"|\b(?:live|studio)\s+(?:at|from|in|recording|version|session)\b"
             r"|\b(?:live|studio)\s*(?:[)\]]|$)",
             value,
-            re.I,
+            re.IGNORECASE,
         )
     )
 
