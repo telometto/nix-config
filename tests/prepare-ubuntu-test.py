@@ -5,14 +5,13 @@ path if it is not on PATH. No daemon, account, package or firewall is changed.
 """
 
 import os
-from pathlib import Path
 import re
 import shlex
 import shutil
 import subprocess
 import tempfile
 import unittest
-
+from pathlib import Path
 
 SCRIPT = (Path(__file__).resolve().parents[1] / "prepare-ubuntu.sh").read_text()
 SSHD = os.environ.get("SSHD") or shutil.which("sshd")
@@ -20,7 +19,9 @@ KEYGEN = shutil.which("ssh-keygen")
 
 
 def function(name):
-    match = re.search(rf"^{name}\(\) [{{(]\n.*?^[}})]$", SCRIPT, re.M | re.S)
+    match = re.search(
+        rf"^{name}\(\) [{{(]\n.*?^[}})]$", SCRIPT, re.MULTILINE | re.DOTALL
+    )
     if not match:
         raise AssertionError(f"Missing script helper: {name}")
     return match.group()

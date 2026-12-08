@@ -1,8 +1,8 @@
 """Validate OpenSSH's effective scan settings and the dedicated key file."""
 
-from pathlib import Path
 import json
 import sys
+from pathlib import Path
 
 
 def main(effective_path, keys_path, target, scanner, port, declared_keys_path):

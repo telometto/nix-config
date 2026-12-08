@@ -1,0 +1,10 @@
+# Keep diagnostics from nix fmt compact.
+output-format = "concise"
+
+[lint]
+# Keep the pre-0.16 defaults explicit so Ruff upgrades do not expand our policy.
+select = ["E4", "E7", "E9", "F"]
+
+[lint.per-file-ignores]
+# This test adds the archive source directory to sys.path before importing it.
+"tests/security_log_archive_test.py" = ["E402"]

@@ -6,7 +6,7 @@ import json
 import tempfile
 import unittest
 from contextlib import closing, redirect_stdout
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -176,7 +176,7 @@ class Observability(unittest.TestCase):
             {
                 "id": identity,
                 "start_at": datetime.fromtimestamp(
-                    800 if identity < 600 else 950, timezone.utc
+                    800 if identity < 600 else 950, UTC
                 ).isoformat(),
                 "meta": [{"key": "target_uri", "value": "//[?SECRET"}],
             }
