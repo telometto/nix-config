@@ -243,14 +243,18 @@ in
       calendar = {
         enable = true;
         basePath = "${config.xdg.dataHome}/calendars";
-        accounts = lib.mapAttrs (_: account: {
+        accounts = lib.mapAttrs (name: account: {
           inherit (account) primary;
           remote = {
             type = "caldav";
             url = "https://apidata.googleusercontent.com/caldav/v2/${lib.escapeURL account.address}/events";
             userName = account.address;
           };
-          extraConfig = { inherit thunderbird; };
+          extraConfig.thunderbird = thunderbird // {
+            settings = id: {
+              "calendar.registry.calendar_${id}.imip.identity.key" = "id_${builtins.hashString "sha256" name}";
+            };
+          };
         }) (lib.filterAttrs (_: account: account.calendar) google);
       };
       contact = {

@@ -75,6 +75,15 @@ let
       protonBridge.enable = true;
     };
   };
+  twoGoogleAccounts = make {
+    hm.accounts.online = {
+      enable = true;
+      accounts = lib.getAttrs [
+        "gmail-1"
+        "gmail-2"
+      ] inventory;
+    };
+  };
   disabled = make { };
   incomplete = make {
     hm.accounts.online = {
@@ -119,6 +128,14 @@ let
   googleId = builtins.hashString "sha256" "gmail-1";
   invalid = cfg: lib.any (a: !a.assertion) cfg.assertions;
   hasPackage = name: cfg: lib.any (p: lib.getName p == name) cfg.home.packages;
+  calendarHasMatchingMailIdentity =
+    cfg: name:
+    let
+      id = builtins.hashString "sha256" name;
+      prefs = cfg.home.file.".thunderbird/online-accounts/user.js".text;
+    in
+    lib.hasInfix ''user_pref("calendar.registry.calendar_${id}.imip.identity.key", "id_${id}");'' prefs
+    && lib.hasInfix ''user_pref("mail.identity.id_${id}.useremail", "${cfg.accounts.email.accounts.${name}.address}");'' prefs;
   cases = {
     validConfiguration = !invalid enabled;
     requestedInventory = builtins.length (lib.attrNames enabled.accounts.email.accounts) == 9;
@@ -128,6 +145,22 @@ let
     googleCalDav =
       enabled.accounts.calendar.accounts.gmail-1.remote.url
       == "https://apidata.googleusercontent.com/caldav/v2/gmail-1%2Bfixture%40example.invalid/events";
+    googleCalendarIdentities =
+      !invalid twoGoogleAccounts
+      && lib.all (calendarHasMatchingMailIdentity twoGoogleAccounts) [
+        "gmail-1"
+        "gmail-2"
+      ];
+    googleCalendarIdentitiesWithMicrosoftDefault =
+      !invalid explicitPrimary
+      &&
+        lib.hasInfix
+          ''user_pref("mail.accountmanager.defaultaccount", "account_${builtins.hashString "sha256" "microsoft-work"}");''
+          explicitPrimary.home.file.".thunderbird/online-accounts/user.js".text
+      && lib.all (calendarHasMatchingMailIdentity explicitPrimary) [
+        "gmail-1"
+        "gmail-2"
+      ];
     googleCardDav =
       enabled.accounts.contact.accounts.gmail-1.remote.url == inventory.gmail-1.carddavUrl;
     cardDavRequiresDiscovery =

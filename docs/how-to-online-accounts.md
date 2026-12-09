@@ -72,7 +72,17 @@ that slot from generated settings; previously used slots require the
 a Microsoft work login differs from the mailbox address. With no explicit
 primary, the first configured label becomes the default sending account.
 
-Google primary calendars are configured automatically. Address-book collection
+Declare mailboxes for this managed profile in the inventory. While any declared
+mailbox remains, Home Manager reapplies the declared mail-account and SMTP-server
+lists at every startup. A mailbox added only through Thunderbird's UI can
+disappear from the active account list on reopening; this does not mean its
+local mail files or remote data were deleted. Use an ordinary Thunderbird
+profile for mailboxes managed only through the UI. Manually added calendars
+and address books use separate registrations and can coexist in this profile.
+
+Google primary calendars are configured automatically. The module binds each
+calendar's invitation identity to its matching Gmail mailbox, independently of
+the default sending account. Address-book collection
 URLs must be discovered first, as required by [Google's CardDAV guide](https://developers.google.com/people/carddav).
 For a new Gmail account, use Thunderbird's **Address Book → New Address Book →
 Add CardDAV Address Book**, enter its address and use
@@ -110,7 +120,7 @@ applying the declaration change**:
 
 1. Open **Thunderbird (Online Accounts)** with the current declarations still
    applied. Identify only the entries being retired by their inventory label
-   and address or remote URL. Leave unrelated accounts, manually added
+   and address or remote URL. Leave other declared mailboxes and unrelated
    calendars and address books alone.
 
 1. Remove the selected registrations:
@@ -142,8 +152,9 @@ applying the declaration change**:
    while Thunderbird remains closed.
 
 1. Reopen the managed profile and verify the selected registrations are gone,
-   unrelated entries remain, and the remote data and local mail files are
-   intact. To restore a managed entry later, re-enable its declaration using
+   other declared mailboxes and unrelated calendars/address books remain,
+   and the remote data and local mail files are intact. To restore a managed
+   entry later, re-enable its declaration using
    the same stable label, apply the configuration while Thunderbird is closed,
    and reopen it. Provider sign-in may be required again.
 
