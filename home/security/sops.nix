@@ -8,6 +8,8 @@ let
   cfg = config.hm.security.sops;
 in
 {
+  imports = [ (inputs.nix-secrets.homeManagerModules.sopsFileRouting or { }) ];
+
   options.hm.security.sops = {
     enable = lib.mkEnableOption "SOPS secrets management for home-manager";
 
