@@ -1,6 +1,9 @@
 { inputs, ... }:
 {
-  imports = [ inputs.sops-nix.nixosModules.sops ];
+  imports = [
+    inputs.sops-nix.nixosModules.sops
+    (inputs.nix-secrets.nixosModules.sopsFileRouting or { })
+  ];
 
   sops = {
     defaultSopsFile = inputs.nix-secrets.secrets.secretsFile;
