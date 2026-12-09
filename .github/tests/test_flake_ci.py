@@ -101,6 +101,49 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(plan["evaluate"])
         self.assertFalse(plan["lifecycle"])
 
+    def test_mapped_nix_changes_evaluate_only_selected_check_dependencies(self):
+        for path in (
+            "tests/role-defaults.nix",
+            "tests/beets-import.nix",
+            "tests/microvm-library.nix",
+            "vms/jellyfin-settings.nix",
+        ):
+            with self.subTest(path=path):
+                plan = self.selected(path)
+                self.assertFalse(plan["full"])
+                self.assertFalse(plan["evaluate"])
+                self.assertIn("formatting", plan["checks"])
+
+    def test_merge_requests_select_full_suite_without_needing_diff_history(self):
+        for event in (
+            {"action": "ready_for_review", "pull_request": {}},
+            {"action": "auto_merge_enabled", "pull_request": {}},
+            {
+                "action": "synchronize",
+                "pull_request": {"auto_merge": {"enabled_by": {}}},
+            },
+        ):
+            with self.subTest(event=event):
+                plan = ci.event_plan("pull_request", event)
+                self.assertTrue(plan["full"])
+                self.assertTrue(plan["lifecycle"])
+                self.assertEqual(plan["reason"], "merge validation requested")
+
+    def test_reviewed_snowfall_paths_keep_all_host_consumers_without_vm_boots(self):
+        for path in (
+            "hosts/snowfall/packages.nix",
+            "home/overrides/user/zeno-snowfall.nix",
+        ):
+            with self.subTest(path=path):
+                plan = self.selected(path)
+                self.assertEqual(set(plan["checks"]), ci.SNOWFALL | {"formatting"})
+                self.assertFalse(plan["full"])
+                self.assertFalse(plan["lifecycle"])
+                self.assertFalse(plan["evaluate"])
+        self.assertTrue(
+            self.selected("hosts/snowfall/new-auto-loaded-file.nix")["full"]
+        )
+
     def test_archive_paths_select_both_durability_and_runtime_checks(self):
         for path in (
             "packages/security-log-archive/model.py",
@@ -113,7 +156,7 @@ class SelectionTests(unittest.TestCase):
                 plan = self.selected(path)
                 self.assertTrue(ci.ARCHIVE.issubset(plan["checks"]))
                 self.assertFalse(plan["full"])
-                self.assertEqual(plan["evaluate"], path.endswith(".nix"))
+                self.assertFalse(plan["evaluate"])
 
     def test_execution_changes_keep_archive_normalization_coverage(self):
         for path in (
@@ -155,7 +198,7 @@ class SelectionTests(unittest.TestCase):
                     else {"kwallet-tpm", "formatting"}
                 )
                 self.assertEqual(set(plan["checks"]), expected)
-                self.assertEqual(plan["evaluate"], path.endswith(".nix"))
+                self.assertFalse(plan["evaluate"])
                 self.assertFalse(plan["full"])
 
     def test_mapped_python_and_fixtures_avoid_global_evaluation(self):
@@ -171,9 +214,9 @@ class SelectionTests(unittest.TestCase):
                 self.assertFalse(plan["full"])
                 self.assertFalse(plan["evaluate"])
 
-    def test_mapped_nix_keeps_global_evaluation(self):
+    def test_mapped_nix_uses_selected_check_evaluation(self):
         plan = self.selected("hosts/blizzard/monitoring/cloudflare-alerts.nix")
-        self.assertTrue(plan["evaluate"])
+        self.assertFalse(plan["evaluate"])
         self.assertFalse(plan["full"])
         self.assertEqual(set(plan["checks"]), {"cloudflare-metrics", "formatting"})
 
@@ -187,7 +230,7 @@ class SelectionTests(unittest.TestCase):
         plan = self.selected(
             "vms/matrix-storage.nix", "tests/crowdsec_http.py", "README.md"
         )
-        self.assertTrue(plan["evaluate"])
+        self.assertFalse(plan["evaluate"])
         self.assertTrue(plan["crowdsec"])
         self.assertEqual(set(plan["checks"]), ci.MATRIX | ci.CROWDSEC | {"formatting"})
 
@@ -235,7 +278,7 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(
                     set(plan["checks"]), {"architecture-inventory", "formatting"}
                 )
-                self.assertEqual(plan["evaluate"], path.endswith(".nix"))
+                self.assertFalse(plan["evaluate"])
                 self.assertFalse(plan["full"])
 
     def test_crowdsec_inputs_select_runtime_fixtures(self):
@@ -256,13 +299,13 @@ class SelectionTests(unittest.TestCase):
     def test_jellyfin_builds_both_contracts(self):
         plan = self.selected("vms/jellyfin-settings.nix")
         self.assertTrue(ci.JELLYFIN.issubset(plan["checks"]))
-        self.assertTrue(plan["evaluate"])
+        self.assertFalse(plan["evaluate"])
 
     def test_lifecycle_definition_selects_both_runners(self):
         plan = self.selected("tests/microvm-lifecycle.nix")
         self.assertTrue(plan["lifecycle"])
         self.assertTrue(plan["grouped"])
-        self.assertTrue(plan["evaluate"])
+        self.assertFalse(plan["evaluate"])
         self.assertEqual(set(plan["checks"]), {"formatting", ci.LIFECYCLE})
 
     def test_sandfly_checks_select_their_consumers(self):
@@ -278,7 +321,7 @@ class SelectionTests(unittest.TestCase):
                 self.assertFalse(plan["full"])
         plan = self.selected("tests/sandfly-runtime.nix")
         self.assertEqual(set(plan["checks"]), {"formatting", "sandfly-runtime"})
-        self.assertTrue(plan["evaluate"])
+        self.assertFalse(plan["evaluate"])
         self.assertFalse(plan["full"])
 
     def test_full_run_discovers_future_checks(self):
@@ -345,6 +388,41 @@ class GateTests(unittest.TestCase):
             ci.classify([]),
         ):
             self.assertEqual(ci.gate_errors(self.needs(plan)), [])
+
+    def test_full_gate_rejects_successful_partial_and_noop_plans(self):
+        for plan in (ci.classify(["README.md"]), ci.classify([])):
+            with self.subTest(plan=plan):
+                self.assertTrue(ci.gate_errors(self.needs(plan), require_full=True))
+        self.assertEqual(
+            ci.gate_errors(self.needs(ci.make_plan(full=True)), require_full=True), []
+        )
+
+    def test_full_gate_rejects_failed_cancelled_or_skipped_selected_work(self):
+        for job in ("classify", "grouped", "lifecycle"):
+            for result in ("failure", "cancelled", "skipped"):
+                with self.subTest(job=job, result=result):
+                    needs = self.needs(ci.make_plan(full=True))
+                    needs[job]["result"] = result
+                    self.assertTrue(ci.gate_errors(needs, require_full=True))
+
+    def test_cli_full_gate_cannot_be_satisfied_by_successful_affected_checks(self):
+        for plan, expected_code in (
+            (ci.classify(["README.md"]), 1),
+            (ci.make_plan(full=True), 0),
+        ):
+            with self.subTest(plan=plan):
+                result = subprocess.run(
+                    [
+                        sys.executable,
+                        "-B",
+                        str(ROOT / ".github/scripts/flake_ci.py"),
+                        "gate",
+                        "--full",
+                    ],
+                    env=os.environ | {"NEEDS": json.dumps(self.needs(plan))},
+                    capture_output=True,
+                )
+                self.assertEqual(result.returncode, expected_code, result.stderr)
 
     def test_selected_skips_failures_cancellations_and_missing_jobs_fail(self):
         for job in ("grouped", "lifecycle"):
@@ -451,14 +529,14 @@ class DiffTests(unittest.TestCase):
         plan = ci.classify(paths)
         self.assertTrue((ci.CROWDSEC | {"cloudflare-metrics"}).issubset(plan["checks"]))
 
-    def test_deletion_of_nix_input_retains_global_evaluation(self):
+    def test_deletion_of_nix_input_retains_affected_checks(self):
         path = "vms/jellyfin-settings.nix"
         self.write(path, "{}")
         base = self.commit()
         (self.repo / path).unlink()
         head = self.commit()
         plan = ci.event_plan("push", {"before": base, "after": head}, self.repo)
-        self.assertTrue(plan["evaluate"])
+        self.assertFalse(plan["evaluate"])
         self.assertTrue(ci.JELLYFIN.issubset(plan["checks"]))
 
     def test_cli_outputs_and_gate_use_the_same_selection(self):
@@ -491,7 +569,7 @@ class DiffTests(unittest.TestCase):
         )
         plan = json.loads(outputs["plan"])
         self.assertEqual(plan["checks"], ["formatting"])
-        for key in ("grouped", "lifecycle", "evaluate", "crowdsec"):
+        for key in ("full", "grouped", "lifecycle", "evaluate", "crowdsec"):
             self.assertEqual(outputs[key], str(plan[key]).lower())
         needs = {
             "classify": {"result": "success", "outputs": outputs},
@@ -526,6 +604,30 @@ class DiffTests(unittest.TestCase):
                 "push", {"before": base, "after": self.initial}, self.repo
             )
             self.assertTrue(plan["full"])
+
+    def test_dispatch_rejects_a_branch_that_moved_before_the_run_started(self):
+        event_file = self.repo / "event.json"
+        event_file.write_text("{}")
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(ROOT / ".github/scripts/flake_ci.py"),
+                "classify",
+            ],
+            cwd=self.repo,
+            env=os.environ
+            | {
+                "GITHUB_EVENT_NAME": "workflow_dispatch",
+                "GITHUB_EVENT_PATH": str(event_file),
+                "EXPECTED_SHA": self.initial,
+                "GITHUB_SHA": "f" * 40,
+            },
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("requested revision", result.stderr)
 
 
 class FixturePreparationTests(unittest.TestCase):

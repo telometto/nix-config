@@ -1,15 +1,23 @@
 name: Flake Check
 on:
     workflow_dispatch:
+        inputs:
+            expected_sha:
+                description: "Expected branch commit (optional; rejects a moved branch)"
+                required: false
+                type: string
     pull_request:
+        types: [opened, synchronize, reopened, ready_for_review, auto_merge_enabled]
     push:
         branches: [main]
     schedule:
         - cron: "17 2 * * *"
 
 concurrency:
-    group: flake-check-${{ github.event_name }}-${{ github.ref }}
-    cancel-in-progress: ${{ github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
+    # Merge requests replace an in-flight affected run on the same branch.
+    # Dispatch and PR events must not start duplicate runner sets in parallel.
+    group: flake-check-${{ github.event_name == 'schedule' && 'nightly' || 'branch' }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+    cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 permissions:
     contents: read
@@ -19,6 +27,7 @@ jobs:
         runs-on: ubuntu-latest
         outputs:
             plan: ${{ steps.select.outputs.plan }}
+            full: ${{ steps.select.outputs.full }}
             grouped: ${{ steps.select.outputs.grouped }}
             lifecycle: ${{ steps.select.outputs.lifecycle }}
             evaluate: ${{ steps.select.outputs.evaluate }}
@@ -35,6 +44,8 @@ jobs:
 
             - name: Select requirements from the complete diff
               id: select
+              env:
+                  EXPECTED_SHA: ${{ inputs.expected_sha }}
               run: python3 -B .github/scripts/flake_ci.py classify
 
     grouped:
@@ -142,3 +153,21 @@ jobs:
               env:
                   NEEDS: ${{ toJSON(needs) }}
               run: python3 -B .github/scripts/flake_ci.py gate
+
+    # Never emit a skipped or successful full-suite check for a partial plan:
+    # GitHub accepts skipped required jobs. Partial runs use a different name.
+    coverage-result:
+        name: ${{ needs.classify.outputs.full == 'true' && 'full-suite' || 'affected-checks-only' }}
+        needs: [classify, grouped, lifecycle]
+        if: always()
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout gate
+              uses: actions/checkout@v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Require all selected work and the declared coverage
+              env:
+                  NEEDS: ${{ toJSON(needs) }}
+              run: python3 -B .github/scripts/flake_ci.py gate ${{ needs.classify.outputs.full == 'true' && '--full' || '' }}

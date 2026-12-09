@@ -115,6 +115,7 @@ jobs:
             await comment({ github, context, header, body, issueNumber })
 
       - name: Wait for required checks before auto-merge
+        id: required-checks
         if: ${{ steps.update-flake-lock.outputs.pull-request-url != '' }}
         env:
           PR_NUMBER: ${{ steps.update-flake-lock.outputs.pull-request-number }}
@@ -132,7 +133,7 @@ jobs:
           fi
 
           PR_SHA=$(gh pr view "$PR_NUMBER" --json headRefOid --jq '.headRefOid')
-          timeout_at=$(( $(date +%s) + 3600 ))
+          timeout_at=$(( $(date +%s) + 7200 ))
 
           echo "Waiting for required checks on PR #${PR_NUMBER} (${PR_SHA})..."
 
@@ -143,17 +144,25 @@ jobs:
               exit 1
             fi
 
-            checks_json=$(gh api "/repos/${GITHUB_REPOSITORY}/commits/${PR_SHA}/check-runs")
+            latest_sha=$(gh pr view "$PR_NUMBER" --json headRefOid --jq '.headRefOid')
+            if [ "$latest_sha" != "$PR_SHA" ]; then
+              PR_SHA=$latest_sha
+              echo "PR changed; waiting for checks on ${PR_SHA} instead."
+            fi
 
-            flake_conclusion=$(echo "$checks_json" | jq -r '[.check_runs[] | select(.name == "flake-check") | .conclusion] | last // ""')
+            checks_json=$(gh api --paginate --slurp "/repos/${GITHUB_REPOSITORY}/commits/${PR_SHA}/check-runs?per_page=100" --jq '{check_runs: [.[].check_runs[]]}')
+
+            flake_conclusion=$(echo "$checks_json" | jq -r '[.check_runs[] | select(.name == "flake-check")] | sort_by(.id) | last | .conclusion // ""')
+            full_conclusion=$(echo "$checks_json" | jq -r '[.check_runs[] | select(.name == "full-suite")] | sort_by(.id) | last | .conclusion // ""')
             discover_conclusion=$(echo "$checks_json" | jq -r '[.check_runs[] | select(.name == "discover-hosts") | .conclusion] | last // ""')
             validate_total=$(echo "$checks_json" | jq '[.check_runs[] | select(.name | startswith("validate ("))] | length')
             validate_pending=$(echo "$checks_json" | jq '[.check_runs[] | select(.name | startswith("validate (")) | select(.status != "completed" or .conclusion == null)] | length')
             validate_failed=$(echo "$checks_json" | jq '[.check_runs[] | select(.name | startswith("validate (")) | select(.status == "completed" and .conclusion != "success")] | length')
 
-            echo "flake-check=${flake_conclusion:-pending}, discover-hosts=${discover_conclusion:-pending}, validate jobs=${validate_total}, validate pending=${validate_pending}, validate failed=${validate_failed}"
+            echo "flake-check=${flake_conclusion:-pending}, full-suite=${full_conclusion:-pending}, discover-hosts=${discover_conclusion:-pending}, validate jobs=${validate_total}, validate pending=${validate_pending}, validate failed=${validate_failed}"
 
             if [ "$flake_conclusion" = "success" ] \
+              && [ "$full_conclusion" = "success" ] \
               && [ "$discover_conclusion" = "success" ] \
               && [ "$validate_total" -gt 0 ] \
               && [ "$validate_pending" -eq 0 ] \
@@ -162,13 +171,20 @@ jobs:
                 echo "### ✅ Required checks passed"
                 echo
                 echo "- Flake Check: success"
+                echo "- Full suite: success"
                 echo "- Configuration Validation: success for all hosts"
               } >> "$GITHUB_STEP_SUMMARY"
+              echo "validated-sha=$PR_SHA" >> "$GITHUB_OUTPUT"
               break
             fi
 
             if [ -n "$flake_conclusion" ] && [ "$flake_conclusion" != "success" ]; then
               echo "Flake Check did not succeed (conclusion: $flake_conclusion)." >&2
+              exit 1
+            fi
+
+            if [ -n "$full_conclusion" ] && [ "$full_conclusion" != "success" ]; then
+              echo "Full suite did not succeed (conclusion: $full_conclusion)." >&2
               exit 1
             fi
 
@@ -194,7 +210,7 @@ jobs:
         if: ${{ steps.update-flake-lock.outputs.pull-request-url != '' }}
         run: |
           if [ -n "$PR_URL" ]; then
-            gh pr merge --auto --merge "$PR_URL"
+            gh pr merge --auto --merge --match-head-commit "$VALIDATED_SHA" "$PR_URL"
           else
             {
               echo "### Warning: Auto-merge skipped"
@@ -205,3 +221,4 @@ jobs:
         env:
           PR_URL: ${{ steps.update-flake-lock.outputs.pull-request-url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VALIDATED_SHA: ${{ steps.required-checks.outputs.validated-sha }}

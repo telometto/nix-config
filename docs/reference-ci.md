@@ -29,8 +29,9 @@ runs `nix fmt` (formatting only, no evaluation), and `update-dashboards.yml` use
 Without this secret, any workflow that evaluates the flake will fail with an
 SSH authentication error.
 
-**PAT_TOKEN requirement:** `update-nix-lock.yml` uses a personal access token
-when it creates or updates the lock-file pull request. A PR opened with the
+**PAT_TOKEN requirement:** `update-nix-lock.yml` and `update-nix-lock-recreate.yml`
+use a personal access token when creating or updating lock-file pull requests.
+A PR opened with the
 built-in `GITHUB_TOKEN` does not trigger the validation workflows that gate
 auto-merge.
 
@@ -83,7 +84,7 @@ ______________________________________________________________________
 | Workflow | Trigger | Purpose | Auto-commits? |
 |----------|---------|---------|--------------|
 | `auto-format.yml` | PR / push to main / manual | Runs `nix fmt`, commits formatted changes back to the branch, comments on PR, enables auto-merge | Yes — formats in-place |
-| `flake-check.yml` | Every PR / push to main / manual / nightly 02:17 UTC | Classifies the complete diff, evaluates all flake outputs for Nix/shared changes, builds selected checks with lifecycle on a separate runner, and preserves the stable `flake-check` gate; full runs discover and build every declared check | No |
+| `flake-check.yml` | Every PR / push to main / merge request / manual / nightly 02:17 UTC | Builds affected checks for mapped changes; full runs evaluate every output, build every declared check, and report the separate `full-suite` merge gate | No |
 | `validate-config.yml` | PR / push to main / manual | Reads the public physical-host inventory, evaluates each host's `config.system.build.toplevel` with `nix eval` in a matrix, and evaluates the Home Manager users attrset | No |
 | `change-impact-analysis.yml` | PR | Diffs changed files under `hosts/`, `modules/`, `home/`, `vms/`, `lib/`, `flake.*`, posts impact report as a PR comment | No |
 | `compliance-check.yml` | PR / push / cron Mon 09:00 | Runs `deadnix` and other Nix linters, comments results | No |
@@ -91,7 +92,7 @@ ______________________________________________________________________
 | `flake-freshness.yml` | cron Mon 08:00 / manual | Walks `flake.lock`, flags inputs older than 90 days via a GitHub Issue | No (opens Issue) |
 | `health-check.yml` | cron daily 06:00 / manual | Discovers hosts, builds `config.system.build.toplevel` for each, opens or updates a bot-created infrastructure Issue on failure, and closes matching Issues after an authoritative recovery | No (opens, comments on, and closes Issues) |
 | `security-audit.yml` | cron Mon 02:00 / manual | Runs `gitleaks`; greps for `openFirewall.*true` | No |
-| `update-nix-lock.yml` | cron every 3h / manual | Runs `update-flake-lock`, opens PR, waits for `flake-check` + full validate matrix, then auto-merges | Yes — lock file |
+| `update-nix-lock.yml` | cron every 3h / manual | Runs `update-flake-lock`, opens PR, waits for `flake-check`, `full-suite`, and the full validate matrix, then enables auto-merge for the validated revision | Yes — lock file |
 | `update-nix-lock-recreate.yml` | cron 1st of month 03:00 / manual | `nix flake update --recreate-lock-file`, opens PR via `peter-evans/create-pull-request@v7`, auto-merge | Yes — lock file |
 | `update-dashboards.yml` | cron Mon 09:00 / manual | Polls Grafana.com API for new revisions of dashboards 1860 and 315, opens PR if newer revision found | No (opens PR) |
 | `copilot-auto-merge.yml` | PR review submitted | Arms auto-merge when `copilot-pull-request-reviewer[bot]` submits a review with zero inline comments; disabled when inline comments exist. Merge still gated by branch protection. | No |
@@ -106,7 +107,9 @@ diff, or the complete push before-to-after range. Rename detection is disabled
 so both old and new paths contribute requirements, including deleted inputs.
 Mixed changes select the union. Missing commits, invalid endpoints, or unavailable
 history select the full suite. Manual dispatch and the nightly 02:17 UTC run
-always select full coverage.
+always select full coverage. Marking a PR ready for review or enabling auto-merge
+also requests full coverage. Subsequent pushes to a PR with auto-merge enabled
+remain full runs because that PR is a pending merge candidate.
 
 The dependency map lives in `.github/scripts/flake_ci.py`. It deliberately uses
 exact filenames for configuration modules: new auto-loaded files default to
@@ -123,6 +126,7 @@ under `.github/tests/` run before classification on every invocation.
 | Matrix service modules and VM/storage files | `identity-oidc`, Matrix baseline/WhatsApp, publication, blackbox, network-policy, and formatting |
 | Jellyfin service/GPU/web modules and VM/settings files | Jellyfin firewall and MicroVM contracts, and formatting |
 | Blackbox module, target configuration, or availability dashboard | Blackbox observability and formatting |
+| Snowfall package list or `zeno-snowfall` user override | Checks consuming Snowfall's configuration and HM composition, plus formatting; physical-host evaluation remains in Configuration Validation |
 | Other existing check definitions | Their check and formatting |
 | Lockfile, flake, treefmt, CI control scripts/tests/workflow, shared helpers/loaders/core/VM infrastructure, or any unmapped runtime file | Full suite |
 
@@ -130,10 +134,11 @@ The deployment-record schema also defines runtime image option types through
 `lib/oci-image-reference.nix`; schema-only changes therefore select the full
 suite and trigger the separate Configuration Validation workflow.
 
-Every Nix file change retains global output evaluation, even when its check
-builds are targeted. Documentation and mapped Python/fixture changes avoid that
-global evaluation; building their selected checks still evaluates those checks'
-dependencies. Unmapped non-Nix runtime changes also select full evaluation.
+Mapped changes build their selected checks, which evaluate their own dependencies;
+they do not first evaluate unrelated flake outputs. Full runs retain global output
+evaluation. The separate Configuration Validation workflow continues to evaluate
+all physical hosts for Nix changes. Unknown runtime inputs remain conservative
+full runs until their dependencies are reviewed.
 Formatting selection follows the current treefmt extensions and excludes
 workflow YAML and lockfiles; a full run always builds formatting.
 
@@ -156,11 +161,71 @@ without `SSH_AUTH_SOCK` or `SSH_AGENT_PID`. No later Nix work requires an agent
 restart. Evaluation and Nix build failures pass diagnostics through
 `redact-secrets.sh`; fixture preparation failures also propagate to the gate.
 
-The final job is named exactly `flake-check` and uses `always()`. It requires
+The existing final job is named exactly `flake-check` and uses `always()`. It requires
 classifier success, a valid selection plan, and success for each selected
 worker. Only unselected workers may be skipped; selected skips, failures,
 cancellations, missing results, and inconsistent plans fail the gate. The
 lock-update workflow continues to require this check on the exact PR head SHA.
+
+The second coverage gate is named `full-suite` only when the classifier selected
+full coverage. Its gate explicitly rejects partial plans, even if all selected
+checks succeeded. A partial run reports `affected-checks-only` instead. The
+coverage job runs with `always()`; it never reports a skipped `full-suite` job,
+because GitHub accepts skipped required jobs as passing. Selected failures,
+cancellations, or missing results prevent either gate from succeeding.
+
+### Full Validation Before Merging
+
+For this personally owned repository, use a required status check rather than a
+GitHub merge queue, which requires organization ownership. Require `format`,
+`flake-check`, and `full-suite` from GitHub Actions, and require the PR branch to
+be up to date with `main`. Updating a branch changes its revision and requires
+fresh full validation; a success on an older revision cannot authorize merging.
+
+To request full validation for an ordinary PR, mark it ready for review, enable
+auto-merge, or run **Flake Check → Run workflow** on its branch. From the CLI:
+
+```bash
+gh workflow run flake-check.yml --ref <pr-branch>
+```
+
+Auto Format and Copilot merge automation explicitly dispatch this workflow before
+arming auto-merge, since the built-in token does not trigger the
+`auto_merge_enabled` event. The helper reads the current same-repository PR head,
+passes its SHA to the dispatch, and matches that head when enabling auto-merge.
+If the branch moves before the dispatched run starts, classification fails
+instead of validating a different revision. The helper reuses successful or active
+full validation of the same head when it can verify coverage. PR and dispatch
+runs share branch concurrency, preventing duplicate runner sets from running in
+parallel. Heavy checks remain serialized on the grouped runner, and full output evaluations
+remain isolated to bound disk and memory use on free-tier runners.
+
+Lock updates affect every input consumer and already select full coverage. The
+incremental update workflow waits for the full gate before enabling auto-merge;
+monthly PR creation uses `PAT_TOKEN` so its validation workflows run automatically.
+
+The status-check settings are prepared in
+[`.github/required-checks.json`](../.github/required-checks.json). They preserve
+the existing `format` and `flake-check` requirements, add `full-suite`, and set
+strict branch freshness. This file does not configure GitHub by itself.
+
+Roll out the gate without an interval where partial coverage can merge:
+
+1. Publish the CI change as a PR and wait for its `full-suite` check to pass.
+   CI-control changes select full coverage, including on this bootstrap PR.
+
+1. Re-read the current required checks and preserve any requirements added since
+   the settings file was prepared. Apply only the required-status-check update:
+
+   ```bash
+   gh api --method PATCH \
+     repos/telometto/nix-config/branches/main/protection/required_status_checks \
+     --input .github/required-checks.json
+   ```
+
+1. Merge the CI PR through the required checks. Other PR branches must include
+   the updated `main` before they can merge. Keep existing administrator,
+   review, conversation, force-push, and deletion rules unchanged.
 
 The separate host and Home Manager validation workflow remains in place.
 Daily health-check host builds supplement the nightly explicit check builds.
@@ -249,13 +314,13 @@ These run on every pull request:
 | Workflow | What it checks |
 |----------|---------------|
 | `auto-format.yml` | Formats all files and commits back; if this commits, the PR diff is automatically clean |
-| `flake-check.yml` | Selects checks from the complete PR diff, retains global evaluation for Nix changes, runs relevant CrowdSec fixtures without SSH credentials, and always creates the required final gate |
+| `flake-check.yml` | Builds affected checks from the complete PR diff, runs relevant CrowdSec fixtures without SSH credentials, and reports `full-suite` only after full validation |
 | `validate-config.yml` | Evaluates each host's `config.system.build.toplevel` with `nix eval` in a matrix (does not perform a full build) |
 | `change-impact-analysis.yml` | Posts a comment summarising which layer (hosts, modules, home, vms, lib, flake) is affected |
 | `compliance-check.yml` | Dead-code linting and other Nix hygiene checks |
 | `doc-drift.yml` | Warns when code changes land without documentation updates |
 
-The `update-nix-lock.yml` workflow explicitly waits for `flake-check`,
+The `update-nix-lock.yml` workflow explicitly waits for `flake-check`, `full-suite`,
 `discover-hosts`, and every `validate (<hostname>)` matrix job before it
 enables auto-merge on lock-file PRs. Adding a new host to `lib/physical-hosts.json` therefore
 automatically extends the gate — no workflow file changes needed.

@@ -14,6 +14,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'pull_request' }}
 
 permissions:
+  actions: write
   contents: write
   pull-requests: write
 
@@ -124,9 +125,18 @@ jobs:
 
             await comment({ github, context, header, body });
 
-      - name: Enable auto-merge for formatted PR
+      - name: Request full validation for formatted PR
+        id: full-suite
         if: github.event_name == 'pull_request' && steps.check-formatting.outputs.formatted == 'true'
-        run: gh pr merge "$PR_NUMBER" --auto --merge
+        run: bash .github/scripts/request-full-suite.sh "$PR_NUMBER"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+
+      - name: Enable auto-merge for formatted PR
+        if: github.event_name == 'pull_request' && steps.check-formatting.outputs.formatted == 'true'
+        run: gh pr merge "$PR_NUMBER" --auto --merge --match-head-commit "$VALIDATED_SHA"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          VALIDATED_SHA: ${{ steps.full-suite.outputs.requested-sha }}
