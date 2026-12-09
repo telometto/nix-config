@@ -42,6 +42,8 @@ let
 in
 
 {
+  imports = [ (inputs.nix-secrets.nixosModules.sopsFileRouting or { }) ];
+
   sops = {
     defaultSopsFile = lib.mkDefault inputs.nix-secrets.secrets.secretsFile;
     defaultSopsFormat = lib.mkDefault "yaml";

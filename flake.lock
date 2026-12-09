@@ -454,11 +454,11 @@
         "xdph": "xdph"
       },
       "locked": {
-        "lastModified": 1796749958,
-        "narHash": "sha256-fKEwztzz7yW5pp+ctubdZFzA6ISyKUnlx8skxfis/RQ=",
+        "lastModified": 1796822235,
+        "narHash": "sha256-EVnAvuicg7bBzpEoRdkElKEq/2lROaGe/Y9LCFNoDm4=",
         "owner": "hyprwm",
         "repo": "Hyprland",
-        "rev": "d3e41f9aff00790bed527929b1f6494374e0a67f",
+        "rev": "31a1bc95f0ea69e4346ab250964af92a0aac57e8",
         "type": "github"
       },
       "original": {
@@ -835,11 +835,11 @@
     },
     "nix-secrets": {
       "locked": {
-        "lastModified": 1796816022,
-        "narHash": "sha256-/9EM+mBCMuXIm4FHIZZ3j0T4u1Pn8u9mvO1tEX+ftiw=",
+        "lastModified": 1796822826,
+        "narHash": "sha256-T8B3gR2M6zeVFYX5rwkOB/IA85KNaEzj5ZMLKu0r1f4=",
         "ref": "refs/heads/master",
-        "rev": "653105481d2761b60271945b87b3220adc25125a",
-        "revCount": 151,
+        "rev": "8807087c36277c4c287305bdd7a144691c029dcd",
+        "revCount": 152,
         "type": "git",
         "url": "ssh://git@github.com/telometto/nix-secrets.git"
       },
@@ -928,11 +928,11 @@
     },
     "nixpkgs-master": {
       "locked": {
-        "lastModified": 1796806262,
-        "narHash": "sha256-JUfdkaR5gvAELswXEyubliH02RZeIXUhiEVJrNqPt3E=",
+        "lastModified": 1796838718,
+        "narHash": "sha256-VYTQwB/G+4AsImh7pq3x+MZb5V36czngcpxU/5/3o8U=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "9421436ce0e8ea5dce0bcc664b751fe40fc76736",
+        "rev": "07962160455d20bacfad7d1b0928c9b27eba3287",
         "type": "github"
       },
       "original": {
@@ -1059,11 +1059,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796806753,
-        "narHash": "sha256-4jspT1P/0qV7gDCeEhjOKPeiOJ3X0FmIMlwNEBT9wqs=",
+        "lastModified": 1796838641,
+        "narHash": "sha256-cq31Tn/mNQocyxa1rXy2zLL5hQSS93UCkGrkpPl9R6Q=",
         "owner": "nix-community",
         "repo": "NUR",
-        "rev": "bde7b8ddcc521e758ffc395c2d335c04e26897d4",
+        "rev": "8077519b7863181a7beb9538af894b29c2c9ba3f",
         "type": "github"
       },
       "original": {
