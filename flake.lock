@@ -835,11 +835,11 @@
     },
     "nix-secrets": {
       "locked": {
-        "lastModified": 1794993246,
-        "narHash": "sha256-UQg9cVVOSjG3mpc42JnqYeiTPC3vnjklP5slwFD89q0=",
+        "lastModified": 1796816022,
+        "narHash": "sha256-/9EM+mBCMuXIm4FHIZZ3j0T4u1Pn8u9mvO1tEX+ftiw=",
         "ref": "refs/heads/master",
-        "rev": "f7b2d0eca1913a959ebe8da8007291c2a07339c6",
-        "revCount": 147,
+        "rev": "653105481d2761b60271945b87b3220adc25125a",
+        "revCount": 151,
         "type": "git",
         "url": "ssh://git@github.com/telometto/nix-secrets.git"
       },

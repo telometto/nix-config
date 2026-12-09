@@ -4,8 +4,12 @@
   config,
   lib,
   pkgs,
+  VARS,
   ...
 }:
+let
+  onlineAccounts = VARS.onlineAccounts.${config.home.username} or { };
+in
 {
   imports = [ ./zeno-desktop-ssh.nix ];
 
@@ -105,6 +109,15 @@
   };
 
   hm = {
+    accounts.googleDrive.enable = onlineAccounts.googleDrive.enable or false;
+
+    accounts.online = {
+      enable = true;
+      defaultRealName = onlineAccounts.defaultRealName or config.home.username;
+      accounts = onlineAccounts.accounts or { };
+      protonBridge.enable = true;
+    };
+
     programs = {
       development = {
         extraPackages = [

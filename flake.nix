@@ -211,6 +211,17 @@
           homeManager = inputs.hm-stable;
         };
 
+        online-accounts = import ./tests/online-accounts.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          hmStable = inputs.hm-stable;
+        };
+
+        google-drive = import ./tests/google-drive.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+          hmStable = inputs.hm-stable;
+          sopsModule = inputs.sops-nix.homeManagerModules.sops;
+        };
+
         paperless-preparation = import ./tests/paperless-preparation.nix {
           pkgs = nixpkgs.legacyPackages.${system};
           sopsModule = inputs.sops-nix.nixosModules.sops;

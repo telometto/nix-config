@@ -1,0 +1,153 @@
+# Public fixtures only: no provider credentials are read or decrypted.
+{
+  pkgs,
+  hmStable,
+  sopsModule,
+}:
+let
+  inherit (pkgs) lib;
+  hm = import "${hmStable}/lib" { inherit lib; };
+  key = "accounts/google-drive/provider";
+  make =
+    settings:
+    (hm.homeManagerConfiguration {
+      inherit pkgs;
+      extraSpecialArgs.inputs.nix-secrets.secrets.secretsFile =
+        pkgs.writeText "public-sops-fixture.yaml" "{}";
+      modules = [
+        ../home/accounts/google-drive.nix
+        ../home/security/sops.nix
+        sopsModule
+        {
+          options.hm.desktop.kde.enable = lib.mkOption {
+            type = lib.types.bool;
+            default = true;
+          };
+          config = {
+            home = {
+              username = "google-drive-fixture";
+              homeDirectory = "/tmp/google-drive-fixture";
+              stateVersion = "26.11";
+            };
+            programs.ssh.enableDefaultConfig = false;
+            hm.security.sops.enable = lib.mkDefault true;
+            sops.validateSopsFiles = false;
+          };
+        }
+        settings
+      ];
+    }).config;
+  enabled = make { hm.accounts.googleDrive.enable = true; };
+  disabled = make { };
+  noSops = make {
+    hm.accounts.googleDrive.enable = true;
+    hm.security.sops.enable = false;
+  };
+  noKde = make {
+    hm.accounts.googleDrive.enable = true;
+    hm.desktop.kde.enable = false;
+  };
+  custom = make {
+    hm.accounts.googleDrive = {
+      enable = true;
+      providerSopsSecret = "custom/google/provider";
+    };
+    xdg.dataHome = "/tmp/drive-custom-data";
+  };
+  withThunderbird = make {
+    imports = [
+      ../home/accounts/online.nix
+      ../home/accounts/email.nix
+      ../home/accounts/calendar.nix
+      ../home/accounts/contact.nix
+    ];
+    hm.accounts.googleDrive.enable = true;
+    hm.accounts.online = {
+      enable = true;
+      accounts.fixture = {
+        provider = "gmail";
+        address = "fixture@example.invalid";
+      };
+    };
+  };
+  system =
+    flavor:
+    (lib.evalModules {
+      specialArgs = { inherit pkgs; };
+      modules = [
+        ../modules/desktop/flavors/kde.nix
+        {
+          options.environment.systemPackages = lib.mkOption {
+            type = lib.types.listOf lib.types.package;
+            default = [ ];
+          };
+          options.sys.desktop.flavor = lib.mkOption {
+            type = lib.types.str;
+          };
+          config = {
+            _module.check = false;
+            sys.desktop.flavor = flavor;
+          };
+        }
+      ];
+    }).config;
+  packageNames = cfg: map lib.getName cfg.environment.systemPackages;
+  nativePackages = [
+    "kaccounts-integration"
+    "kaccounts-providers"
+    "kio-gdrive"
+  ];
+  cases = {
+    enabledEvaluates = lib.all (entry: entry.assertion) enabled.assertions;
+    secretKey = enabled.sops.secrets.${key}.key == key;
+    privateMode = enabled.sops.secrets.${key}.mode == "0400";
+    providerSearchPath =
+      enabled.sops.secrets.${key}.path
+      == "/tmp/google-drive-fixture/.local/share/accounts/providers/google.provider";
+    customPathAndKey =
+      custom.sops.secrets."custom/google/provider".path
+      == "/tmp/drive-custom-data/accounts/providers/google.provider";
+    secretPrecedesSession = lib.elem "default.target" enabled.systemd.user.services.sops-nix.Unit.Before;
+    disabledRegistersNoSecret = !(builtins.hasAttr key disabled.sops.secrets);
+    sopsRequired = !(builtins.tryEval noSops.home.username).success;
+    kdeRequired = !(builtins.tryEval noKde.home.username).success;
+    packagesAreSystemWide = lib.all (name: lib.elem name (packageNames (system "kde"))) nativePackages;
+    nonKdeReceivesNoPackages = (system "gnome").environment.systemPackages == [ ];
+    noUserPackageInstall = lib.all (
+      p: !(lib.elem (lib.getName p) nativePackages)
+    ) enabled.home.packages;
+    coexistsWithThunderbird =
+      withThunderbird.programs.thunderbird.enable
+      && !withThunderbird.home.file.".thunderbird/profiles.ini".enable
+      && builtins.hasAttr key withThunderbird.sops.secrets;
+  };
+  failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) cases);
+in
+assert lib.assertMsg (
+  failures == [ ]
+) "Google Drive contracts failed: ${lib.concatStringsSep ", " failures}";
+pkgs.runCommand "google-drive-tests"
+  {
+    nativeBuildInputs = [ pkgs.python3 ];
+    passthru = { inherit cases; };
+  }
+  ''
+    mkdir -p scripts tests
+    cp ${../scripts/google_drive_provider.py} scripts/google_drive_provider.py
+    cp ${./google_drive_provider_test.py} tests/google_drive_provider_test.py
+    python3 -B -m unittest discover -s tests -p 'google_drive_provider_test.py'
+    export KDE_GOOGLE_PROVIDER_ARCHIVE=${pkgs.kdePackages.kaccounts-providers.src}
+    python3 -B - <<'PY'
+    import os
+    import tarfile
+    from scripts.google_drive_provider import provider_xml
+
+    with tarfile.open(os.environ["KDE_GOOGLE_PROVIDER_ARCHIVE"]) as archive:
+        templates = [entry for entry in archive.getmembers() if entry.name.endswith("/providers/google.provider.in")]
+        assert len(templates) == 1
+        template = archive.extractfile(templates[0]).read().decode()
+    provider_xml(template, {"installed": {"client_id": "fixture", "client_secret": "test-secret"}})
+    print("Locked KDE provider template accepted")
+    PY
+    touch "$out"
+  ''

@@ -1,0 +1,170 @@
+# Online accounts on Snowfall
+
+Snowfall enables `hm.accounts.online` for `zeno`: a separate Thunderbird profile
+for mail, Google calendars and discovered Google address books, plus Proton Mail
+Bridge and its setup GUI. Native Google Drive access is configured separately
+through KDE; see [Google Drive on Snowfall](how-to-google-drive.md).
+
+## Account privacy
+
+Addresses, sender names, login names and address-book URLs live in the private
+`nix-secrets` checkout, in `vars/online-accounts.json`. Its `vars/vars.nix` imports
+that JSON as `VARS.onlineAccounts`. The public override reads only the entry for
+the active user. Keep account labels such as `gmail-1` stable: Home Manager uses
+them to derive Thunderbird's account IDs.
+
+This keeps identities out of the public source repository. These values still
+enter generated Thunderbird settings in the Nix store, which is readable by
+other local users and build machines. Build outputs and Nix caches need the
+same privacy consideration; a private input is not runtime secret storage.
+See the [Nix manual on secrets](https://releases.nixos.org/nix/nix-2.35.1/manual/store/secrets.html).
+
+Passwords and OAuth tokens are never account-inventory fields. Thunderbird
+handles provider sign-in and stores tokens locally; Proton Bridge uses its
+local credential store. SOPS is appropriate for applications that read runtime
+secret files or commands. Home Manager's account `address` is an evaluation-time
+string, so supplying a SOPS file path there would configure the path as the
+address. Thunderbird does not consume the account `passwordCommand` option.
+Do not decrypt passwords during Nix evaluation.
+
+The Thunderbird/Bridge setup needs no new SOPS secrets. KDE Google Drive needs
+one additional encrypted provider definition: `accounts/google-drive/provider`.
+See the [Drive setup guide](how-to-google-drive.md#required-sops-secrets).
+
+If identities must also stay out of build outputs and caches, use runtime-only
+account setup or application-specific runtime templates instead of the native
+Home Manager account definitions used here.
+
+## Private inventory
+
+The inventory has five Gmail slots, one Microsoft work slot, two Microsoft
+personal slots and one Proton Mail slot. Existing Gmail identities and their
+discovered address-book URLs were copied locally from the old Thunderbird
+profile. No passwords or tokens were copied.
+
+The shape is:
+
+```json
+{
+  "zeno": {
+    "defaultRealName": "Example User",
+    "accounts": {
+      "gmail-1": {
+        "provider": "gmail",
+        "address": "example@example.invalid",
+        "primary": true
+      },
+      "microsoft-work": {
+        "provider": "microsoft-work",
+        "address": null
+      }
+    }
+  }
+}
+```
+
+Each account accepts `provider`, `address`, `realName`, `userName`, `primary`,
+`calendar`, `contacts` and `carddavUrl`. Supported providers are `gmail`,
+`microsoft-work`, `microsoft-personal` and `protonmail`. A null address leaves
+that slot disabled. `userName` defaults to the address; set it separately when
+a Microsoft work login differs from the mailbox address. With no explicit
+primary, the first configured label becomes the default sending account.
+
+Google primary calendars are configured automatically. Address-book collection
+URLs must be discovered first, as required by [Google's CardDAV guide](https://developers.google.com/people/carddav).
+For a new Gmail account, use Thunderbird's **Address Book → New Address Book →
+Add CardDAV Address Book**, enter its address and use
+`https://www.googleapis.com/.well-known/carddav` for discovery. Complete Google
+sign-in. Add the discovered collection URL as that account's private
+`carddavUrl` if it should be recreated declaratively. The URL is available in
+Thunderbird's Config Editor under the address book's `carddav.url` preference.
+If moving a newly added book into declarative configuration, remove its temporary
+manual registration before applying that declaration, so the same remote book
+does not appear twice. Keep the contacts themselves on Google. Books already
+declared by Home Manager do not need a second manual registration.
+
+Setting `calendar` or `contacts` to false disables that managed Google feature.
+Additional Google calendars can be added in Thunderbird; the module declares
+only each account's primary calendar.
+
+## Validate and publish in order
+
+Both repository edits are local until explicitly committed and published.
+The deployment flake still references its locked remote `nix-secrets` revision.
+When publishing, publish the private inventory and its VARS import first, then
+update only that input in this repository:
+
+```bash
+nix flake update nix-secrets
+```
+
+Do not copy the private JSON into this public repository. Before deployment,
+build Snowfall using the normal build-only command. Activation and the initial
+provider sign-ins are separate steps; preparing this configuration does not
+perform either.
+
+The focused check uses public fixtures and no personal data:
+
+```bash
+nix build .#checks.x86_64-linux.online-accounts
+```
+
+For an offline public-only evaluation without the deployment flake or its
+private input, use the command in `tests/online-accounts.nix`.
+
+## First use after activation
+
+Open **Thunderbird (Online Accounts)** from the application menu. Its dedicated
+`~/.thunderbird/online-accounts` directory holds the managed accounts. The
+ordinary Thunderbird launcher and existing `profiles.ini` are preserved.
+Existing messages and local sign-in data are not copied or removed.
+
+For Google and Microsoft mail, complete the provider's OAuth sign-in prompts.
+Google calendars and address books may request their own permissions. Microsoft
+personal accounts may require enabling IMAP in Outlook's web settings. The work
+account requires the employer's tenant to permit Thunderbird and IMAP/SMTP;
+its login cannot be verified from source configuration alone.
+
+Thunderbird's native Exchange/Graph support currently covers email, with
+calendar and address-book support still pending. This module configures
+Microsoft mail through IMAP/SMTP with OAuth, and leaves Microsoft calendar and
+contacts in their existing apps or web UI. See [Thunderbird's Microsoft support](https://support.mozilla.org/en-US/kb/thunderbird-and-exchange)
+and [Microsoft's Outlook settings](https://support.microsoft.com/en-us/outlook/pop-imap-and-smtp-settings-for-outlook-com).
+
+For Proton Mail:
+
+1. Stop the background service while performing initial GUI setup:
+
+   ```bash
+   systemctl --user stop protonmail-bridge.service
+   ```
+
+1. Open **Proton Mail Bridge**, sign in and unlock the desktop's Secret Service
+   wallet when prompted. A paid Proton Mail plan is required. The GUI's mailbox
+   settings show the generated local username, password, ports and TLS options.
+
+1. Match the local ports to the declared defaults: IMAP `127.0.0.1:1143`, SMTP
+   `127.0.0.1:1025`, both using STARTTLS. If Bridge uses different ports, set
+   `hm.accounts.online.protonBridge.imapPort` and `smtpPort` accordingly.
+
+1. In Thunderbird, use Bridge's generated password for the Proton account,
+   rather than the Proton account password. Complete the local certificate
+   confirmation described in [Proton's Thunderbird setup guide](https://proton.me/support/protonmail-bridge-clients-windows-thunderbird).
+   Do not disable TLS verification globally.
+
+1. Fully quit the GUI, then start the background service:
+
+   ```bash
+   systemctl --user start protonmail-bridge.service
+   ```
+
+Bridge provides email access; it does not configure Proton calendars or
+contacts. See [Proton Mail Bridge for Linux](https://proton.me/support/bridge-for-linux).
+
+Verify sending and receiving for each mailbox, Google calendar sync, and each
+discovered Google address book. Inspect Bridge without printing credentials:
+
+```bash
+systemctl --user status protonmail-bridge.service
+journalctl --user -u protonmail-bridge.service
+```

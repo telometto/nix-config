@@ -53,6 +53,9 @@ in
       systemPackages = [
         pkgs.kdePackages.qtwebengine
         pkgs.kdePackages.flatpak-kcm
+        pkgs.kdePackages.kaccounts-integration
+        pkgs.kdePackages.kaccounts-providers
+        pkgs.kdePackages.kio-gdrive
         SDDM_ASTRONAUT
       ];
 
