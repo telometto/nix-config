@@ -65,8 +65,10 @@ The shape is:
 
 Each account accepts `provider`, `address`, `realName`, `userName`, `primary`,
 `calendar`, `contacts` and `carddavUrl`. Supported providers are `gmail`,
-`microsoft-work`, `microsoft-personal` and `protonmail`. A null address leaves
-that slot disabled. `userName` defaults to the address; set it separately when
+`microsoft-work`, `microsoft-personal` and `protonmail`. A null address omits
+that slot from generated settings; previously used slots require the
+[removal procedure](#remove-an-account-calendar-or-address-book) below.
+`userName` defaults to the address; set it separately when
 a Microsoft work login differs from the mailbox address. With no explicit
 primary, the first configured label becomes the default sending account.
 
@@ -83,16 +85,84 @@ manual registration before applying that declaration, so the same remote book
 does not appear twice. Keep the contacts themselves on Google. Books already
 declared by Home Manager do not need a second manual registration.
 
-Setting `calendar` or `contacts` to false disables that managed Google feature.
+Setting `calendar` or `contacts` to false stops declaring that Google feature.
+It does not remove an existing registration or stop its synchronization; use
+the removal procedure below for a previously used calendar or address book.
 Additional Google calendars can be added in Thunderbird; the module declares
 only each account's primary calendar.
 
+## Remove an account, calendar or address book
+
+Home Manager provisions registrations through `user.js`. Thunderbird saves
+them in its mutable `prefs.js`; omitting a preference from the next `user.js`
+does not erase the saved value. This also applies when removing or renaming
+an inventory label, setting `carddavUrl` to null, removing the last mailbox,
+or disabling `hm.accounts.online` entirely. Those changes alone do not
+reliably stop existing connections or synchronization.
+
+For a previously used entry, remove its registration in Thunderbird **before
+applying the declaration change**:
+
+1. Finish synchronization and export any messages, events or contacts that
+   exist only locally. Quit Thunderbird and back up the managed profile
+   before removing registrations. Keep that backup until the result is
+   verified.
+
+1. Open **Thunderbird (Online Accounts)** with the current declarations still
+   applied. Identify only the entries being retired by their inventory label
+   and address or remote URL. Leave unrelated accounts, manually added
+   calendars and address books alone.
+
+1. Remove the selected registrations:
+
+   - Mail: in **Account Settings**, select the mailbox and use **Remove
+     Account** (under **Account Actions** where present). Leave **Remove
+     message data** unchecked to retain local mail files. If the dialog offers
+     removal of related calendars or address books, leave those unchecked and
+     remove their registrations individually as described below.
+   - Calendar: in the Calendar tab, right-click that remote calendar and
+     choose **Unsubscribe Calendar**. Unsubscribe the connection; keep the
+     calendar and its events on Google. If this is Thunderbird's last calendar
+     and removal is unavailable, create an empty local calendar first, then
+     unsubscribe the remote one.
+   - Contacts: in Address Book, right-click that CardDAV book and choose
+     **Delete Address Book**. Remove the local book registration, not
+     individual contacts; keep the contacts on Google and the local export
+     from step 1. Thunderbird may remove the book's local cache.
+
+1. Fully quit Thunderbird so it saves the removals. Do not reopen the managed
+   profile while the old declarations are still applied: they would recreate
+   the registrations at startup.
+
+1. Change the private inventory: set the address to null or remove the slot
+   for a mailbox, or set `calendar`/`contacts` to false for a single feature.
+   Retire the mailbox's calendar and address book too when removing its whole
+   slot. Publish any private prerequisite, then build and apply the updated
+   configuration through the normal separately authorized deployment process
+   while Thunderbird remains closed.
+
+1. Reopen the managed profile and verify the selected registrations are gone,
+   unrelated entries remain, and the remote data and local mail files are
+   intact. To restore a managed entry later, re-enable its declaration using
+   the same stable label, apply the configuration while Thunderbird is closed,
+   and reopen it. Provider sign-in may be required again.
+
+If the declaration was already removed, open the managed profile and remove
+the remaining registration there, then quit and reopen to verify it stays
+removed. If the module was disabled entirely, launch Thunderbird explicitly
+with `--no-remote --profile ~/.thunderbird/online-accounts` to reach that
+profile. Do not clear `prefs.js`, delete the profile, or delete local mail
+directories to unregister an entry.
+
+See [Thunderbird account settings](https://support.mozilla.org/en-US/kb/configuration-options-accounts)
+and Mozilla's [calendar unsubscribe guidance](https://support.mozilla.org/en-US/questions/1570594).
+
 ## Validate and publish in order
 
-Both repository edits are local until explicitly committed and published.
 The deployment flake still references its locked remote `nix-secrets` revision.
-When publishing, publish the private inventory and its VARS import first, then
-update only that input in this repository:
+When changing the inventory, publish the private inventory and its VARS import
+first. If the current pin does not include that change, update only that input
+in this repository:
 
 ```bash
 nix flake update nix-secrets

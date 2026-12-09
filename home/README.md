@@ -40,6 +40,8 @@ existing email, calendar and contact modules. Snowfall enables it only for
 `nix-secrets` input. OAuth tokens and Proton Bridge credentials remain local
 runtime state. See [Snowfall online accounts](../docs/how-to-online-accounts.md)
 for privacy limits, the private inventory, provider setup and validation.
+Removing declarations does not unregister existing Thunderbird entries; follow
+the guide's removal procedure before applying those changes.
 
 `hm.accounts.googleDrive` supplies a SOPS-backed user provider for KDE's native
 Google Drive worker. Its packages are installed by the system KDE module.

@@ -94,7 +94,12 @@ in
 
     accounts = lib.mkOption {
       default = { };
-      description = "Private account inventory. Null addresses leave unconfigured slots disabled.";
+      description = ''
+        Private account inventory used to provision Thunderbird registrations.
+        Null addresses omit unconfigured slots. Previously used registrations
+        require manual removal before applying inventory changes; see
+        docs/how-to-online-accounts.md.
+      '';
       type = lib.types.attrsOf (
         lib.types.submodule (
           { config, ... }:
@@ -112,7 +117,11 @@ in
               address = lib.mkOption {
                 type = lib.types.nullOr (lib.types.strMatching ".+@.+");
                 default = null;
-                description = "Email address, or null until supplied in the private inventory.";
+                description = ''
+                  Email address, or null to omit this slot from generated settings.
+                  Setting null does not remove a previously registered mailbox,
+                  calendar or address book; remove those in Thunderbird first.
+                '';
               };
               realName = lib.mkOption {
                 type = lib.types.str;
@@ -132,17 +141,30 @@ in
               calendar = lib.mkOption {
                 type = lib.types.bool;
                 default = config.provider == "gmail";
-                description = "Enable this Gmail account's primary calendar in Thunderbird.";
+                description = ''
+                  Provision this Gmail account's primary calendar in Thunderbird.
+                  Setting false stops declaring it; unsubscribe an existing
+                  calendar in Thunderbird before applying that change.
+                '';
               };
               contacts = lib.mkOption {
                 type = lib.types.bool;
                 default = config.provider == "gmail";
-                description = "Enable this Gmail account's CardDAV address book once carddavUrl has been discovered.";
+                description = ''
+                  Provision this Gmail account's CardDAV address book once
+                  carddavUrl has been discovered. Setting false stops declaring
+                  it; remove an existing address-book registration in Thunderbird
+                  before applying that change.
+                '';
               };
               carddavUrl = lib.mkOption {
                 type = lib.types.nullOr (lib.types.strMatching "https://.+");
                 default = null;
-                description = "Address-book collection URL discovered by Thunderbird; Google requires discovery rather than guessing this URL.";
+                description = ''
+                  Address-book collection URL discovered by Thunderbird; Google
+                  requires discovery rather than guessing this URL. Setting null
+                  stops declaring the book but does not remove its registration.
+                '';
               };
             };
           }
@@ -183,7 +205,9 @@ in
     warnings =
       lib.optional (pending != { } || cfg.accounts == { }) ''
         Online account addresses are incomplete. Fill the private nix-secrets
-        vars/online-accounts.json inventory; unconfigured slots remain disabled.
+        vars/online-accounts.json inventory; unconfigured slots are omitted.
+        Previously used slots require manual removal in Thunderbird before
+        applying inventory changes; see docs/how-to-online-accounts.md.
       ''
       ++ lib.optional (undiscoveredContacts != { }) ''
         Some Gmail address books need CardDAV discovery in Thunderbird. Add their
