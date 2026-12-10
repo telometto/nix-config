@@ -2,11 +2,13 @@
 
 import importlib.util
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -106,6 +108,83 @@ class GoogleDriveProviderTest(unittest.TestCase):
                 with self.assertRaises(FileExistsError):
                     PROVIDER.write_value(output, "new contents")
             self.assertEqual(path.read_text(), "preserve me")
+
+    @unittest.skipIf(sys.platform == "win32", "requires POSIX file-size limits")
+    def test_failed_write_leaves_no_partial_file_and_allows_retry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for size in [128, 65536]:
+                with self.subTest(payload_size=size):
+                    path = Path(directory) / f"provider-{size}.json"
+                    result = subprocess.run(
+                        [
+                            sys.executable,
+                            "-B",
+                            "-c",
+                            """
+import errno
+import importlib.util
+import json
+from pathlib import Path
+import resource
+import signal
+import sys
+
+spec = importlib.util.spec_from_file_location("provider", sys.argv[1])
+provider = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(provider)
+path = Path(sys.argv[2])
+size = int(sys.argv[3])
+limits = resource.getrlimit(resource.RLIMIT_FSIZE)
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+resource.setrlimit(resource.RLIMIT_FSIZE, (64, limits[1]))
+try:
+    try:
+        provider.write_value(path, "x" * size)
+    except OSError as error:
+        assert error.errno == errno.EFBIG, error.errno
+    else:
+        raise AssertionError("The file-size limit did not interrupt writing")
+finally:
+    resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+assert not path.exists(), "A failed write left a partial output"
+provider.write_value(path, "<provider/>")
+assert json.loads(path.read_text()) == "<provider/>"
+""",
+                            str(SCRIPT),
+                            str(path),
+                            str(size),
+                        ],
+                        text=True,
+                        capture_output=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            self.assertEqual(
+                sorted(p.name for p in Path(directory).iterdir()),
+                ["provider-128.json", "provider-65536.json"],
+            )
+
+    def test_concurrent_writers_publish_one_complete_private_value(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "provider-value.json"
+            values = [f"<provider>{i}{'x' * 8192}</provider>" for i in range(8)]
+            barrier = threading.Barrier(len(values))
+
+            def write(index):
+                barrier.wait(timeout=10)
+                try:
+                    PROVIDER.write_value(path, values[index])
+                except FileExistsError:
+                    return None
+                return index
+
+            with ThreadPoolExecutor(max_workers=len(values)) as writers:
+                outcomes = list(writers.map(write, range(len(values))))
+            winners = [index for index in outcomes if index is not None]
+            self.assertEqual(len(winners), 1)
+            self.assertEqual(json.loads(path.read_text()), values[winners[0]])
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            self.assertEqual(list(Path(directory).iterdir()), [path])
 
     def test_cli_never_prints_credentials(self):
         with tempfile.TemporaryDirectory() as directory:

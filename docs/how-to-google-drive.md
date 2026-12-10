@@ -82,7 +82,11 @@ The helper reads the downloaded JSON and the packaged KDE XML. It escapes XML
 values, preserves the packaged authentication flow, keeps the provider ID
 `google` required by KIO GDrive, and limits scopes to those listed above.
 Its output is a JSON-encoded XML string for `sops set --value-file`, written
-with mode `0600`. It refuses existing files and prints no credentials.
+with mode `0600`. It writes and closes a private temporary file before publishing
+the final path with an atomic hard link. The output directory must support hard
+links; use a local scratch directory for the command below. Existing files and
+symlinks are preserved, and failed writes leave no partial file at the output path.
+It prints no credentials.
 
 From this repository, prepare a temporary directory and the exact provider
 template from the locked public Nixpkgs input. This works before the KDE

@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import tempfile
 import xml.etree.ElementTree as ET
 
 
@@ -55,11 +56,15 @@ def provider_xml(template: str, client: dict) -> str:
 
 
 def write_value(path: Path, xml: str) -> None:
-    # Refuse existing files and symlinks; never expose credentials on stdout.
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as stream:
-        json.dump(xml, stream, ensure_ascii=False)
-        stream.write("\n")
+    # Publish only a complete private file, preserving existing files and symlinks.
+    fd, temporary = tempfile.mkstemp(prefix=".google-drive-provider-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(xml, stream, ensure_ascii=False)
+            stream.write("\n")
+        os.link(temporary, path)
+    finally:
+        os.unlink(temporary)
 
 
 def main() -> None:
