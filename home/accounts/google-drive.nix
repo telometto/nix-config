@@ -6,8 +6,7 @@
 let
   cfg = config.hm.accounts.googleDrive;
   sopsEnabled = config.hm.security.sops.enable;
-  sopsTarget =
-    if config.sops.gnupg.home != null then "graphical-session-pre.target" else "default.target";
+  sopsUsesGpgHome = config.sops.gnupg.home != null;
 in
 {
   options.hm.accounts.googleDrive = {
@@ -44,6 +43,14 @@ in
       };
     };
 
-    systemd.user.services.sops-nix.Unit.Before = lib.mkIf sopsEnabled [ sopsTarget ];
+    # Plasma can start before default.target finishes. Pull age decryption into
+    # the graphical startup transaction too; upstream already does this for GPG.
+    systemd.user.services.sops-nix = lib.mkIf sopsEnabled {
+      Unit.Before = [
+        "graphical-session-pre.target"
+      ]
+      ++ lib.optional (!sopsUsesGpgHome) "default.target";
+      Install.WantedBy = lib.optional (!sopsUsesGpgHome) "graphical-session-pre.target";
+    };
   };
 }

@@ -148,8 +148,9 @@ OneDrive and Proton Drive are outside this Google-specific integration.
 ## Validation
 
 `checks.x86_64-linux.google-drive` evaluates KDE-wide package placement, user
-secret wiring, disabled cases, XDG path selection, session ordering and
-coexistence with Thunderbird. It also runs the public helper fixtures:
+secret wiring, disabled cases, XDG path selection, graphical startup dependencies
+for both age and GPG keys, and coexistence with Thunderbird. It also runs the
+public helper fixtures:
 
 ```bash
 python3 -B -m unittest discover -s tests -p 'google_drive_provider_test.py'

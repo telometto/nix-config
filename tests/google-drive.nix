@@ -38,6 +38,11 @@ let
       ];
     }).config;
   enabled = make { hm.accounts.googleDrive.enable = true; };
+  gpg = make {
+    hm.accounts.googleDrive.enable = true;
+    sops.gnupg.home = "/tmp/google-drive-fixture/.gnupg";
+    sops.age.keyFile = lib.mkForce null;
+  };
   disabled = make { };
   noSops = make {
     hm.accounts.googleDrive.enable = true;
@@ -97,6 +102,19 @@ let
     "kaccounts-providers"
     "kio-gdrive"
   ];
+  preSessionDependency =
+    cfg:
+    let
+      service = cfg.systemd.user.services.sops-nix;
+      files = cfg.xdg.configFile;
+      sessionLink = "systemd/user/graphical-session-pre.target.wants/sops-nix.service";
+    in
+    service.Service.Type == "oneshot"
+    && lib.elem "graphical-session-pre.target" (service.Unit.Before or [ ])
+    && lib.elem "graphical-session-pre.target" service.Install.WantedBy
+    && builtins.hasAttr sessionLink files
+    && files.${sessionLink}.enable
+    && files.${sessionLink}.source == files."systemd/user/sops-nix.service".source;
   cases = {
     enabledEvaluates = lib.all (entry: entry.assertion) enabled.assertions;
     secretKey = enabled.sops.secrets.${key}.key == key;
@@ -107,8 +125,16 @@ let
     customPathAndKey =
       custom.sops.secrets."custom/google/provider".path
       == "/tmp/drive-custom-data/accounts/providers/google.provider";
-    secretPrecedesSession = lib.elem "default.target" enabled.systemd.user.services.sops-nix.Unit.Before;
+    ageProviderPrecedesGraphicalSession = preSessionDependency enabled;
+    ageProviderRetainsDefaultTarget =
+      lib.elem "default.target" enabled.systemd.user.services.sops-nix.Unit.Before
+      && lib.elem "default.target" enabled.systemd.user.services.sops-nix.Install.WantedBy
+      && builtins.hasAttr "systemd/user/default.target.wants/sops-nix.service" enabled.xdg.configFile;
+    gpgProviderPrecedesGraphicalSession =
+      lib.all (entry: entry.assertion) gpg.assertions && preSessionDependency gpg;
     disabledRegistersNoSecret = !(builtins.hasAttr key disabled.sops.secrets);
+    disabledLeavesSessionUnchanged =
+      !(builtins.hasAttr "systemd/user/graphical-session-pre.target.wants/sops-nix.service" disabled.xdg.configFile);
     sopsRequired = !(builtins.tryEval noSops.home.username).success;
     kdeRequired = !(builtins.tryEval noKde.home.username).success;
     packagesAreSystemWide = lib.all (name: lib.elem name (packageNames (system "kde"))) nativePackages;
