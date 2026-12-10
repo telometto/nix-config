@@ -194,11 +194,18 @@ arming auto-merge, since the built-in token does not trigger the
 `auto_merge_enabled` event. The helper reads the current same-repository PR head,
 passes its SHA to the dispatch, and matches that head when enabling auto-merge.
 If the branch moves before the dispatched run starts, classification fails
-instead of validating a different revision. The helper reuses successful or active
-full validation of the same head when it can verify coverage. PR and dispatch
-runs share branch concurrency, preventing duplicate runner sets from running in
-parallel. Heavy checks remain serialized on the grouped runner, and full output evaluations
-remain isolated to bound disk and memory use on free-tier runners.
+instead of validating a different revision. The helper considers only the latest
+workflow run for that head and reuses it when successful or verifiably running
+full validation. A newer failed, partial, or unverifiable run requires a new
+dispatch; an older success cannot suppress the retry.
+
+Affected PR events and explicit full requests use separate branch concurrency
+groups. Ready-for-review, auto-merge-enabled, already-auto-merging PRs, and
+dispatches share the full-request group. Requests replace earlier runs within
+their group, so a delayed affected event cannot cancel pending or active full
+validation. An affected run can overlap a full run. Heavy checks remain
+serialized within each grouped runner, and full output evaluations remain
+isolated to bound disk and memory use on free-tier runners.
 
 Lock updates affect every input consumer and already select full coverage. The
 incremental update workflow waits for the full gate before enabling auto-merge;
@@ -227,6 +234,12 @@ Roll out the gate without an interval where partial coverage can merge:
    the updated `main` before they can merge. Keep existing administrator,
    review, conversation, force-push, and deletion rules unchanged.
 
+Rollout acceptance must also verify that a dispatched full run satisfies
+`full-suite` on a PR under these classic branch-protection settings. GitHub
+[documents that workflow-dispatch job checks do not satisfy branch rulesets](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#checks-from-some-workflow-jobs-are-not-evaluated).
+Equivalent behavior for classic required-status-check protection has not been
+established here; local fixtures do not prove live merge-gate acceptance.
+
 The separate host and Home Manager validation workflow remains in place.
 Daily health-check host builds supplement the nightly explicit check builds.
 Conditional Flake Check independently builds the formatting check against the
@@ -242,8 +255,10 @@ git diff --check
 
 These tests cover real multi-commit Git histories, divergent PR bases, renames,
 deletions, missing history, conservative selection, future check discovery, and
-final-gate success/failure behavior. They also execute Auto Format's shell step
-to verify formatter failure propagation and success without changes. They do not
+final-gate success/failure behavior. They also cover mixed workflow-run histories,
+model both event admission orders using the workflow's concurrency expressions,
+and execute Auto Format's shell step to verify formatter failure propagation
+and success without changes. They do not
 validate Linux Nix evaluation, builds, credentials, or runner behavior; use
 current CI for that evidence.
 Parallelism may reduce wall time but can increase runner minutes. No timing

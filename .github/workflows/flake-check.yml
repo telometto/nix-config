@@ -14,9 +14,9 @@ on:
         - cron: "17 2 * * *"
 
 concurrency:
-    # Merge requests replace an in-flight affected run on the same branch.
-    # Dispatch and PR events must not start duplicate runner sets in parallel.
-    group: flake-check-${{ github.event_name == 'schedule' && 'nightly' || 'branch' }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+    # Delayed affected events must not cancel active or pending full requests.
+    # Full requests still replace each other for the same source branch.
+    group: flake-check-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'pull_request' && !(github.event.action == 'ready_for_review' || github.event.action == 'auto_merge_enabled' || github.event.pull_request.auto_merge) && 'affected' || 'full' }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
     cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 permissions:

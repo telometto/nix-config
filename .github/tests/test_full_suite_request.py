@@ -21,6 +21,7 @@ class FullSuiteRequestTests(unittest.TestCase):
         state="open",
         api_failure=False,
         existing="",
+        history=None,
     ):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -34,18 +35,24 @@ import json, os, pathlib, sys
 if sys.argv[1] == 'api':
     if os.environ['API_FAILURE'] == '1': sys.exit(1)
     path = sys.argv[2]
-    existing = os.environ['EXISTING']
+    history = json.loads(os.environ['HISTORY'])
     if '/pulls/' in path:
         print(os.environ['PR_JSON'])
     elif '/workflows/' in path:
-        status = 'completed' if existing in ('success', 'failed') else 'in_progress'
-        print(json.dumps({'workflow_runs': [{'id': 7, 'status': status}] if existing else []}))
+        print(json.dumps({'workflow_runs': [
+            {'id': run_id, 'status': 'completed' if kind in ('success', 'failed', 'partial-completed') else 'in_progress'}
+            for run_id, kind in history
+        ]}))
     elif '/runs/' in path:
-        jobs = [{'id': 8, 'name': 'classify', 'conclusion': 'success'}]
+        run_id = int(path.split('/runs/')[1].split('/')[0])
+        existing = dict(history)[run_id]
+        jobs = [{'id': run_id * 10, 'name': 'classify', 'conclusion': 'success'}]
         if existing in ('success', 'failed'):
-            jobs.append({'id': 9, 'name': 'full-suite', 'conclusion': 'success' if existing == 'success' else 'failure'})
+            jobs.append({'id': run_id * 10 + 1, 'name': 'full-suite', 'conclusion': 'success' if existing == 'success' else 'failure'})
         print(json.dumps({'jobs': jobs}))
     elif path.endswith('/logs'):
+        run_id = int(path.split('/jobs/')[1].split('/')[0]) // 10
+        existing = dict(history)[run_id]
         if existing == 'unavailable': sys.exit(1)
         print('2026-12-09T12:00:00.000Z ' + json.dumps({'full': existing == 'full', 'evaluate': True, 'lifecycle': True}))
     else:
@@ -64,7 +71,13 @@ else:
                     "GITHUB_OUTPUT": str(root / "outputs"),
                     "EXPECTED_SHA": expected,
                     "API_FAILURE": str(int(api_failure)),
-                    "EXISTING": existing,
+                    "HISTORY": json.dumps(
+                        history
+                        if history is not None
+                        else [(7, existing)]
+                        if existing
+                        else []
+                    ),
                     "REQUEST": str(root / "request"),
                     "PR_JSON": json.dumps(
                         {
@@ -131,6 +144,26 @@ else:
         result, request, _ = self.request(existing="failed")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIsNotNone(request)
+
+    def test_superseded_success_or_active_full_run_cannot_suppress_a_retry(self):
+        for latest in ("failed", "partial", "partial-completed", "unavailable"):
+            for older in ("success", "full"):
+                for history in ([(8, latest), (7, older)], [(7, older), (8, latest)]):
+                    with self.subTest(history=history):
+                        result, request, outputs = self.request(history=history)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertIsNotNone(request, result.stdout)
+                        self.assertEqual(outputs, f"requested-sha={REVISION}\n")
+
+    def test_latest_full_run_is_reused_regardless_of_api_order(self):
+        for latest in ("success", "full"):
+            for history in ([(8, latest), (7, "failed")], [(7, "failed"), (8, latest)]):
+                with self.subTest(history=history):
+                    result, request, outputs = self.request(history=history)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIsNone(request)
+                    self.assertIn("(run 8)", result.stdout)
+                    self.assertEqual(outputs, f"requested-sha={REVISION}\n")
 
     def test_partial_or_unverifiable_run_does_not_count_as_full_validation(self):
         for existing in ("partial", "unavailable"):

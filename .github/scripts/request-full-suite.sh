@@ -28,8 +28,10 @@ if [[ -n ${EXPECTED_SHA:-} && $EXPECTED_SHA != "$revision" ]]; then
   exit 1
 fi
 
-# Reuse a full run already checking this head. Classifier logs contain only the
-# public selection plan; unavailable logs fall back to dispatch, never success.
+# Only the latest run's suite can satisfy the required checks for this head.
+# Never reuse an older success after a failed, partial, or unverifiable run.
+# Classifier logs contain only the public selection plan; unavailable logs fall
+# back to dispatch, never success.
 reuse=false
 if runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/flake-check.yml/runs?head_sha=$revision&per_page=10"); then
   while IFS= read -r run_id; do
@@ -51,7 +53,7 @@ if runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/flake-check.yml/run
         break
       fi
     fi
-  done < <(jq -r '.workflow_runs[].id' <<< "$runs")
+  done < <(jq -r '.workflow_runs | max_by(.id) | .id // empty' <<< "$runs")
 fi
 
 if [[ $reuse == true ]]; then

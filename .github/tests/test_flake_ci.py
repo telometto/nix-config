@@ -136,7 +136,17 @@ class SelectionTests(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 plan = self.selected(path)
-                self.assertEqual(set(plan["checks"]), ci.SNOWFALL | {"formatting"})
+                self.assertEqual(
+                    set(plan["checks"]),
+                    {
+                        "libvirt-firmware",
+                        "sandfly-target",
+                        "user-accounts",
+                        "victoriametrics",
+                        "package-scopes",
+                        "formatting",
+                    },
+                )
                 self.assertFalse(plan["full"])
                 self.assertFalse(plan["lifecycle"])
                 self.assertFalse(plan["evaluate"])

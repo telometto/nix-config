@@ -693,14 +693,14 @@ ______________________________________________________________________
 
 The `flake-check.yml` CI workflow runs on every PR and push to main.
 `.github/scripts/flake_ci.py` classifies the complete diff and selects checks.
-Every Nix change retains global output evaluation through
-`.github/scripts/evaluate-flake-outputs.sh`; shared or unmapped runtime inputs
-select full coverage. Documentation and mapped non-Nix inputs select formatting
-and relevant checks without global output evaluation. Selected checks build
+Mapped changes build only selected checks, which evaluate their dependencies.
+Shared or unmapped runtime inputs select full coverage with global output
+evaluation through `.github/scripts/evaluate-flake-outputs.sh`. Selected checks build
 sequentially in the grouped job, with `microvm-lifecycle` on a separate runner.
 Manual and nightly runs evaluate all outputs and discover and build every
 declared check. The stable `flake-check` gate requires every selected job to
-succeed. See [Conditional Flake Check](reference-ci.md#conditional-flake-check)
+succeed; `full-suite` is reported only after full validation succeeds.
+See [Conditional Flake Check](reference-ci.md#conditional-flake-check)
 for the dependency map and coverage limits. Host and Home Manager evaluations
 run separately in `validate-config.yml`.
 
