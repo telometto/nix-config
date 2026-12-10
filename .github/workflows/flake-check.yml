@@ -1,5 +1,19 @@
 name: Flake Check
 on:
+    workflow_call:
+        inputs:
+            affected:
+                description: "Reuse workers without publishing required full-validation gates"
+                required: false
+                default: false
+                type: boolean
+            expected_sha:
+                required: false
+                default: ""
+                type: string
+        secrets:
+            SSH_DEPLOY_KEY:
+                required: false
     workflow_dispatch:
         inputs:
             expected_sha:
@@ -7,16 +21,16 @@ on:
                 required: false
                 type: string
     pull_request:
-        types: [opened, synchronize, reopened, ready_for_review, auto_merge_enabled]
+        types: [ready_for_review, auto_merge_enabled]
     push:
         branches: [main]
     schedule:
         - cron: "17 2 * * *"
 
 concurrency:
-    # Delayed affected events must not cancel active or pending full requests.
-    # Full requests still replace each other for the same source branch.
-    group: flake-check-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'pull_request' && !(github.event.action == 'ready_for_review' || github.event.action == 'auto_merge_enabled' || github.event.pull_request.auto_merge) && 'affected' || 'full' }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+    # Reused affected workers belong to the caller's suite and never replace a
+    # direct full-validation run or its required results.
+    group: flake-check-${{ github.event_name == 'schedule' && 'nightly' || inputs.affected && 'affected' || 'full' }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
     cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 permissions:
@@ -46,7 +60,7 @@ jobs:
               id: select
               env:
                   EXPECTED_SHA: ${{ inputs.expected_sha }}
-              run: python3 -B .github/scripts/flake_ci.py classify
+              run: python3 -B .github/scripts/flake_ci.py classify ${{ !inputs.affected && '--full' || '' }}
 
     grouped:
         needs: classify
@@ -137,9 +151,10 @@ jobs:
             - name: Build MicroVM lifecycle check
               run: python3 -B .github/scripts/flake_ci.py lifecycle
 
-    # Keep the name exactly: update-nix-lock waits for it on the PR head SHA.
+    # Only direct full runs publish required names. Reused affected workers
+    # produce different names in the affected workflow's suite.
     flake-check:
-        name: flake-check
+        name: ${{ inputs.affected && 'affected-checks' || 'flake-check' }}
         needs: [classify, grouped, lifecycle]
         if: always()
         runs-on: ubuntu-latest
@@ -152,12 +167,12 @@ jobs:
             - name: Require every selected job to succeed
               env:
                   NEEDS: ${{ toJSON(needs) }}
-              run: python3 -B .github/scripts/flake_ci.py gate
+              run: python3 -B .github/scripts/flake_ci.py gate ${{ !inputs.affected && '--full' || '' }}
 
-    # Never emit a skipped or successful full-suite check for a partial plan:
-    # GitHub accepts skipped required jobs. Partial runs use a different name.
+    # Affected callers never emit full-suite, even if conservative fallback
+    # selects a full plan. Their later suites cannot supersede the full workflow.
     coverage-result:
-        name: ${{ needs.classify.outputs.full == 'true' && 'full-suite' || 'affected-checks-only' }}
+        name: ${{ inputs.affected && 'affected-checks-only' || 'full-suite' }}
         needs: [classify, grouped, lifecycle]
         if: always()
         runs-on: ubuntu-latest
@@ -170,4 +185,4 @@ jobs:
             - name: Require all selected work and the declared coverage
               env:
                   NEEDS: ${{ toJSON(needs) }}
-              run: python3 -B .github/scripts/flake_ci.py gate ${{ needs.classify.outputs.full == 'true' && '--full' || '' }}
+              run: python3 -B .github/scripts/flake_ci.py gate ${{ !inputs.affected && '--full' || '' }}

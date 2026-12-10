@@ -16,7 +16,7 @@ runs `nix fmt` (formatting only, no evaluation), and `update-dashboards.yml` use
 `nix-hash` only — neither requires the SSH deploy key.
 
 **SSH_DEPLOY_KEY requirement:** Workflows that evaluate the flake —
-`flake-check`, `validate-config`, `update-nix-lock`, `health-check`, and
+`flake-check` (including workers reused by `affected-checks`), `validate-config`, `update-nix-lock`, `health-check`, and
 `update-nix-lock-recreate` — use `webfactory/ssh-agent@v0.10.0` with
 `secrets.SSH_DEPLOY_KEY`. To set this up:
 
@@ -60,7 +60,8 @@ monthly workflow recreates the lock file from scratch.
 
 ```mermaid
 flowchart TD
-    A[update-nix-lock.yml\ncron every 3h] -->|opens PR| B[flake-check.yml]
+    A[update-nix-lock.yml\ncron every 3h] -->|opens PR| S[affected-checks.yml]
+    S -->|requests full validation| B[flake-check.yml]
     A -->|opens PR| C[validate-config.yml\ndiscover-hosts]
     C --> D["validate (snowfall)"]
     C --> E["validate (blizzard)"]
@@ -84,7 +85,8 @@ ______________________________________________________________________
 | Workflow | Trigger | Purpose | Auto-commits? |
 |----------|---------|---------|--------------|
 | `auto-format.yml` | PR / push to main / manual | Runs `nix fmt`, commits formatted changes back to the branch, comments on PR, enables auto-merge | Yes — formats in-place |
-| `flake-check.yml` | Every PR / push to main / merge request / manual / nightly 02:17 UTC | Builds affected checks for mapped changes; full runs evaluate every output, build every declared check, and report the separate `full-suite` merge gate | No |
+| `affected-checks.yml` | PR opened / synchronize / reopened | Builds selected checks for mapped changes using reusable workers; requests full validation for shared changes or PRs with auto-merge enabled | No |
+| `flake-check.yml` | PR ready for review / auto-merge enabled / push to main / manual / nightly 02:17 UTC | Full validation evaluates every output, builds every declared check, and reports required `flake-check` and `full-suite` gates; also provides reusable affected workers with different gate names | No |
 | `validate-config.yml` | PR / push to main / manual | Reads the public physical-host inventory, evaluates each host's `config.system.build.toplevel` with `nix eval` in a matrix, and evaluates the Home Manager users attrset | No |
 | `change-impact-analysis.yml` | PR | Diffs changed files under `hosts/`, `modules/`, `home/`, `vms/`, `lib/`, `flake.*`, posts impact report as a PR comment | No |
 | `compliance-check.yml` | PR / push / cron Mon 09:00 | Runs `deadnix` and other Nix linters, comments results | No |
@@ -101,15 +103,21 @@ ______________________________________________________________________
 
 ### Conditional Flake Check
 
-Every PR and push to main creates the required `flake-check` gate; there are
-no workflow-level path filters. The classifier uses the PR merge-base to head
+The Affected Checks workflow handles ordinary PR opens, pushes, and reopens;
+there are no workflow-level path filters. The classifier uses the PR merge-base to head
 diff, or the complete push before-to-after range. Rename detection is disabled
 so both old and new paths contribute requirements, including deleted inputs.
 Mixed changes select the union. Missing commits, invalid endpoints, or unavailable
-history select the full suite. Manual dispatch and the nightly 02:17 UTC run
-always select full coverage. Marking a PR ready for review or enabling auto-merge
-also requests full coverage. Subsequent pushes to a PR with auto-merge enabled
-remain full runs because that PR is a pending merge candidate.
+history request the full suite. Affected selections reuse the workers in
+`flake-check.yml`; full selections request a separate direct Flake Check run
+instead of duplicating its builds. This includes shared/unknown changes and
+subsequent pushes to a PR with auto-merge enabled.
+
+Direct Flake Check runs always force full coverage. They run when a PR is marked
+ready for review or auto-merge is enabled, on pushes to main, on manual dispatch,
+and nightly at 02:17 UTC. Ordinary affected suites never publish required
+`flake-check` or `full-suite` results. Those checks remain pending for a mapped
+PR until full validation is requested.
 
 The dependency map lives in `.github/scripts/flake_ci.py`. It deliberately uses
 exact filenames for configuration modules: new auto-loaded files default to
@@ -161,18 +169,26 @@ without `SSH_AUTH_SOCK` or `SSH_AGENT_PID`. No later Nix work requires an agent
 restart. Evaluation and Nix build failures pass diagnostics through
 `redact-secrets.sh`; fixture preparation failures also propagate to the gate.
 
-The existing final job is named exactly `flake-check` and uses `always()`. It requires
+The full workflow's final job is named exactly `flake-check` and uses `always()`. It requires
 classifier success, a valid selection plan, and success for each selected
 worker. Only unselected workers may be skipped; selected skips, failures,
 cancellations, missing results, and inconsistent plans fail the gate. The
 lock-update workflow continues to require this check on the exact PR head SHA.
+The reusable affected invocation reports `affected-checks` instead.
 
-The second coverage gate is named `full-suite` only when the classifier selected
-full coverage. Its gate explicitly rejects partial plans, even if all selected
-checks succeeded. A partial run reports `affected-checks-only` instead. The
-coverage job runs with `always()`; it never reports a skipped `full-suite` job,
-because GitHub accepts skipped required jobs as passing. Selected failures,
-cancellations, or missing results prevent either gate from succeeding.
+The full workflow's second coverage gate is named `full-suite`. Both required
+gates explicitly reject partial plans, even if all selected checks succeeded.
+The reusable affected invocation reports `affected-checks-only` instead, even
+if conservative fallback selects a full plan. Both jobs use `always()`; an
+affected run never reports a skipped `full-suite` job, because GitHub accepts
+skipped required jobs as passing. Selected failures, cancellations, or missing
+results prevent either gate from succeeding.
+
+Affected runs belong to the Affected Checks workflow's check suite, including
+their reusable jobs. Later affected suites therefore cannot supersede the full
+workflow's required results for an unchanged revision. A ready-for-review full
+result remains eligible after the PR is closed and reopened without changing
+its head; a changed head needs fresh full validation.
 
 ### Full Validation Before Merging
 
@@ -195,15 +211,17 @@ arming auto-merge, since the built-in token does not trigger the
 passes its SHA to the dispatch, and matches that head when enabling auto-merge.
 If the branch moves before the dispatched run starts, classification fails
 instead of validating a different revision. The helper considers only the latest
-workflow run for that head and reuses it when successful or verifiably running
-full validation. A newer failed, partial, or unverifiable run requires a new
-dispatch; an older success cannot suppress the retry.
+Flake Check workflow run for that head. Completed reuse requires a successful
+run conclusion and successful `flake-check` and `full-suite` gates. Active reuse
+requires verified full coverage and no terminal required-gate failure. A newer
+failed, partial, or unverifiable run requires a new dispatch; an older success
+cannot suppress the retry.
 
-Affected PR events and explicit full requests use separate branch concurrency
-groups. Ready-for-review, auto-merge-enabled, already-auto-merging PRs, and
-dispatches share the full-request group. Requests replace earlier runs within
-their group, so a delayed affected event cannot cancel pending or active full
-validation. An affected run can overlap a full run. Heavy checks remain
+Affected runs and direct full requests use separate workflow suites and branch
+concurrency groups. Ready-for-review, auto-merge-enabled, and dispatched full
+runs share the full-request group. Requests replace earlier runs within their
+group, so a delayed affected event cannot cancel pending or active full
+validation or replace its required results. An affected run can overlap a full run. Heavy checks remain
 serialized within each grouped runner, and full output evaluations remain
 isolated to bound disk and memory use on free-tier runners.
 
@@ -324,12 +342,13 @@ ______________________________________________________________________
 
 ### PR Workflows
 
-These run on every pull request:
+These workflows handle PR feedback and requested merge validation:
 
 | Workflow | What it checks |
 |----------|---------------|
 | `auto-format.yml` | Formats all files and commits back; if this commits, the PR diff is automatically clean |
-| `flake-check.yml` | Builds affected checks from the complete PR diff, runs relevant CrowdSec fixtures without SSH credentials, and reports `full-suite` only after full validation |
+| `affected-checks.yml` | Classifies the complete PR diff, reuses workers for selected checks, and requests a separate full run for shared changes or PRs with auto-merge enabled |
+| `flake-check.yml` | Requested full validation evaluates all outputs, builds every declared check, runs CrowdSec fixtures without SSH credentials, and reports required `flake-check` and `full-suite` gates |
 | `validate-config.yml` | Evaluates each host's `config.system.build.toplevel` with `nix eval` in a matrix (does not perform a full build) |
 | `change-impact-analysis.yml` | Posts a comment summarising which layer (hosts, modules, home, vms, lib, flake) is affected |
 | `compliance-check.yml` | Dead-code linting and other Nix hygiene checks |

@@ -38,9 +38,15 @@ if runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/flake-check.yml/run
     if ! jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?filter=latest&per_page=100"); then
       continue
     fi
-    if jq -e '.jobs | any(.name == "full-suite" and .conclusion == "success")' <<< "$jobs" > /dev/null; then
+    if jq -e --argjson id "$run_id" '.workflow_runs | any(.id == $id and .status == "completed" and .conclusion == "success")' <<< "$runs" > /dev/null &&
+      jq -e '[.jobs[] | select(.conclusion == "success") | .name] | contains(["flake-check", "full-suite"])' <<< "$jobs" > /dev/null; then
       reuse=true
       break
+    fi
+    # An active run can still be waiting on gates, but a terminal gate failure
+    # already makes that attempt unusable even if its other gate succeeded.
+    if jq -e '.jobs | any((.name == "flake-check" or .name == "full-suite") and .conclusion != null and .conclusion != "success")' <<< "$jobs" > /dev/null; then
+      continue
     fi
     # Only reuse active runs, not failed or cancelled attempts.
     if ! jq -e --argjson id "$run_id" '.workflow_runs | any(.id == $id and (.status == "in_progress" or .status == "queued" or .status == "waiting"))' <<< "$runs" > /dev/null; then

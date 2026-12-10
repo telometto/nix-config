@@ -178,6 +178,7 @@ CI_CONTROL = (
     ".github/scripts/",
     ".github/tests/",
     ".github/workflows/flake-check.yml",
+    ".github/workflows/affected-checks.yml",
     ".github/workflows/flake-check.yaml",
 )
 
@@ -393,7 +394,7 @@ def main():
         choices=("classify", "build", "prepare-crowdsec", "lifecycle", "gate"),
     )
     parser.add_argument(
-        "--full", action="store_true", help="Require full-suite coverage at the gate"
+        "--full", action="store_true", help="Select or require full-suite coverage"
     )
     args = parser.parse_args()
     if args.command == "classify":
@@ -406,7 +407,11 @@ def main():
                 "Run does not match the requested revision; request it again"
             )
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-        plan = event_plan(os.environ["GITHUB_EVENT_NAME"], event)
+        plan = (
+            make_plan(full=True, reason="full validation workflow")
+            if args.full
+            else event_plan(os.environ["GITHUB_EVENT_NAME"], event)
+        )
         encoded = json.dumps(plan, separators=(",", ":"))
         print(encoded)
         if os.environ.get("GITHUB_OUTPUT"):

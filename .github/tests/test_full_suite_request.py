@@ -22,6 +22,8 @@ class FullSuiteRequestTests(unittest.TestCase):
         api_failure=False,
         existing="",
         history=None,
+        gates=None,
+        conclusion="",
     ):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -40,15 +42,20 @@ if sys.argv[1] == 'api':
         print(os.environ['PR_JSON'])
     elif '/workflows/' in path:
         print(json.dumps({'workflow_runs': [
-            {'id': run_id, 'status': 'completed' if kind in ('success', 'failed', 'partial-completed') else 'in_progress'}
+            {'id': run_id,
+             'status': 'completed' if kind in ('success', 'failed', 'partial-completed') else 'in_progress',
+             'conclusion': os.environ['CONCLUSION'] or ('failure' if kind == 'failed' else 'success' if kind in ('success', 'partial-completed') else None)}
             for run_id, kind in history
         ]}))
     elif '/runs/' in path:
         run_id = int(path.split('/runs/')[1].split('/')[0])
         existing = dict(history)[run_id]
         jobs = [{'id': run_id * 10, 'name': 'classify', 'conclusion': 'success'}]
-        if existing in ('success', 'failed'):
-            jobs.append({'id': run_id * 10 + 1, 'name': 'full-suite', 'conclusion': 'success' if existing == 'success' else 'failure'})
+        gates = json.loads(os.environ['GATES'])
+        if gates is None:
+            gates = {name: 'success' if existing == 'success' else 'failure' for name in ('flake-check', 'full-suite')} if existing in ('success', 'failed') else {}
+        jobs.extend({'id': run_id * 10 + offset, 'name': name, 'conclusion': outcome}
+                    for offset, (name, outcome) in enumerate(gates.items(), start=1))
         print(json.dumps({'jobs': jobs}))
     elif path.endswith('/logs'):
         run_id = int(path.split('/jobs/')[1].split('/')[0]) // 10
@@ -71,6 +78,8 @@ else:
                     "GITHUB_OUTPUT": str(root / "outputs"),
                     "EXPECTED_SHA": expected,
                     "API_FAILURE": str(int(api_failure)),
+                    "GATES": json.dumps(gates),
+                    "CONCLUSION": conclusion,
                     "HISTORY": json.dumps(
                         history
                         if history is not None
@@ -164,6 +173,44 @@ else:
                     self.assertIsNone(request)
                     self.assertIn("(run 8)", result.stdout)
                     self.assertEqual(outputs, f"requested-sha={REVISION}\n")
+
+    def test_completed_reuse_requires_both_mandatory_gates(self):
+        for outcome in ("failure", "cancelled", "skipped", None, "missing"):
+            for gate in ("flake-check", "full-suite"):
+                gates = {"flake-check": "success", "full-suite": "success"}
+                if outcome == "missing":
+                    del gates[gate]
+                else:
+                    gates[gate] = outcome
+                with self.subTest(gate=gate, outcome=outcome):
+                    result, request, outputs = self.request(
+                        existing="success", gates=gates
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIsNotNone(request, result.stdout)
+                    self.assertEqual(outputs, f"requested-sha={REVISION}\n")
+
+    def test_failed_run_conclusion_cannot_reuse_successful_gate_jobs(self):
+        for conclusion in ("failure", "cancelled"):
+            with self.subTest(conclusion=conclusion):
+                result, request, _ = self.request(
+                    existing="success", conclusion=conclusion
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIsNotNone(request, result.stdout)
+
+    def test_active_reuse_waits_for_pending_gates_but_retries_terminal_failures(self):
+        for outcome in (None, "failure", "cancelled", "skipped"):
+            with self.subTest(outcome=outcome):
+                result, request, _ = self.request(
+                    existing="full",
+                    gates={"full-suite": "success", "flake-check": outcome},
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                if outcome is None:
+                    self.assertIsNone(request)
+                else:
+                    self.assertIsNotNone(request, result.stdout)
 
     def test_partial_or_unverifiable_run_does_not_count_as_full_validation(self):
         for existing in ("partial", "unavailable"):

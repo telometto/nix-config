@@ -266,6 +266,7 @@ class SelectionTests(unittest.TestCase):
             ".github/scripts/flake_ci.py",
             ".github/tests/test_flake_ci.py",
             ".github/workflows/flake-check.yml",
+            ".github/workflows/affected-checks.yml",
             "assets/runtime.conf",
             "../README.md",
             "unmapped\nfile.py",
@@ -607,6 +608,43 @@ class DiffTests(unittest.TestCase):
             ).returncode,
             0,
         )
+
+    def test_full_workflow_cannot_classify_a_mapped_push_as_partial(self):
+        self.write("docs/new-guide.md", "documentation")
+        head = self.commit()
+        event_file = self.repo / "event.json"
+        event_file.write_text(json.dumps({"before": self.initial, "after": head}))
+        for expected_sha, expected_code in ((head, 0), (self.initial, 1)):
+            with self.subTest(expected_sha=expected_sha):
+                result = subprocess.run(
+                    [
+                        sys.executable,
+                        "-B",
+                        str(ROOT / ".github/scripts/flake_ci.py"),
+                        "classify",
+                        "--full",
+                    ],
+                    cwd=self.repo,
+                    env=os.environ
+                    | {
+                        "GITHUB_EVENT_NAME": "push",
+                        "GITHUB_EVENT_PATH": str(event_file),
+                        "GITHUB_SHA": head,
+                        "EXPECTED_SHA": expected_sha,
+                        "GITHUB_OUTPUT": "",
+                        "GITHUB_STEP_SUMMARY": "",
+                    },
+                    text=True,
+                    capture_output=True,
+                )
+                self.assertEqual(result.returncode, expected_code, result.stderr)
+                if expected_code == 0:
+                    plan = json.loads(result.stdout)
+                    self.assertTrue(plan["full"])
+                    self.assertTrue(plan["evaluate"])
+                    self.assertTrue(plan["lifecycle"])
+                else:
+                    self.assertEqual(result.stdout, "")
 
     def test_unavailable_history_and_new_branch_fail_closed(self):
         for base in ("f" * 40, "0" * 40, "--help"):
