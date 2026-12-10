@@ -1,10 +1,25 @@
 # Google Drive in KDE on Snowfall
 
 The system KDE module installs `kaccounts-integration`, `kaccounts-providers`
-and `kio-gdrive` for every KDE host. Accounts and credentials belong to each
+and `kio-gdrive` for every KDE host, along with a Qt6 SignOn runtime with OAuth2.
+Accounts and credentials belong to each
 desktop user. Snowfall reads `VARS.onlineAccounts.zeno.googleDrive.enable` to
 enable the private provider for `zeno`. This defaults to false until the client
 credentials are ready; the system-wide packages are installed independently.
+
+## Local authentication runtime
+
+The locked SignOn package alone has no OAuth2 plugin, so personal Google client
+credentials cannot make that package authenticate. The KDE module installs the
+[local SignOn package](../packages/kde-signon/README.md), combining the compatible
+Qt6 OAuth2 plugin, authentication UI and daemon wrappers. The D-Bus service
+launches the wrapped daemon with its plugin directory configured; its package
+priority also preserves that service when an unwrapped SignOn package is present.
+
+The public Drive check loads `oauth2` and its `web_server` mechanism, retains a
+working `password` method, and checks the selected daemon/UI activation paths.
+These are local runtime dependency checks. They do not perform Google sign-in
+or establish that Google accepts this embedded-browser flow and client policy.
 
 ## Why a private OAuth client is needed
 
@@ -153,8 +168,9 @@ OneDrive and Proton Drive are outside this Google-specific integration.
 
 `checks.x86_64-linux.google-drive` evaluates KDE-wide package placement, user
 secret wiring, disabled cases, XDG path selection, graphical startup dependencies
-for both age and GPG keys, and coexistence with Thunderbird. It also runs the
-public helper fixtures:
+for both age and GPG keys, and coexistence with Thunderbird. It also builds the
+SignOn runtime, checks plugin loading and activation paths, and runs the public
+helper fixtures:
 
 ```bash
 python3 -B -m unittest discover -s tests -p 'google_drive_provider_test.py'

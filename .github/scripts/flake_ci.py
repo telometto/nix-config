@@ -73,6 +73,7 @@ CHECKS = {
 DEPENDENCIES = {
     "scripts/google_drive_provider.py": {"google-drive"},
     "tests/google_drive_provider_test.py": {"google-drive"},
+    "tests/google_drive_signon_test.py": {"google-drive"},
     "tests/microvm_borg_runtime.py": {"microvm-borgbackup"},
     "tests/runtime_secret_environment_test.py": {"paperless-preparation"},
     "tests/proton_bridge_init_test.py": {"paperless-preparation"},

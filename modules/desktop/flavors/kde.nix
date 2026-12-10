@@ -11,6 +11,7 @@ let
   SDDM_ASTRONAUT = pkgs.sddm-astronaut.override {
     embeddedTheme = SDDM_THEME;
   };
+  signonRuntime = pkgs.callPackage ../../../packages/kde-signon { };
 in
 {
   config = lib.mkIf (is "kde") {
@@ -56,6 +57,8 @@ in
         pkgs.kdePackages.kaccounts-integration
         pkgs.kdePackages.kaccounts-providers
         pkgs.kdePackages.kio-gdrive
+        # Prefer the wrapped D-Bus runtime over an unwrapped signond package.
+        (lib.hiPrio signonRuntime)
         SDDM_ASTRONAUT
       ];
 

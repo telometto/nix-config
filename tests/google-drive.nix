@@ -97,10 +97,27 @@ let
       ];
     }).config;
   packageNames = cfg: map lib.getName cfg.environment.systemPackages;
+  signonRuntime =
+    lib.findFirst (p: lib.getName p == "signond-with-oauth2") null
+      (system "kde").environment.systemPackages;
+  # Include the incomplete package as a competing provider, as can happen when
+  # other KDE packages propagate it. Exercise the declared package priority.
+  signonProfile = pkgs.buildEnv {
+    name = "google-drive-signon-profile";
+    paths = [
+      signonRuntime
+      pkgs.kdePackages.signond
+    ];
+    pathsToLink = [
+      "/bin"
+      "/share/dbus-1/services"
+    ];
+  };
   nativePackages = [
     "kaccounts-integration"
     "kaccounts-providers"
     "kio-gdrive"
+    "signond-with-oauth2"
   ];
   preSessionDependency =
     cfg:
@@ -138,6 +155,7 @@ let
     sopsRequired = !(builtins.tryEval noSops.home.username).success;
     kdeRequired = !(builtins.tryEval noKde.home.username).success;
     packagesAreSystemWide = lib.all (name: lib.elem name (packageNames (system "kde"))) nativePackages;
+    signonRuntimeDeclared = signonRuntime != null;
     nonKdeReceivesNoPackages = (system "gnome").environment.systemPackages == [ ];
     noUserPackageInstall = lib.all (
       p: !(lib.elem (lib.getName p) nativePackages)
@@ -162,6 +180,7 @@ pkgs.runCommand "google-drive-tests"
     cp ${../scripts/google_drive_provider.py} scripts/google_drive_provider.py
     cp ${./google_drive_provider_test.py} tests/google_drive_provider_test.py
     python3 -B -m unittest discover -s tests -p 'google_drive_provider_test.py'
+    python3 -B ${./google_drive_signon_test.py} ${signonProfile}
     export KDE_GOOGLE_PROVIDER_ARCHIVE=${pkgs.kdePackages.kaccounts-providers.src}
     python3 -B - <<'PY'
     import os
