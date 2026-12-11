@@ -593,20 +593,23 @@ class Spool:
             db.commit()
             return name
 
+    def _pending_rows(self, db, local):
+        self.recover(db)
+        condition = (
+            "NOT EXISTS (SELECT 1 FROM local_delivery WHERE local_delivery.name=batches.name)"
+            if local
+            else "ack IS NULL"
+        )
+        return [
+            (name, json.loads(header))
+            for name, header in db.execute(
+                f"SELECT name,header FROM batches WHERE {condition} ORDER BY name"
+            )
+        ]
+
     def pending(self, limit=MAX_BATCH, local=False):
         with self.locked() as db:
-            self.recover(db)
-            condition = (
-                "NOT EXISTS (SELECT 1 FROM local_delivery WHERE local_delivery.name=batches.name)"
-                if local
-                else "ack IS NULL"
-            )
-            rows = [
-                (name, json.loads(header))
-                for name, header in db.execute(
-                    f"SELECT name,header FROM batches WHERE {condition} ORDER BY name"
-                )
-            ]
+            rows = self._pending_rows(db, local)
         if not rows:
             return []
         # Reserve a current segment first so catch-up does not starve freshness.
@@ -618,6 +621,46 @@ class Spool:
                 result.append((name, header))
                 size += file_size
         return sorted(result)
+
+    def local_attempts(self, limit=MAX_BATCH):
+        """Yield a bounded search batch with durable round-robin backlog turns."""
+        with self.locked() as db:
+            rows = self._pending_rows(db, local=True)
+            if not rows:
+                return
+            cursor = self.get(db, "search_cursor", "")
+            cycle_end = self.get(db, "search_cycle_end", "")
+            ordered = [row for row in rows[:-1] if cursor < row[0] <= cycle_end]
+            if not ordered:
+                # Freeze each cycle's boundary so a growing tail cannot defer
+                # a retry of earlier pending evidence indefinitely.
+                self.put(db, "search_cursor", "")
+                self.put(db, "search_cycle_end", rows[-1][0])
+                db.commit()
+                ordered = rows[:-1]
+        # The newest reservation is independent of the backlog cursor: it must
+        # not jump past older pending records when new seals keep arriving.
+        newest = rows[-1]
+        selected = [newest]
+        size = (self.ready / newest[0]).stat().st_size
+        if size > limit:
+            raise ArchiveError(ErrorReason.SEGMENT_TOO_LARGE)
+        for name, header in ordered:
+            file_size = (self.ready / name).stat().st_size
+            if size + file_size > limit:
+                # Leave this candidate first for the next turn. Skipping it
+                # could indefinitely favor smaller entries behind it.
+                break
+            selected.append((name, header))
+            size += file_size
+        for index, batch in enumerate(selected):
+            if index:
+                # Advance before a potentially interrupted/rejected attempt.
+                # This is scheduling state, never a delivery acknowledgement.
+                with self.locked() as db:
+                    self.put(db, "search_cursor", batch[0])
+                    db.commit()
+            yield batch
 
     def acknowledge_local(self, batches, now=None):
         with self.locked() as db:

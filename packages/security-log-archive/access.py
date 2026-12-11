@@ -220,9 +220,9 @@ def deliver(cfg, spool=None):
             return
         try:
             rejected = False
-            # pending() reserves the latest segment. Attempt it before a slow
-            # rejected backlog can exhaust the worker's time budget.
-            for name, expected in reversed(spool.pending(local=True)):
+            # Keep current data first while rotating bounded backlog attempts
+            # across invocations, including when old evidence keeps rejecting.
+            for name, expected in spool.local_attempts():
                 try:
                     deliver_segment(search, spool, name, expected)
                 except ArchiveError as error:

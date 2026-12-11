@@ -281,8 +281,16 @@ shared segments to free space. The current bounded spool cannot guarantee a
 year during a destination outage; the 72-hour target must be measured separately.
 
 Delivery tries the newest selected segment first so slow rejected backlog cannot
-consume the worker's time budget before current data is attempted. A read-back
-rejection leaves that segment pending while other selected segments are attempted.
+consume the worker's time budget before current data is attempted. Remaining
+attempts rotate through pending backlog using a durable cursor and a fixed cycle
+boundary. New arrivals cannot continually extend a cycle or let retained
+rejections occupy every future batch. The cursor advances before each backlog
+attempt so an interrupted worker resumes with the next candidate; it is scheduling
+state, not a receipt. A candidate that will not fit the remaining 128 MiB sealed
+byte allowance waits for the next turn rather than being repeatedly skipped in
+favor of smaller seals. The newest reservation does not advance that cursor.
+A read-back rejection leaves that segment pending while other selected segments
+are attempted.
 Any such rejection still fails the run and increments the failure counter, even
 when fresh segments succeed; oldest-pending age remains visible. The acknowledged
 progress watermark never moves backwards during backlog delivery. Expired or
@@ -358,6 +366,10 @@ source-level frontend fixture against datasource 0.34.0 and Grafana 13.3.2.
 Version assertions require updating its source pins when selected packages change.
 The runtime fixture also exercises expired backlog, a reduced retention window,
 partial rejection, fresh arrivals during rejection and subsequent recovery.
+Scheduling fixtures use actual default segment/batch bounds with rejected history
+larger than a batch, sustained large and small arrivals, stopped arrivals, fixed
+cycle boundaries and interrupted workers. They model backend acceptance; the
+separate runtime fixture exercises actual VictoriaLogs rejection and recovery.
 The frontend fixture models the Go backend's instant frames, executes the pinned
 plugin transforms and Grafana field extraction, and checks table values, time,
 row order and drill-down field references. It does not establish live Grafana

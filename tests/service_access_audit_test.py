@@ -5,6 +5,7 @@ import io
 import json
 import sys
 import tempfile
+import time
 import unittest
 import urllib.parse
 from pathlib import Path
@@ -18,7 +19,17 @@ sys.path.insert(
 
 import access
 import archive
-from model import GIB, ArchiveError, ErrorReason, Spool, normalize
+from model import (
+    GIB,
+    MAX_BATCH,
+    MAX_SEGMENT,
+    ArchiveError,
+    ErrorReason,
+    Spool,
+    digest,
+    encoded,
+    normalize,
+)
 
 
 def request(cursor="one", **values):
@@ -191,11 +202,11 @@ class ReceiptTests(unittest.TestCase):
             if path.startswith("/insert/"):
                 current = json.loads(body)["delivery_segment"]
                 attempts.append(current)
-                if current == self.name:
+                if current == middle:
                     # Preserve the failure even if the worker is stopped while
                     # processing the rest of this batch.
                     self.assertEqual(self.spool.state()["search_failures"], 1)
-            if path.endswith("/query") and current == middle:
+            if path.endswith("/query") and current == self.name:
                 return b'{"accepted":"0"}\n'
             return self.accepted_response(port, path, body, content_type)
 
@@ -206,11 +217,11 @@ class ReceiptTests(unittest.TestCase):
             with self.assertRaises(ArchiveError) as failed:
                 access.deliver(self.cfg)
         self.assertEqual(failed.exception.reason, ErrorReason.SEARCH_READBACK_MISMATCH)
-        self.assertEqual(attempts, [newest, middle, self.name])
-        self.assertEqual([n for n, _ in self.spool.pending(local=True)], [middle])
-        self.assertTrue((self.spool.ready / middle).exists())
+        self.assertEqual(attempts, [newest, self.name, middle])
+        self.assertEqual([n for n, _ in self.spool.pending(local=True)], [self.name])
+        self.assertTrue((self.spool.ready / self.name).exists())
         self.assertFalse((self.spool.ready / newest).exists())
-        self.assertFalse((self.spool.ready / self.name).exists())
+        self.assertFalse((self.spool.ready / middle).exists())
         state = self.spool.state()
         self.assertEqual(state["search_failures"], 1)
         self.assertEqual(state["last_search_watermark"], 300)
@@ -296,6 +307,166 @@ class ReceiptTests(unittest.TestCase):
             name = spool.append([request()], "one", now=100)
             spool.acknowledge(spool.pending(), "c" * 64)
             self.assertFalse((spool.ready / name).exists())
+
+
+class SchedulingTests(unittest.TestCase):
+    @staticmethod
+    def records(sequence, large=False, expired=False):
+        prefix = f"segment-{sequence:04d}-record-"
+        prototype = request(
+            prefix + "00000", RequestPath="/" + "p" * (4095 if large else 4)
+        )
+        prototype["journal_time_us"] = str(
+            time.time_ns() // 1000 - int(expired) * 4 * 86400 * 1_000_000
+        )
+        if large:
+            prototype["data"]["User-Agent"] = "a" * 1024
+        count = (MAX_SEGMENT - 65536) // (len(encoded(prototype)) + 1) if large else 1
+        return [
+            dict(
+                prototype,
+                cursor=prefix + f"{index:05d}",
+                id=digest(encoded(["blizzard", prefix + f"{index:05d}"])),
+            )
+            for index in range(count)
+        ]
+
+    def test_full_rejected_batch_rotates_during_large_and_small_arrivals(self):
+        for large in (True, False):
+            with self.subTest(large=large), tempfile.TemporaryDirectory() as root:
+                cfg = {
+                    "host": "blizzard",
+                    "state_dir": root,
+                    "buffer_bytes": GIB,
+                    "min_free_bytes": 0,
+                    "local_search": {"port": 9429},
+                }
+                spool = archive.spool_for(cfg)
+                rejected = {
+                    spool.append(
+                        self.records(index, large=True, expired=True), str(index)
+                    )
+                    for index in range(9)
+                }
+                self.assertGreater(
+                    sum((spool.ready / name).stat().st_size for name in rejected),
+                    MAX_BATCH,
+                )
+                fresh, seen = {}, set()
+
+                def run():
+                    # Reopen every worker invocation: fairness must not depend
+                    # on an in-memory cursor, and remote receipts stay separate.
+                    current = archive.spool_for(cfg)
+                    while remote := current.pending():
+                        current.acknowledge(remote, "a" * 64)
+                    attempts, sizes = [], []
+
+                    def delivery(search, selected_spool, name, expected):
+                        attempts.append(name)
+                        sizes.append((selected_spool.ready / name).stat().st_size)
+                        seen.add(name)
+                        if name in rejected:
+                            raise ArchiveError(ErrorReason.SEARCH_READBACK_MISMATCH)
+
+                    with patch.object(access, "deliver_segment", side_effect=delivery):
+                        with self.assertRaises(ArchiveError) as failed:
+                            access.deliver(cfg, current)
+                    self.assertEqual(
+                        failed.exception.reason, ErrorReason.SEARCH_READBACK_MISMATCH
+                    )
+                    self.assertLessEqual(sum(sizes), MAX_BATCH)
+                    self.assertEqual(len(attempts), len(set(attempts)))
+                    self.assertEqual(attempts[0], max(current_pending))
+                    self.assertEqual(current.pending(), [])
+                    return {n for n, _ in current.pending(limit=GIB, local=True)}
+
+                for cycle in range(6):
+                    for index in range(2):
+                        sequence = 9 + 2 * cycle + index
+                        name = spool.append(
+                            self.records(sequence, large=large), str(sequence)
+                        )
+                        fresh[name] = cycle
+                    current_pending = {
+                        n for n, _ in spool.pending(limit=GIB, local=True)
+                    }
+                    pending = run()
+                    self.assertTrue(rejected.issubset(pending))
+                    self.assertFalse(
+                        {name for name, born in fresh.items() if born <= cycle - 2}
+                        & pending
+                    )
+                # Stopping arrivals must also drain all remaining eligible data.
+                for _ in range(4):
+                    current_pending = {
+                        n for n, _ in spool.pending(limit=GIB, local=True)
+                    }
+                    pending = run()
+                self.assertEqual(pending, rejected)
+                self.assertTrue(rejected.issubset(seen))
+                self.assertTrue(
+                    all((spool.ready / name).is_file() for name in rejected)
+                )
+
+    def test_interrupted_attempt_advances_cursor_without_a_delivery_receipt(self):
+        with tempfile.TemporaryDirectory() as root:
+            spool = Spool(root, GIB, 0, local_required=True)
+            names = [
+                spool.append(self.records(index), str(index)) for index in range(4)
+            ]
+            spool.acknowledge(spool.pending(), "b" * 64)
+            attempts = spool.local_attempts()
+            self.assertEqual(next(attempts)[0], names[-1])
+            self.assertEqual(spool.state().get("search_cursor", ""), "")
+            self.assertEqual(next(attempts)[0], names[0])
+            attempts.close()  # Worker stops before validation or acknowledgement.
+            reopened = Spool(root, GIB, 0, local_required=True)
+            self.assertEqual(reopened.state()["search_cursor"], names[0])
+            retry = reopened.local_attempts()
+            self.assertEqual(next(retry)[0], names[-1])
+            self.assertEqual(next(retry)[0], names[1])
+            self.assertEqual([n for n, _ in reopened.pending(local=True)], names)
+            retry.close()
+
+    def test_cycle_boundary_prevents_arrivals_from_deferring_old_retries(self):
+        with tempfile.TemporaryDirectory() as root:
+            spool = Spool(root, GIB, 0, local_required=True)
+            names = [
+                spool.append(self.records(index), str(index)) for index in range(4)
+            ]
+            backlog_turns = []
+            for cycle in range(12):
+                spool = Spool(root, GIB, 0, local_required=True)
+                for index in range(2):
+                    sequence = 4 + cycle * 2 + index
+                    names.append(spool.append(self.records(sequence), str(sequence)))
+                spool.acknowledge(spool.pending(), "c" * 64)
+                # Enough room for the newest seal plus one backlog attempt.
+                limit = 2 * max((spool.ready / name).stat().st_size for name in names)
+                selected = list(spool.local_attempts(limit=limit))
+                self.assertEqual(len(selected), 2)
+                self.assertEqual(selected[0][0], names[-1])
+                backlog_turns.append(selected[1][0])
+            self.assertGreaterEqual(backlog_turns.count(names[0]), 2)
+            self.assertEqual({n for n, _ in spool.pending(local=True)}, set(names))
+
+    def test_large_candidate_gets_next_turn_after_partial_batch(self):
+        with tempfile.TemporaryDirectory() as root:
+            spool = Spool(root, GIB, 0, local_required=True)
+            records = [
+                request("first"),
+                request("large", RequestPath="/" + "p" * 4095),
+                request("after"),
+                request("latest"),
+            ]
+            names = [spool.append([record], record["cursor"]) for record in records]
+            limit = sum((spool.ready / names[index]).stat().st_size for index in (1, 3))
+            first = list(spool.local_attempts(limit=limit))
+            self.assertEqual([n for n, _ in first], [names[3], names[0]])
+            second = list(spool.local_attempts(limit=limit))
+            self.assertEqual([n for n, _ in second], [names[3], names[1]])
+            self.assertEqual([n for n, _ in spool.pending(local=True)], names)
 
 
 class RetentionTests(unittest.TestCase):
