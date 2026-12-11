@@ -587,9 +587,7 @@ def size(cfg, args):
                 byte_counts[source] = (
                     byte_counts.get(source, 0) + len(encoded(record)) + 1
                 )
-                projected = access.project(
-                    record, cfg.get("local_search", {}).get("router_services", {})
-                )
+                projected = access.project(record)
                 if projected:
                     search_counts[source] = search_counts.get(source, 0) + 1
                     search_bytes[source] = (

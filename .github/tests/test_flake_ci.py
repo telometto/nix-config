@@ -111,6 +111,8 @@ class SelectionTests(unittest.TestCase):
             "hosts/blizzard/monitoring/service-access-audit.nix",
             "dashboards/host/blizzard/service-access-audit.json",
             "tests/service-access-audit.nix",
+            "tests/service-access-audit-frames.nix",
+            "tests/service_access_audit_frames.cjs",
             "tests/service_access_audit_test.py",
             "tests/service_access_audit_runtime.py",
             "tests/security_log_archive_test.py",

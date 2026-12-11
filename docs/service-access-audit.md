@@ -162,7 +162,7 @@ type PartitionCheckpointResponse = string[];
 |---|---|---|
 | event_id, event_order | string | Existing host/cursor SHA-256; order-preserving letter key for consistent pagination |
 | timestamp, occurred_us | string, integer | Journal microseconds, original occurrence time; numeric chronological sort |
-| host, source, service | string | Trusted host; source `traefik` or `archive`; service from configured router mapping or `unmapped` |
+| host, source, service | string | Trusted host; source `traefik` or `archive`; request's sealed Traefik `ServiceName`, including provider suffix, or `unmapped`; archive status uses `collection` |
 | event | string | `http_access`, archive watermark/gap, or bounded schema status |
 | identity, identity_source | string | `unknown`, `unavailable` until verified identity collection exists |
 | source_ip, source_ip_provenance | string | Valid observed peer or `unknown`; `connection_peer` or `unavailable` |
@@ -178,13 +178,17 @@ type PartitionCheckpointResponse = string[];
 This is a source map, not a claim that any collector is enabled or that a VM is
 running. The generated `/etc/security-log-archive/access-coverage.json` records
 each configured MicroVM's enablement, guest IP/primary port, host port forwards
-and publication. Router-to-service mappings come from actual Traefik dynamic
-configuration rather than supplied Host headers.
+and publication. The inventory's router-to-service mappings describe current
+Traefik dynamic configuration. Search attribution instead uses the `ServiceName`
+sealed with each request (for example, `immich@file`), so route changes cannot
+relabel queued records or receipt retries. Provider suffixes distinguish names
+from different providers. A missing or empty `ServiceName` remains `unmapped`;
+neither current router configuration nor supplied Host headers fill it in.
 
 | Route / services | Collection and identity evidence | Remaining gap |
 |---|---|---|
 | Published MicroVMs: search, requests, tautulli, git, series, movies, indexer, subs, books, sab, ff, matrix, photos, id | Traefik journal; request metadata and observed socket peer; identity unknown | Cloudflare visitor IP/identity not validated by this projection |
-| Host routes: dashboard, metrics, lingarr, nominatim, Matrix discovery | Same Traefik collector; configured router/service name | Same attribution boundary; arbitrary unmatched requests grouped as unmapped |
+| Host routes: dashboard, metrics, lingarr, nominatim, Matrix discovery | Same Traefik collector; sealed producer service and router names | Same attribution boundary; requests without a producer service grouped as unmapped |
 | Cloudflare IP bypass or existing Access session reaching Traefik | Same ordinary request collector, without requiring authentication events | Cannot distinguish bypass from authenticated session at origin |
 | LAN / Tailscale through Traefik | Same collector; observed peer; no inferred owner | Application actions and identity require service-local evidence |
 | Direct guest IP / forwarded host port: qBittorrent, SABnzbd, Firefox, Immich, Jellyfin; any permitted direct guest route | Not observed by Traefik; record configured guest endpoints and forwards in coverage inventory | Requires service-native request collection with tested identity/IP handling; no firewall/publication changes in this stage |
@@ -284,10 +288,22 @@ checkpointing and immediately after both receipts, testing retry and persistence
 without a graceful shutdown or retained spool hiding lost rows. This verifies
 process-crash recovery, not hardware or filesystem failure tolerance.
 
+To pause local delivery while retaining its queue, stop the
+`security-log-archive-search.timer` and wait for the search service to finish;
+leave `localSearch.enable` set. Disabling `localSearch` removes the second-receipt
+requirement: opening the spool can then discard remote-acknowledged segments
+that are still pending locally. Re-enabling search does not backfill those
+discarded segments. Drain local delivery before disabling it if local history
+must be complete, or plan verified recovery from the independent archive.
+
 Grafana previews the first 1,000 daily groups and first 1,000 matching requests,
 oldest first. Service, identity and source IP filters use exact values; blank
-means all values. A summary row links to that exact group. Use filters/time range
-for navigation and the CLI for complete chronological history. For a consistent
+means all values. The three tables extract the plugin's nested `labels` object
+into columns and preserve the time field and backend row order. A summary row
+links to its exact service/identity/IP group across the full selected time range,
+not just the clicked UTC day. Use filters/time range for navigation and the CLI
+for complete chronological history. CLI export includes every distinct request
+in its absolute interval; it does not inherit Grafana textbox filters. For a consistent
 export, pause only the search delivery timer and wait for its service to finish,
 then export a fixed absolute interval. The exporter pages by stable ID, checks
 the distinct count before/after, and sorts the complete result by occurrence
@@ -307,6 +323,11 @@ archive_config=$(nix build .#nixosConfigurations.blizzard.config.sys.services.se
 The destination must be new. It is mode 0600; a write interrupted after paging
 leaves a `.partial` file. Bound the interval to available scratch disk and query
 resources. Paths, IPs and User-Agent remain sensitive even after projection.
+CLI failures expose fixed reason codes such as `search_timestamp_invalid`,
+`search_readback_mismatch`, `search_checkpoint_invalid`, `export_target_exists`
+and `export_response_invalid`. Check the sealed timestamp, ingestion count,
+checkpoint response, destination or paging contract respectively; payloads,
+backend responses and private paths are never included in these diagnostics.
 The search capacity alert warns at 80% of the disk budget or read-only storage.
 Review local storage pressure and oldest available history against the approved
 year; a VictoriaLogs disk cap can expire data earlier than its retention period.
@@ -319,6 +340,13 @@ python3 -B tests/service_access_audit_test.py
 nix build .#checks.x86_64-linux.security-log-archive --no-link
 nix build .#checks.x86_64-linux.security-log-archive-runtime --no-link
 ```
+
+The check also runs the real VictoriaLogs retry/deduplication fixture and a
+source-level frontend fixture against datasource 0.34.0 and Grafana 13.3.2.
+The frontend fixture models the Go backend's instant frames, executes the pinned
+plugin transforms and Grafana field extraction, and checks table values, time,
+row order and drill-down field references. It does not establish live Grafana
+rendering or authorization; those remain activation acceptance checks.
 
 ## Out of scope
 

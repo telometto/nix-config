@@ -13,13 +13,13 @@ import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 
-from model import Spool, encoded
+from model import ArchiveError, ErrorReason, Spool, encoded
 
 DEDUP = " | stats by (event_id) row_any() as audit_row | unpack_json from audit_row | delete audit_row"
 ORDER_ALPHABET = str.maketrans("0123456789abcdef", "abcdefghijklmnop")
 
 
-def project(record, router_services):
+def project(record):
     """Project sealed evidence; never promote caller headers to identity claims."""
     source, event = record.get("source"), record.get("event")
     if source not in {"http", "archive", "unparsed"}:
@@ -30,7 +30,7 @@ def project(record, router_services):
         or not timestamp.isdecimal()
         or not 0 < int(timestamp) < 10**18
     ):
-        raise ValueError("search record requires a valid journal timestamp")
+        raise ArchiveError(ErrorReason.SEARCH_TIMESTAMP_INVALID)
     result = {
         "event_id": record["id"],
         # LogsQL sorts naturally, while string_range is lexical. An alphabet
@@ -49,9 +49,10 @@ def project(record, router_services):
         # independent segment. Search needs only bounded status, never MESSAGE.
         return result
     data = record["data"]
-    router = data.get("RouterName", "")
     result.update(
-        service=router_services.get(router, "unmapped"),
+        # The request's provider-qualified service survives route changes and
+        # retries. Current configuration must never relabel sealed history.
+        service=data.get("ServiceName") or "unmapped",
         identity="unknown",
         identity_source="unavailable",
         authentication_result="unobserved",
@@ -87,13 +88,13 @@ def project(record, router_services):
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise ValueError("local search must not redirect")
+        raise ArchiveError(ErrorReason.SEARCH_PROTOCOL_INVALID)
 
 
 def post(port, path, body, content_type, max_bytes=65536):
     # No proxy environment or redirect may send personal data beyond loopback.
     if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
-        raise ValueError("invalid local search port")
+        raise ArchiveError(ErrorReason.SEARCH_PROTOCOL_INVALID)
     request = urllib.request.Request(
         f"http://127.0.0.1:{port}{path}",
         data=body,
@@ -103,10 +104,10 @@ def post(port, path, body, content_type, max_bytes=65536):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     with opener.open(request, timeout=5) as response:
         if response.status not in {200, 204}:
-            raise ValueError("local search request was not accepted")
+            raise ArchiveError(ErrorReason.SEARCH_PROTOCOL_INVALID)
         value = response.read(max_bytes + 1)
         if len(value) > max_bytes:
-            raise ValueError("local search response exceeds limit")
+            raise ArchiveError(ErrorReason.SEARCH_PROTOCOL_INVALID)
         return value
 
 
@@ -138,10 +139,10 @@ def checkpoint(port, rows):
             or not created[0]
             or len(created[0]) > 4096
         ):
-            raise ValueError("local search checkpoint was not confirmed")
+            raise ArchiveError(ErrorReason.SEARCH_CHECKPOINT_INVALID)
         snapshot = Path(created[0])
         if snapshot.parent.name != "snapshots" or snapshot.parent.parent.name != day:
-            raise ValueError("local search checkpoint partition did not match")
+            raise ArchiveError(ErrorReason.SEARCH_CHECKPOINT_INVALID)
         # These hardlinks are a persistence barrier, not an additional archive.
         # A cleanup failure also leaves delivery pending; orphaned snapshots
         # expire via the dedicated database's snapshotsMaxAge setting.
@@ -171,10 +172,10 @@ def deliver(cfg, spool=None):
             for name, expected in spool.pending(local=True):
                 header, payload = spool.read_segment(spool.ready / name)
                 if header != expected:
-                    raise ValueError("sealed search metadata changed")
+                    raise ArchiveError(ErrorReason.SEALED_METADATA_CHANGED)
                 rows = []
                 for line in payload.splitlines():
-                    row = project(json.loads(line), search.get("router_services", {}))
+                    row = project(json.loads(line))
                     if row is not None:
                         row["delivery_segment"] = name
                         rows.append(row)
@@ -209,14 +210,12 @@ def deliver(cfg, spool=None):
                             break
                         time.sleep(0.2)
                     else:
-                        raise ValueError("local search read-back did not match segment")
+                        raise ArchiveError(ErrorReason.SEARCH_READBACK_MISMATCH)
                     checkpoint(search["port"], rows)
                     # A restarted backend may successfully snapshot an empty
                     # partition after losing the rows seen by the first query.
                     if not readback_matches():
-                        raise ValueError(
-                            "local search read-back changed after checkpoint"
-                        )
+                        raise ArchiveError(ErrorReason.SEARCH_READBACK_MISMATCH)
                 spool.acknowledge_local([(name, expected)])
         except Exception:
             spool.count("search_failures")
@@ -227,15 +226,18 @@ def export(cfg, args):
     """Keyset-page stable IDs, then emit a complete chronological JSONL export."""
     bounds = []
     for value in (args.since, args.until):
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            raise ArchiveError(ErrorReason.EXPORT_INTERVAL_INVALID) from None
         if parsed.tzinfo is None:
-            raise ValueError("export timestamps need an explicit timezone")
+            raise ArchiveError(ErrorReason.EXPORT_INTERVAL_INVALID)
         bounds.append(parsed)
     if bounds[0] >= bounds[1] or not 1 <= args.page_size <= 1000:
-        raise ValueError("invalid export interval or page size")
+        raise ArchiveError(ErrorReason.EXPORT_INTERVAL_INVALID)
     target = Path(args.target)
     if target.exists():
-        raise ValueError("export target already exists")
+        raise ArchiveError(ErrorReason.EXPORT_TARGET_EXISTS)
     partial = Path(str(target) + ".partial")
     port = cfg["local_search"]["port"]
     selector = f'_time:[{json.dumps(bounds[0].isoformat())}, {json.dumps(bounds[1].isoformat())}) source:="traefik" event:="http_access"'
@@ -251,7 +253,7 @@ def export(cfg, args):
             ).splitlines()
         ]
         if len(rows) != 1:
-            raise ValueError("export count was not returned")
+            raise ArchiveError(ErrorReason.EXPORT_RESPONSE_INVALID)
         return int(rows[0]["records"])
 
     expected_count = count_records()
@@ -281,7 +283,7 @@ def export(cfg, args):
                 if not rows:
                     break
                 if len(rows) > args.page_size:
-                    raise ValueError("export page exceeds its limit")
+                    raise ArchiveError(ErrorReason.EXPORT_RESPONSE_INVALID)
                 previous = lower
                 for row in rows:
                     identity = row["event_id"]
@@ -290,12 +292,12 @@ def export(cfg, args):
                         or identity < lower
                         or identity <= previous
                     ):
-                        raise ValueError("export page did not advance")
+                        raise ArchiveError(ErrorReason.EXPORT_RESPONSE_INVALID)
                     occurred = datetime.fromisoformat(
                         row["_time"].replace("Z", "+00:00")
                     )
                     if occurred.tzinfo is None:
-                        raise ValueError("exported event time has no timezone")
+                        raise ArchiveError(ErrorReason.EXPORT_RESPONSE_INVALID)
                     delta = occurred - datetime(1970, 1, 1, tzinfo=UTC)
                     microseconds = (
                         delta.days * 86400 + delta.seconds
@@ -311,9 +313,7 @@ def export(cfg, args):
                 lower = previous + "0"
             actual_count = db.execute("SELECT count(*) FROM events").fetchone()[0]
             if actual_count != expected_count or count_records() != expected_count:
-                raise ValueError(
-                    "search changed during export; retry with ingestion paused"
-                )
+                raise ArchiveError(ErrorReason.EXPORT_CHANGED)
             with os.fdopen(
                 os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb"
             ) as output:

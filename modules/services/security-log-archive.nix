@@ -70,7 +70,6 @@ let
   // lib.optionalAttrs cfg.localSearch.enable {
     local_search = {
       port = cfg.localSearch.port;
-      router_services = cfg.localSearch.routerServices;
     };
   };
   uploadConfig = pkgs.writeText "security-log-archive.json" (builtins.toJSON base);
@@ -178,11 +177,6 @@ in
         type = lib.types.nullOr lib.types.ints.positive;
         default = null;
         description = "Explicit measured disk budget; required before enabling local search";
-      };
-      routerServices = lib.mkOption {
-        type = lib.types.attrsOf lib.types.str;
-        default = { };
-        description = "Trusted Traefik router names including provider suffix to service names";
       };
     };
     identityFile = lib.mkOption {

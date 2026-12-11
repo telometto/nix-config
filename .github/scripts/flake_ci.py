@@ -128,6 +128,8 @@ DEPENDENCIES = {
     "hosts/blizzard/monitoring/service-access-audit.nix": ARCHIVE,
     "dashboards/host/blizzard/service-access-audit.json": ARCHIVE,
     "tests/service-access-audit.nix": ARCHIVE,
+    "tests/service-access-audit-frames.nix": ARCHIVE,
+    "tests/service_access_audit_frames.cjs": ARCHIVE,
     "tests/service_access_audit_test.py": ARCHIVE,
     "tests/service_access_audit_runtime.py": ARCHIVE,
     "hosts/snowfall/security-log-archive.nix": ARCHIVE,

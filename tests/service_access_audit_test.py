@@ -1,5 +1,7 @@
 """Request provenance, independent receipts, replay and retention acceptance."""
 
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -24,6 +26,7 @@ def request(cursor="one", **values):
         "ClientHost": "198.51.100.9",
         "ClientAddr": "198.51.100.9:4321",
         "RouterName": "photos@file",
+        "ServiceName": "immich@file",
         "RequestHost": "forged.example",
         "RequestMethod": "GET",
         "RequestPath": "/photo?token=SECRET#SECRET",
@@ -50,13 +53,13 @@ def request(cursor="one", **values):
 
 
 class ProjectionTests(unittest.TestCase):
-    def test_observed_peer_and_configured_service_without_identity_claims(self):
+    def test_observed_peer_and_sealed_service_without_identity_claims(self):
         record = request()
-        projected = access.project(record, {"photos@file": "immich"})
+        projected = access.project(record)
         self.assertNotIn("SECRET", json.dumps(projected))
         self.assertEqual(projected["event_id"], record["id"])
         self.assertEqual(projected["timestamp"], "1796990400000000")
-        self.assertEqual(projected["service"], "immich")
+        self.assertEqual(projected["service"], "immich@file")
         self.assertEqual(projected["source_ip"], "198.51.100.9")
         self.assertEqual(projected["source_ip_provenance"], "connection_peer")
         self.assertEqual(projected["identity"], "unknown")
@@ -65,19 +68,29 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(projected["path"], "/photo")
         self.assertEqual(projected["entrypoint"], "web")
 
-    def test_unknown_router_does_not_use_caller_host_as_service(self):
-        projected = access.project(request(RouterName="unknown@file"), {})
-        self.assertEqual(projected["service"], "unmapped")
+    def test_missing_service_does_not_use_router_or_caller_host(self):
+        for value in (None, ""):
+            record = request(ServiceName=value)
+            projected = access.project(record)
+            self.assertEqual(projected["service"], "unmapped")
+        record["data"].pop("ServiceName", None)
+        self.assertEqual(access.project(record)["service"], "unmapped")
+
+    def test_service_provider_suffix_distinguishes_services(self):
+        for service in ("immich@file", "immich@docker", "api@internal"):
+            self.assertEqual(
+                access.project(request(ServiceName=service))["service"], service
+            )
 
     def test_status_does_not_become_an_authentication_verdict(self):
         for status, failure in [(200, 0), (101, 0), (403, 1), (500, 1), (0, 0)]:
             with self.subTest(status=status):
-                projected = access.project(request(DownstreamStatus=status), {})
+                projected = access.project(request(DownstreamStatus=status))
                 self.assertEqual(projected["failure"], failure)
                 self.assertEqual(projected["authorization_result"], "unobserved")
 
     def test_invalid_peer_is_explicitly_unknown(self):
-        projected = access.project(request(ClientHost="192.0.2.1, 198.51.100.1"), {})
+        projected = access.project(request(ClientHost="192.0.2.1, 198.51.100.1"))
         self.assertEqual(projected["source_ip"], "unknown")
         self.assertEqual(projected["source_ip_provenance"], "unavailable")
 
@@ -86,17 +99,17 @@ class ProjectionTests(unittest.TestCase):
         for source, event in [("archive", "archive_gap"), ("unparsed", "unparsed")]:
             with self.subTest(source=source):
                 record.update(source=source, event=event, data={"MESSAGE": "SECRET"})
-                projected = access.project(record, {})
+                projected = access.project(record)
                 self.assertEqual(projected["event"], event)
                 self.assertNotIn("SECRET", json.dumps(projected))
         record.update(source="sudo", event="sudo_activity")
-        self.assertIsNone(access.project(record, {}))
+        self.assertIsNone(access.project(record))
 
     def test_invalid_timestamp_fails_without_substituting_current_time(self):
         record = request()
         record["journal_time_us"] = "invalid"
         with self.assertRaises(ValueError):
-            access.project(record, {})
+            access.project(record)
 
 
 class ReceiptTests(unittest.TestCase):
@@ -142,6 +155,18 @@ class ReceiptTests(unittest.TestCase):
         reopened.acknowledge(reopened.pending(), "b" * 64, now=120)
         self.assertFalse((reopened.ready / self.name).exists())
 
+    def test_disabling_search_discards_remote_acked_backlog_unlike_pausing(self):
+        self.spool.acknowledge(self.spool.pending(), "f" * 64)
+        # A paused timer does not change the two-receipt configuration.
+        paused = archive.spool_for(self.cfg)
+        self.assertEqual(len(paused.pending(local=True)), 1)
+        self.assertTrue((paused.ready / self.name).exists())
+        search = self.cfg.pop("local_search")
+        archive.spool_for(self.cfg)
+        self.assertFalse((paused.ready / self.name).exists())
+        self.cfg["local_search"] = search
+        self.assertEqual(archive.spool_for(self.cfg).pending(local=True), [])
+
     def test_http_success_without_readback_does_not_acknowledge(self):
         def response(port, path, body, content_type):
             return b'{"accepted":"0"}\n' if path.endswith("/query") else b""
@@ -155,7 +180,7 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(len(self.spool.pending(local=True)), 1)
         self.assertEqual(self.spool.state()["search_failures"], 1)
 
-    def test_partial_delivery_retries_with_same_event_id(self):
+    def test_receipt_retry_after_route_change_preserves_sealed_attribution(self):
         sent = []
 
         def response(port, path, body, content_type):
@@ -169,6 +194,7 @@ class ReceiptTests(unittest.TestCase):
         ):
             with self.assertRaises(OSError):
                 access.deliver(self.cfg)
+        self.cfg["local_search"]["router_services"]["photos@file"] = "replacement"
         with patch.object(access, "post", side_effect=response):
             access.deliver(self.cfg)
         self.assertEqual(sent[0], sent[1])
@@ -283,6 +309,103 @@ class RetentionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "retention preview is stale"):
                     archive.admin(cfg, args)
             client.run.assert_not_called()
+
+
+class DiagnosticTests(unittest.TestCase):
+    def test_search_failures_have_distinct_redacted_cli_reasons(self):
+        for reason in (
+            "search_timestamp_invalid",
+            "search_readback_mismatch",
+            "search_checkpoint_invalid",
+        ):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as root:
+                cfg = {
+                    "host": "blizzard",
+                    "state_dir": root,
+                    "buffer_bytes": GIB,
+                    "min_free_bytes": 0,
+                    "local_search": {"port": 9429},
+                }
+                record = request()
+                if reason == "search_timestamp_invalid":
+                    record["journal_time_us"] = "PRIVATE_PAYLOAD"
+                spool = archive.spool_for(cfg)
+                spool.append([record], "one")
+                config_file = Path(root) / "PRIVATE_CONFIG.json"
+                config_file.write_text(json.dumps(cfg))
+                stderr = io.StringIO()
+
+                def response(port, path, body, content_type):
+                    if path.endswith("/query"):
+                        return (
+                            b'{"accepted":"0"}\n'
+                            if reason == "search_readback_mismatch"
+                            else b'{"accepted":"1"}\n'
+                        )
+                    if path.endswith("/create"):
+                        return b'["/PRIVATE_PAYLOAD/partitions/20000101/snapshots/invalid"]'
+                    return b""
+
+                with (
+                    patch.object(
+                        sys,
+                        "argv",
+                        ["archive.py", "--config", str(config_file), "search"],
+                    ),
+                    patch.object(access, "post", side_effect=response),
+                    patch.object(access.time, "sleep"),
+                    contextlib.redirect_stderr(stderr),
+                ):
+                    self.assertEqual(archive.main(), 1)
+                self.assertIn(f"phase=search reason={reason};", stderr.getvalue())
+                self.assertNotIn("PRIVATE", stderr.getvalue())
+                self.assertEqual(len(spool.pending(local=True)), 1)
+                self.assertEqual(spool.state()["search_failures"], 1)
+
+    def test_export_target_and_paging_failures_have_redacted_cli_reasons(self):
+        for reason in ("export_target_exists", "export_response_invalid"):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as root:
+                config_file = Path(root) / "PRIVATE_CONFIG.json"
+                config_file.write_text(json.dumps({"local_search": {"port": 9429}}))
+                target = Path(root) / "PRIVATE_TARGET.jsonl"
+                if reason == "export_target_exists":
+                    target.write_text("existing data")
+                stderr = io.StringIO()
+
+                def response(port, path, body, content_type, **kwargs):
+                    if b"count_uniq" in body:
+                        return b'{"records":"1"}\n'
+                    return b'{"event_id":"PRIVATE_PAYLOAD"}\n'
+
+                with (
+                    patch.object(
+                        sys,
+                        "argv",
+                        [
+                            "archive.py",
+                            "--config",
+                            str(config_file),
+                            "search-export",
+                            "--since",
+                            "2026-12-10T00:00:00Z",
+                            "--until",
+                            "2026-12-12T00:00:00Z",
+                            "--target",
+                            str(target),
+                        ],
+                    ),
+                    patch.object(access, "post", side_effect=response),
+                    contextlib.redirect_stderr(stderr),
+                ):
+                    self.assertEqual(archive.main(), 1)
+                self.assertIn(
+                    f"phase=search-export reason={reason};", stderr.getvalue()
+                )
+                self.assertNotIn("PRIVATE", stderr.getvalue())
+                if reason == "export_target_exists":
+                    self.assertEqual(target.read_text(), "existing data")
+                else:
+                    self.assertFalse(target.exists())
 
 
 if __name__ == "__main__":

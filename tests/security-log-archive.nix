@@ -2,6 +2,7 @@
 let
   specs = import ../lib/security-log-archive-alerts.nix;
   accessContracts = import ./service-access-audit.nix { inherit pkgs; };
+  frameSources = import ./service-access-audit-frames.nix { inherit pkgs; };
   rules = pkgs.writeText "security-log-archive-alerts.json" (
     builtins.toJSON {
       groups = [
@@ -218,6 +219,7 @@ pkgs.runCommand "security-log-archive-tests"
       pkgs.rclone
       pkgs.prometheus.cli
       pkgs.victorialogs
+      pkgs.nodejs
     ];
   }
   ''
@@ -235,6 +237,7 @@ pkgs.runCommand "security-log-archive-tests"
     python source/tests/security_log_archive_integration.py
     python source/tests/service_access_audit_test.py
     python source/tests/service_access_audit_runtime.py --victorialogs ${pkgs.victorialogs}/bin/victoria-logs
+    node ${./service_access_audit_frames.cjs} ${frameSources} source/dashboards/host/blizzard/service-access-audit.json
     promtool check rules ${rules}
     promtool test rules ${cases}
     touch $out

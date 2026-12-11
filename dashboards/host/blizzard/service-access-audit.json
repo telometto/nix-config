@@ -3,7 +3,7 @@
   "title": "Service Access Audit",
   "description": "Staged request history with explicit route and attribution gaps; individual records, daily summaries and complete export.",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": false,
   "tags": [
     "access",
@@ -141,7 +141,7 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Investigate this service, identity and source IP",
+                    "title": "Investigate this group across the selected time range",
                     "url": "/d/service-access-audit?from=${__from}&to=${__to}&var-logs=${logs}&var-service=${__value.text:percentencode}&var-identity=${__data.fields.identity:percentencode}&var-source_ip=${__data.fields.source_ip:percentencode}&viewPanel=3",
                     "targetBlank": false
                   }
@@ -156,7 +156,18 @@
         "cellHeight": "sm",
         "sortBy": []
       },
-      "description": "One row per UTC day and group within the selected time range. First/last/count/failures cover only that selection; edge/direct-route gaps are excluded. Event IDs are deduplicated before grouping. Click a service to investigate that group. The preview is limited to 1,000 groups, oldest first. Narrow the time range or exact filters for further groups; use complete request export for all records."
+      "description": "One row per UTC day and group within the selected time range. First/last/count/failures cover only that selection; edge/direct-route gaps are excluded. Event IDs are deduplicated before grouping. Click a service to investigate that group across the full selected range; the link does not restrict to the clicked UTC day. The preview is limited to 1,000 groups, oldest first. Narrow the time range or exact filters for further groups; use complete request export for all records.",
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": true,
+            "keepTime": true
+          }
+        }
+      ]
     },
     {
       "id": 3,
@@ -198,7 +209,18 @@
         "cellHeight": "sm",
         "sortBy": []
       },
-      "description": "Ascending event time and stable ID. Includes routine requests during existing sessions. Use service/identity/source filters and a bounded time range. This table is a limited preview; search-export retrieves every page into a chronological JSONL file. Filters are exact values; leave a field blank for all values."
+      "description": "Ascending event time and stable ID. Includes routine requests during existing sessions. Use service/identity/source filters and a bounded time range. This table is a limited preview; search-export retrieves every page into a chronological JSONL file. Filters are exact values; leave a field blank for all values. Service names retain the producer provider suffix (for example, immich@file). CLI export includes all requests in its absolute interval and does not inherit dashboard filters.",
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": true,
+            "keepTime": true
+          }
+        }
+      ]
     },
     {
       "id": 4,
@@ -239,7 +261,18 @@
         "showHeader": true,
         "cellHeight": "sm",
         "sortBy": []
-      }
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": true,
+            "keepTime": true
+          }
+        }
+      ]
     },
     {
       "id": 5,

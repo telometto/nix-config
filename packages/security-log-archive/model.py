@@ -108,6 +108,16 @@ class ErrorReason(Enum):
     BACKEND_TIMEOUT = "archive backend exceeded its operation timeout"
     BACKEND_UNAVAILABLE = "archive backend could not be started"
     BACKEND_RESPONSE_INVALID = "archive backend returned invalid JSON"
+    SEARCH_TIMESTAMP_INVALID = "search record requires a valid journal timestamp"
+    SEARCH_PROTOCOL_INVALID = "local search request or response failed validation"
+    SEARCH_CHECKPOINT_INVALID = "local search checkpoint was not confirmed"
+    SEARCH_READBACK_MISMATCH = "local search read-back did not match the sealed segment"
+    EXPORT_INTERVAL_INVALID = (
+        "export requires an ordered timezone-aware interval and page size 1-1000"
+    )
+    EXPORT_TARGET_EXISTS = "export target already exists"
+    EXPORT_RESPONSE_INVALID = "export response has an invalid count, page or event time"
+    EXPORT_CHANGED = "search changed during export; retry with ingestion paused"
 
 
 class ArchiveError(ValueError):

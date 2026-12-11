@@ -26,7 +26,6 @@ in
     securityLogArchive.localSearch = {
       enable = false;
       maxDiskBytes = null;
-      inherit routerServices;
     };
     prometheus.extraScrapeConfigs = lib.mkIf cfg.localSearch.enable [
       {

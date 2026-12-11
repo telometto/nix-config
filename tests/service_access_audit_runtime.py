@@ -88,7 +88,11 @@ def main():
                     [
                         {},
                         {"DownstreamStatus": 403},
-                        {"DownstreamStatus": 500, "RouterName": "metrics@file"},
+                        {
+                            "DownstreamStatus": 500,
+                            "RouterName": "metrics@file",
+                            "ServiceName": "grafana@file",
+                        },
                         {"ClientHost": "198.51.100.90"},
                         {},
                     ]
@@ -121,11 +125,39 @@ def main():
                     )
                     statuses.append(record)
                 spool.append([*records, *statuses], "fixture-4")
+                # Backlog keeps the service sealed at collection, even when
+                # configuration changes before delivery or a receipt retry.
+                cfg["local_search"]["router_services"]["photos@file"] = (
+                    "backlog-replacement"
+                )
+                with patch.object(
+                    type(spool),
+                    "acknowledge_local",
+                    side_effect=OSError("crash before receipt"),
+                ):
+                    try:
+                        access.deliver(cfg)
+                    except OSError:
+                        pass
+                    else:
+                        raise AssertionError("receipt failure was not injected")
+                cfg["local_search"]["router_services"]["photos@file"] = (
+                    "retry-replacement"
+                )
                 access.deliver(cfg)
                 # Replay the same journal event in another sealed segment.
                 spool.append([records[0]], "replayed-cursor")
                 access.deliver(cfg)
-                assert int(query('source:="traefik" | stats count() as n')[0]["n"]) == 6
+                # Identical receipt retries may also be deduplicated during
+                # storage merges; correctness depends on distinct request IDs.
+                assert (
+                    int(
+                        query('source:="traefik" | stats count_uniq(event_id) as n')[0][
+                            "n"
+                        ]
+                    )
+                    == 5
+                )
                 dashboard = json.loads(
                     (
                         Path(__file__).resolve().parents[1]
@@ -151,7 +183,7 @@ def main():
                 group = next(
                     row
                     for row in summaries
-                    if row["service"] == "immich" and row["requests"] == "2"
+                    if row["service"] == "immich@file" and row["requests"] == "2"
                 )
                 assert (
                     datetime.fromisoformat(group["first_seen"].replace("Z", "+00:00"))
@@ -173,7 +205,7 @@ def main():
                 exact_group = query(
                     expression(
                         3,
-                        service="immich",
+                        service="immich@file",
                         identity="unknown",
                         source_ip="198.51.100.9",
                     )
@@ -182,6 +214,8 @@ def main():
                     records[index]["id"] for index in (0, 1, 4)
                 ], exact_group
                 assert query(expression(3, service="imm")) == []
+                assert query(expression(3, service="backlog-replacement")) == []
+                assert query(expression(3, service="retry-replacement")) == []
                 assert query(expression(3, identity='unknown".')) == []
                 collection = query(expression(4))
                 assert [row["event_id"] for row in collection] == [
@@ -218,7 +252,7 @@ def main():
 
                 def by_id(record):
                     return query(
-                        '_stream:{host="blizzard",source="traefik",service="immich"} '
+                        '_stream:{host="blizzard",source="traefik",service="immich@file"} '
                         + f"event_id:={json.dumps(record['id'])}"
                     )
 
@@ -234,7 +268,14 @@ def main():
                 assert len(by_id(acknowledged)) == 1, (
                     "acknowledged request lost on SIGKILL"
                 )
-                assert int(query('source:="traefik" | stats count() as n')[0]["n"]) == 7
+                assert (
+                    int(
+                        query('source:="traefik" | stats count_uniq(event_id) as n')[0][
+                            "n"
+                        ]
+                    )
+                    == 6
+                )
                 access.deliver(cfg)
                 assert len(by_id(acknowledged)) == 1
 
