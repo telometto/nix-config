@@ -108,6 +108,11 @@ class SelectionTests(unittest.TestCase):
     def test_archive_paths_select_both_durability_and_runtime_checks(self):
         for path in (
             "packages/security-log-archive/model.py",
+            "hosts/blizzard/monitoring/service-access-audit.nix",
+            "dashboards/host/blizzard/service-access-audit.json",
+            "tests/service-access-audit.nix",
+            "tests/service_access_audit_test.py",
+            "tests/service_access_audit_runtime.py",
             "tests/security_log_archive_test.py",
             "modules/services/security-log-archive.nix",
             "hosts/snowfall/security-log-archive.nix",

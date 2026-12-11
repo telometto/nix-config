@@ -99,6 +99,8 @@ flowchart LR
   Blizzard HTTP log acquisition, client-IP trust contract, regression tests, and R-02 acceptance gates
 - [security-log-archive.md](security-log-archive.md) —
   Disabled R-02 off-host archive, append-only credentials, capacity gates, independent recovery and retention
+- [service-access-audit.md](service-access-audit.md) —
+  Staged individual request history, daily Grafana summaries, trusted fields, route gaps and independent receipts
 - [2026-08-14-blizzard-paranoid-nixos-handoff.md](2026-08-14-blizzard-paranoid-nixos-handoff.md) —
   Gated Blizzard paranoid-NixOS deployment, host/VM hardening, and recovery-state handoff
 - [security-roadmap-implementation-order.md](security-roadmap-implementation-order.md) —

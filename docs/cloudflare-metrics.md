@@ -171,6 +171,12 @@ ______________________________________________________________________
 
 ## Enablement
 
+The latest-authentication table is a local Prometheus latest-value summary, with
+eight-day identity pruning. Changing its dashboard datasource or time range
+cannot recover individual requests or prior authentications. The staged
+[service access audit](service-access-audit.md) provides a separate request-log
+view with explicit direct-route, edge and identity coverage gaps.
+
 The production configuration is in
 `hosts/blizzard/monitoring/exporters.nix`:
 

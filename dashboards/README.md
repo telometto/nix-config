@@ -36,6 +36,7 @@ dashboards/
 |-----------|-------------|-------------|
 | [zfs-overview.json](host/blizzard/zfs-overview.json) | ZFS pool health and usage | ZFS exporter |
 | [cloudflare-overview.json](host/blizzard/cloudflare-overview.json) | Cloudflare HTTP analytics, Access authentication activity, and collector health | Cloudflare metrics collector |
+| [service-access-audit.json](host/blizzard/service-access-audit.json) | Disabled opt-in: daily origin request summaries, chronological detail and collection health; [coverage and activation gates](../docs/service-access-audit.md) | Dedicated access VictoriaLogs; local Prometheus for health |
 | [power-consumption-historical.json](host/blizzard/power-consumption-historical.json) | Historical power analysis | Prometheus/VictoriaMetrics |
 | [ups-monitoring.json](host/blizzard/ups-monitoring.json) | UPS status and battery | NUT exporter |
 

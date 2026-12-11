@@ -47,4 +47,20 @@
     expr = "increase(security_log_archive_unparsed_total[10m]) > 0";
     description = "Metadata-only records were retained. Review the installed producer schema before adding allowlisted fields; never enable raw message passthrough.";
   }
+  {
+    uid = "security-archive-search";
+    title = "Service access search delivery exceeds five minutes";
+    severity = "warning";
+    hold = "2m";
+    expr = "(time() - security_log_archive_search_watermark_seconds > 300 or security_log_archive_search_oldest_pending_age_seconds > 300) and on() (security_log_archive_search_enabled == 1)";
+    description = "Inspect security-log-archive-search and service-access-logs. HTTP success without matching read-back retains pending segments. Preserve the queue; independently archived records remain recoverable.";
+  }
+  {
+    uid = "security-archive-search-capacity";
+    title = "Service access history is near its disk limit";
+    severity = "warning";
+    hold = "5m";
+    expr = "sum(vl_data_size_bytes{job=\"service-access-logs\"}) / max(vl_max_disk_space_usage_bytes{job=\"service-access-logs\"}) > 0.8 or max(vl_storage_is_read_only{job=\"service-access-logs\"}) > 0";
+    description = "Re-measure annual request volume and available capacity before the database expires history to fit its disk cap. Compare the oldest local record with the agreed retention; preserve the independent archive.";
+  }
 ]
