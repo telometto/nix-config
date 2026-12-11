@@ -43,9 +43,9 @@ if runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/flake-check.yml/run
       reuse=true
       break
     fi
-    # An active run can still be waiting on gates, but a terminal gate failure
-    # already makes that attempt unusable even if its other gate succeeded.
-    if jq -e '.jobs | any((.name == "flake-check" or .name == "full-suite") and .conclusion != null and .conclusion != "success")' <<< "$jobs" > /dev/null; then
+    # Full plans select both workers. Their terminal failures make the run
+    # unusable before the dependent gates even start; pending work is reusable.
+    if jq -e '.jobs | any((.name == "grouped" or .name == "lifecycle" or .name == "flake-check" or .name == "full-suite") and .conclusion != null and .conclusion != "success")' <<< "$jobs" > /dev/null; then
       continue
     fi
     # Only reuse active runs, not failed or cancelled attempts.

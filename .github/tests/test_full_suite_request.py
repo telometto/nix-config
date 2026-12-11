@@ -24,6 +24,7 @@ class FullSuiteRequestTests(unittest.TestCase):
         history=None,
         gates=None,
         conclusion="",
+        workers=None,
     ):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -56,6 +57,8 @@ if sys.argv[1] == 'api':
             gates = {name: 'success' if existing == 'success' else 'failure' for name in ('flake-check', 'full-suite')} if existing in ('success', 'failed') else {}
         jobs.extend({'id': run_id * 10 + offset, 'name': name, 'conclusion': outcome}
                     for offset, (name, outcome) in enumerate(gates.items(), start=1))
+        jobs.extend({'id': run_id * 10 + offset, 'name': name, 'conclusion': outcome}
+                    for offset, (name, outcome) in enumerate(json.loads(os.environ['WORKERS']).items(), start=5))
         print(json.dumps({'jobs': jobs}))
     elif path.endswith('/logs'):
         run_id = int(path.split('/jobs/')[1].split('/')[0]) // 10
@@ -80,6 +83,7 @@ else:
                     "API_FAILURE": str(int(api_failure)),
                     "GATES": json.dumps(gates),
                     "CONCLUSION": conclusion,
+                    "WORKERS": json.dumps(workers or {}),
                     "HISTORY": json.dumps(
                         history
                         if history is not None
@@ -211,6 +215,28 @@ else:
                     self.assertIsNone(request)
                 else:
                     self.assertIsNotNone(request, result.stdout)
+
+    def test_active_reuse_rejects_failed_selected_workers_before_gates_start(self):
+        for failed in ("grouped", "lifecycle"):
+            for outcome in ("failure", "cancelled", "skipped", "timed_out"):
+                workers = {"grouped": None, "lifecycle": None, failed: outcome}
+                with self.subTest(workers=workers):
+                    result, request, outputs = self.request(
+                        existing="full", workers=workers
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIsNotNone(request, result.stdout)
+                    self.assertEqual(outputs, f"requested-sha={REVISION}\n")
+
+    def test_active_reuse_allows_successful_and_pending_selected_workers(self):
+        for outcome in (None, "success"):
+            with self.subTest(outcome=outcome):
+                result, request, outputs = self.request(
+                    existing="full", workers={"grouped": outcome, "lifecycle": None}
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIsNone(request)
+                self.assertEqual(outputs, f"requested-sha={REVISION}\n")
 
     def test_partial_or_unverifiable_run_does_not_count_as_full_validation(self):
         for existing in ("partial", "unavailable"):

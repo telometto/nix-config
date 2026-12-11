@@ -210,18 +210,30 @@ arming auto-merge, since the built-in token does not trigger the
 `auto_merge_enabled` event. The helper reads the current same-repository PR head,
 passes its SHA to the dispatch, and matches that head when enabling auto-merge.
 If the branch moves before the dispatched run starts, classification fails
-instead of validating a different revision. The helper considers only the latest
+instead of validating a different revision. A well-formed moved request emits
+only a recovery flag, with no selection plan. The `repair-stale` job then requests
+a fresh full suite for the revision to which that dispatch resolved, preserving
+the SHA guard on the replacement. If the branch moves again, the next rejected
+request repeats this recovery. A new suite is necessary because the rejected
+dispatch created a newer failed suite on the resolved commit; keeping an older
+successful run alone would not restore the required result.
+
+The helper considers only the latest
 Flake Check workflow run for that head. Completed reuse requires a successful
 run conclusion and successful `flake-check` and `full-suite` gates. Active reuse
-requires verified full coverage and no terminal required-gate failure. A newer
+requires verified full coverage and no terminal failure of either selected
+worker (`grouped` and `lifecycle`) or either required gate. Pending workers and
+gates remain reusable. A newer
 failed, partial, or unverifiable run requires a new dispatch; an older success
 cannot suppress the retry.
 
 Affected runs and direct full requests use separate workflow suites and branch
-concurrency groups. Ready-for-review, auto-merge-enabled, and dispatched full
-runs share the full-request group. Requests replace earlier runs within their
-group, so a delayed affected event cannot cancel pending or active full
-validation or replace its required results. An affected run can overlap a full run. Heavy checks remain
+concurrency groups. Full-request groups additionally include the requested SHA,
+or the PR head SHA for native PR events. A stale request for A that resolves to B
+therefore cannot cancel B's valid run before its SHA guard executes. Requests
+replace earlier full runs only for the same source branch and requested revision.
+Affected workers retain branch-wide cancellation. Affected runs and full runs
+for different revisions can overlap. Heavy checks remain
 serialized within each grouped runner, and full output evaluations remain
 isolated to bound disk and memory use on free-tier runners.
 
@@ -275,6 +287,8 @@ These tests cover real multi-commit Git histories, divergent PR bases, renames,
 deletions, missing history, conservative selection, future check discovery, and
 final-gate success/failure behavior. They also cover mixed workflow-run histories,
 model both event admission orders using the workflow's concurrency expressions,
+execute stale-dispatch recovery and check latest-suite eligibility, reject failed
+workers while other work is pending,
 and execute Auto Format's shell step to verify formatter failure propagation
 and success without changes. They do not
 validate Linux Nix evaluation, builds, credentials, or runner behavior; use

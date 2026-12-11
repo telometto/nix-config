@@ -660,6 +660,7 @@ class DiffTests(unittest.TestCase):
     def test_dispatch_rejects_a_branch_that_moved_before_the_run_started(self):
         event_file = self.repo / "event.json"
         event_file.write_text("{}")
+        output_file = self.repo / "outputs"
         result = subprocess.run(
             [
                 sys.executable,
@@ -674,12 +675,16 @@ class DiffTests(unittest.TestCase):
                 "GITHUB_EVENT_PATH": str(event_file),
                 "EXPECTED_SHA": self.initial,
                 "GITHUB_SHA": "f" * 40,
+                "GITHUB_OUTPUT": str(output_file),
+                "GITHUB_STEP_SUMMARY": "",
             },
             capture_output=True,
             text=True,
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("requested revision", result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(output_file.read_text(), "stale=true\n")
 
 
 class FixturePreparationTests(unittest.TestCase):

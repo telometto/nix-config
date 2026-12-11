@@ -23,6 +23,13 @@ def expression_value(expression, context):
             return node.value
         if isinstance(node, ast.Name):
             return context[node.id]
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "always"
+            and not node.args
+        ):
+            return True
         if isinstance(node, ast.Attribute):
             return (value(node.value) or {}).get(node.attr)
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
@@ -65,6 +72,9 @@ class FlakeConcurrencyTests(unittest.TestCase):
         branch="codex/snowfall",
         source_repo="owner/config",
         affected=False,
+        revision="a" * 40,
+        expected_sha="",
+        github_sha=None,
     ):
         event = {}
         if event_name == "pull_request":
@@ -72,15 +82,16 @@ class FlakeConcurrencyTests(unittest.TestCase):
                 "action": action,
                 "pull_request": {
                     "auto_merge": auto_merge,
-                    "head": {"repo": {"full_name": source_repo}},
+                    "head": {"sha": revision, "repo": {"full_name": source_repo}},
                 },
             }
         context = {
-            "inputs": {"affected": affected},
+            "inputs": {"affected": affected, "expected_sha": expected_sha},
             "github": {
                 "event_name": event_name,
                 "event": event,
                 "repository": "owner/config",
+                "sha": github_sha or revision,
                 "head_ref": branch if event_name == "pull_request" else "",
                 "ref_name": "42/merge" if event_name == "pull_request" else branch,
             },
@@ -158,6 +169,27 @@ class FlakeConcurrencyTests(unittest.TestCase):
                 self.assertEqual(self.run_context("pull_request", **kwargs)[0], full[0])
         self.assertTrue(full[1])
         self.assertTrue(self.run_context("pull_request")[1])
+
+    def test_stale_dispatch_cannot_cancel_current_revision_validation(self):
+        current = "b" * 40
+        valid = self.run_context(
+            "workflow_dispatch", revision=current, expected_sha=current
+        )
+        stale = self.run_context(
+            "workflow_dispatch", revision=current, expected_sha="a" * 40
+        )
+        self.assertNotEqual(stale[0], valid[0])
+        native = self.run_context(
+            "pull_request",
+            action="ready_for_review",
+            revision=current,
+            github_sha="c" * 40,
+        )
+        self.assertEqual(native[0], valid[0])
+        self.assertEqual(
+            self.run_context("pull_request", affected=True, revision=current)[0],
+            self.run_context("pull_request", affected=True, revision="a" * 40)[0],
+        )
 
     def test_branches_forks_and_nightly_runs_remain_independent(self):
         affected = self.run_context("pull_request", affected=True)[0]

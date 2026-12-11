@@ -408,6 +408,15 @@ def main():
             not re.fullmatch(r"[0-9a-f]{40}", expected_sha)
             or expected_sha != os.environ.get("GITHUB_SHA")
         ):
+            if (
+                re.fullmatch(r"[0-9a-f]{40}", expected_sha)
+                and re.fullmatch(r"[0-9a-f]{40}", os.environ.get("GITHUB_SHA", ""))
+                and os.environ.get("GITHUB_OUTPUT")
+            ):
+                # No selection plan is emitted. The workflow must reject this
+                # request and create a fresh suite for the resolved revision.
+                with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                    output.write("stale=true\n")
             raise SystemExit(
                 "Run does not match the requested revision; request it again"
             )
