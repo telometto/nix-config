@@ -1,0 +1,359 @@
+{
+  "uid": "service-access-audit",
+  "title": "Service Access Audit",
+  "description": "Staged request history with explicit route and attribution gaps; individual records, daily summaries and complete export.",
+  "schemaVersion": 39,
+  "version": 2,
+  "editable": false,
+  "tags": [
+    "access",
+    "security",
+    "logs"
+  ],
+  "timezone": "utc",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "links": [
+    {
+      "type": "link",
+      "title": "Cloudflare authentication overview",
+      "url": "/d/cloudflare-overview",
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "logs",
+        "label": "Request logs",
+        "type": "datasource",
+        "query": "victoriametrics-logs-datasource",
+        "regex": "/^Service access logs$/",
+        "current": {
+          "text": "Service access logs",
+          "value": "service-access-logs"
+        },
+        "refresh": 1,
+        "options": []
+      },
+      {
+        "name": "service",
+        "label": "Service (exact; blank = all)",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": [],
+        "hide": 0,
+        "skipUrlSync": false
+      },
+      {
+        "name": "identity",
+        "label": "Identity (exact; blank = all)",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": [],
+        "hide": 0,
+        "skipUrlSync": false
+      },
+      {
+        "name": "source_ip",
+        "label": "Source IP (exact; blank = all)",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": [],
+        "hide": 0,
+        "skipUrlSync": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "Coverage and interpretation",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Request collection is staged and disabled until capacity, independent archive and recovery acceptance. When enabled, this view covers Traefik requests only. Direct guest/host-port traffic and Cloudflare requests that never reach the origin remain gaps. Cloudflare tunnel peers may appear as loopback: these are observed connections, not verified visitor IPs. Identity is unknown until a trusted identity producer exists; unknown does not mean unauthorized. HTTP failures (400–599) are separate from authentication and authorization. Days use UTC. Logs datasource selection applies to request panels; health panels use local Prometheus. Full chronological export: security-log-archive search-export (see docs/service-access-audit.md)."
+      }
+    },
+    {
+      "id": 2,
+      "title": "Daily activity by service, identity and source IP (UTC; first 1,000 groups)",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${logs}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${logs}"
+          },
+          "expr": "source:=\"traefik\" event:=\"http_access\" | format ${service:doublequote} as selected_service | format ${identity:doublequote} as selected_identity | format ${source_ip:doublequote} as selected_ip | filter (selected_service:=\"\" OR service:eq_field(selected_service)) (selected_identity:=\"\" OR identity:eq_field(selected_identity)) (selected_ip:=\"\" OR source_ip:eq_field(selected_ip)) | delete selected_service, selected_identity, selected_ip | stats by (event_id) row_any() as audit_row | unpack_json from audit_row | delete audit_row | stats by (_time:1d, service, identity, source_ip) field_min(occurred_us, _time) as first_seen, field_max(occurred_us, _time) as last_seen, count() as requests, count() if (failure:=1) as failures | sort by (_time, service, identity, source_ip)",
+          "queryType": "instant",
+          "editorMode": "code",
+          "maxLines": 1000
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "service"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Investigate this group across the selected time range",
+                    "url": "/d/service-access-audit?from=${__from}&to=${__to}&var-logs=${logs}&var-service=${__value.text:percentencode}&var-identity=${__data.fields.identity:percentencode}&var-source_ip=${__data.fields.source_ip:percentencode}&viewPanel=3",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": []
+      },
+      "description": "One row per UTC day and group within the selected time range. First/last/count/failures cover only that selection; edge/direct-route gaps are excluded. Event IDs are deduplicated before grouping. Click a service to investigate that group across the full selected range; the link does not restrict to the clicked UTC day. The preview is limited to 1,000 groups, oldest first. Narrow the time range or exact filters for further groups; use complete request export for all records.",
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": true,
+            "keepTime": true
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Chronological requests (first 1,000; use export for complete history)",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${logs}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${logs}"
+          },
+          "expr": "source:=\"traefik\" event:=\"http_access\" | format ${service:doublequote} as selected_service | format ${identity:doublequote} as selected_identity | format ${source_ip:doublequote} as selected_ip | filter (selected_service:=\"\" OR service:eq_field(selected_service)) (selected_identity:=\"\" OR identity:eq_field(selected_identity)) (selected_ip:=\"\" OR source_ip:eq_field(selected_ip)) | delete selected_service, selected_identity, selected_ip | stats by (event_id) row_any() as audit_row | unpack_json from audit_row | delete audit_row | sort by (occurred_us, event_id) | fields _time, event_id, service, identity, identity_source, source_ip, source_ip_provenance, peer_address, router, entrypoint, method, path, status, failure, authentication_result, authorization_result, duration_ns, response_bytes, request_host, protocol, user_agent | limit 1000",
+          "queryType": "instant",
+          "editorMode": "code",
+          "maxLines": 1000
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": []
+      },
+      "description": "Ascending event time and stable ID. Includes routine requests during existing sessions. Use service/identity/source filters and a bounded time range. This table is a limited preview; search-export retrieves every page into a chronological JSONL file. Filters are exact values; leave a field blank for all values. Service names retain the producer provider suffix (for example, immich@file). CLI export includes all requests in its absolute interval and does not inherit dashboard filters.",
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": true,
+            "keepTime": true
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Collection watermarks, cursor gaps and unsupported schemas",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${logs}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${logs}"
+          },
+          "expr": "source:=\"archive\" | stats by (event_id) row_any() as audit_row | unpack_json from audit_row | delete audit_row | sort by (occurred_us) desc | fields _time, event_id, event, host | limit 100",
+          "queryType": "instant",
+          "editorMode": "code",
+          "maxLines": 1000
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": []
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": true,
+            "keepTime": true
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Collection, remote and search freshness (seconds)",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - security_log_archive_collector_timestamp_seconds",
+          "legendFormat": "Collector"
+        },
+        {
+          "refId": "B",
+          "expr": "time() - security_log_archive_uploaded_watermark_seconds",
+          "legendFormat": "Independent archive"
+        },
+        {
+          "refId": "C",
+          "expr": "time() - security_log_archive_search_watermark_seconds",
+          "legendFormat": "Local search"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Pending queue and paused collection",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 34,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "security_log_archive_buffer_bytes / security_log_archive_buffer_limit_bytes",
+          "legendFormat": "Queue fraction"
+        },
+        {
+          "refId": "B",
+          "expr": "security_log_archive_paused",
+          "legendFormat": "Paused"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    }
+  ]
+}

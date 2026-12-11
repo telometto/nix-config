@@ -8,6 +8,13 @@ acceptance remain separate work. [Execution metadata preparation](execution-audi
 is implemented behind a disabled opt-in; raw-argument policy and capture sizing
 must be decided before enabling it.
 
+[Service access audit](service-access-audit.md) adds a separately disabled local
+search consumer of the same sealed requests, a dedicated VictoriaLogs database
+and daily/detail Grafana views. When enabled, segments remain until local
+read-back and disk checkpointing complete and the independent archive receipt
+commits. Local search outages do not stop remote uploads; remote outages do not
+stop local search before spool limits.
+
 ## Contract and readable data
 
 Blizzard's journal reader normalizes selected records into immutable JSONL
@@ -62,7 +69,8 @@ records or heartbeat signals from an attacker controlling Blizzard.
 
 ## Capacity and failure behavior
 
-- Retain every uploaded batch for at least **365 days**; do not thin records to
+- Retain every uploaded batch for **365 days by default**, configurable through
+  `sys.services.securityLogArchive.retentionDays` on both host roles; do not thin records to
   daily/weekly representative snapshots.
 - Deliver new records within **five minutes** in healthy operation: seal every
   30 seconds, upload every two minutes, and bound the upload service to 60 seconds.
@@ -226,7 +234,7 @@ the `.partial` suffix. To recover known-good evidence despite unrelated malforme
 or forged snapshots, repeat `--snapshot <full-id>` for the selected original IDs.
 
 Retention is manual and based on Snowfall's current UTC time. It retains every
-snapshot inside the last 365 days; extra injected snapshots cannot displace valid
+snapshot inside the configured window (365 days by default); extra injected snapshots cannot displace valid
 ones. Unexpected host/profile, future timestamps, mismatched repository IDs, or
 a preview older than 15 minutes abort maintenance. A suspected source compromise
 requires containment and upload-key revocation before any destructive maintenance.
@@ -250,7 +258,8 @@ See [restic's append-only retention guidance](https://restic.readthedocs.io/en/s
 ## Validation, acceptance, and rollback
 
 ```bash
-python3 tests/security_log_archive_test.py
+python3 -B tests/security_log_archive_test.py
+python3 -B tests/service_access_audit_test.py
 python3 -m unittest discover -s .github/tests -p 'test_flake_ci.py'
 nix build .#checks.x86_64-linux.security-log-archive --no-link
 nix build .#checks.x86_64-linux.security-log-archive-runtime --no-link

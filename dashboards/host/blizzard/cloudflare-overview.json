@@ -1223,7 +1223,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Most recent observed Access authentication per application and normalized email identity from local Prometheus. Cloudflare Access authentication logs expose user_email but do not expose a GitHub username; non-identity events remain classified as service-token or unknown.",
+      "description": "Most recent observed Access authentication per application and normalized email identity from local Prometheus. Cloudflare Access authentication logs expose user_email but do not expose a GitHub username; non-identity events remain classified as service-token or unknown. This is a latest-value authentication summary with eight-day identity retention, not individual request history. It always queries local Prometheus regardless of the dashboard datasource selector. See Service Access Audit for staged origin request collection and its coverage gaps.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1302,7 +1302,7 @@
           "refId": "A"
         }
       ],
-      "title": "Latest Access authentication by app and identity",
+      "title": "Latest Access authentication by app and identity (local Prometheus)",
       "transformations": [
         {
           "id": "organize",

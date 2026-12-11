@@ -16,6 +16,8 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+import access
+
 from model import (
     JOURNAL_MATCHES,
     MAX_SEGMENT,
@@ -62,7 +64,11 @@ def credential(cfg, name):
 
 def spool_for(cfg):
     return Spool(
-        cfg["state_dir"], cfg["buffer_bytes"], cfg["min_free_bytes"], cfg["host"]
+        cfg["state_dir"],
+        cfg["buffer_bytes"],
+        cfg["min_free_bytes"],
+        cfg["host"],
+        local_required=bool(cfg.get("local_search")),
     )
 
 
@@ -378,7 +384,7 @@ def upload(cfg, restic=None):
         write_metrics(cfg, spool)
 
 
-def retention_candidates(snapshots, host, now):
+def retention_candidates(snapshots, host, now, days=365):
     result = []
     for snapshot in snapshots:
         if snapshot.get("hostname") != host or PROFILE not in snapshot.get("tags", []):
@@ -389,7 +395,7 @@ def retention_candidates(snapshots, host, now):
         identity = snapshot["id"]
         if not re.fullmatch(r"[0-9a-f]{64}", identity):
             raise ArchiveError(ErrorReason.ARCHIVE_SNAPSHOT_ID_INVALID)
-        if created < now - YEAR:
+        if created < now - days * 86400:
             result.append(identity)
     return sorted(result)
 
@@ -495,6 +501,7 @@ def restore(cfg, client, args):
 def admin(cfg, args):
     client = Restic(cfg, admin=True)
     client.identity()
+    retention_days = cfg.get("retention_days", 365)
     if args.action == "inspect":
         print(client.run("stats", "--mode", "raw-data", "--json").decode())
     elif args.action == "restore":
@@ -506,8 +513,10 @@ def admin(cfg, args):
             "version": VERSION,
             "repository_id": cfg["repository_id"],
             "generated_at": now,
-            "cutoff": now - YEAR,
-            "snapshot_ids": retention_candidates(snapshots, cfg["host"], now),
+            "cutoff": now - retention_days * 86400,
+            "snapshot_ids": retention_candidates(
+                snapshots, cfg["host"], now, retention_days
+            ),
         }
         atomic_write(args.plan, encoded(plan) + b"\n", 0o600)
         print(
@@ -522,12 +531,14 @@ def admin(cfg, args):
             plan.get("version") != VERSION
             or plan.get("repository_id") != cfg["repository_id"]
             or not 0 <= now - plan["generated_at"] <= 900
-            or plan["cutoff"] > now - YEAR
+            or plan["cutoff"] > now - retention_days * 86400
         ):
             raise ArchiveError(ErrorReason.RETENTION_PLAN_STALE)
         snapshots = client.run("snapshots", "--json", json_result=True)
         eligible = set(
-            retention_candidates(snapshots, cfg["host"], plan["generated_at"])
+            retention_candidates(
+                snapshots, cfg["host"], plan["generated_at"], retention_days
+            )
         )
         identities = plan["snapshot_ids"]
         if not set(identities) <= eligible:
@@ -566,6 +577,7 @@ def size(cfg, args):
     ]
     process = subprocess.Popen(command, stdout=subprocess.PIPE)
     counts, byte_counts = {}, {}
+    search_counts, search_bytes = {}, {}
     try:
         for line in process.stdout:
             record = normalize(json.loads(line), cfg["host"])
@@ -575,6 +587,12 @@ def size(cfg, args):
                 byte_counts[source] = (
                     byte_counts.get(source, 0) + len(encoded(record)) + 1
                 )
+                projected = access.project(record)
+                if projected:
+                    search_counts[source] = search_counts.get(source, 0) + 1
+                    search_bytes[source] = (
+                        search_bytes.get(source, 0) + len(encoded(projected)) + 1
+                    )
         if process.wait() != 0:
             raise RuntimeError("journal sizing read failed")
     finally:
@@ -585,6 +603,8 @@ def size(cfg, args):
                 "records": counts,
                 "normalized_bytes": byte_counts,
                 "snapshot_count_per_year": 262800,
+                "search_records": search_counts,
+                "search_json_bytes": search_bytes,
             }
         )
     )
@@ -594,10 +614,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
     sub = parser.add_subparsers(dest="action", required=True)
-    for action in ("collect", "upload", "inspect"):
+    for action in ("collect", "upload", "search", "inspect"):
         sub.add_parser(action)
     sizing = sub.add_parser("size")
     sizing.add_argument("--since", default="24 hours ago")
+    export = sub.add_parser("search-export")
+    export.add_argument("--since", required=True)
+    export.add_argument("--until", required=True)
+    export.add_argument("--target", required=True)
+    export.add_argument("--page-size", type=int, default=1000)
     recovery = sub.add_parser("restore")
     recovery.add_argument("--since", required=True)
     recovery.add_argument("--until", required=True)
@@ -621,8 +646,16 @@ def main():
             collect(cfg)
         elif args.action == "upload":
             upload(cfg)
+        elif args.action == "search":
+            spool = spool_for(cfg)
+            try:
+                access.deliver(cfg, spool)
+            finally:
+                write_metrics(cfg, spool)
         elif args.action == "size":
             size(cfg, args)
+        elif args.action == "search-export":
+            access.export(cfg, args)
         else:
             admin(cfg, args)
     except Exception as error:  # noqa: BLE001 - Never log raw command or credential errors.

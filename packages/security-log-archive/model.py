@@ -108,6 +108,16 @@ class ErrorReason(Enum):
     BACKEND_TIMEOUT = "archive backend exceeded its operation timeout"
     BACKEND_UNAVAILABLE = "archive backend could not be started"
     BACKEND_RESPONSE_INVALID = "archive backend returned invalid JSON"
+    SEARCH_TIMESTAMP_INVALID = "search record requires a valid journal timestamp"
+    SEARCH_PROTOCOL_INVALID = "local search request or response failed validation"
+    SEARCH_CHECKPOINT_INVALID = "local search checkpoint was not confirmed"
+    SEARCH_READBACK_MISMATCH = "local search read-back did not match the sealed segment"
+    EXPORT_INTERVAL_INVALID = (
+        "export requires an ordered timezone-aware interval and page size 1-1000"
+    )
+    EXPORT_TARGET_EXISTS = "export target already exists"
+    EXPORT_RESPONSE_INVALID = "export response has an invalid count, page or event time"
+    EXPORT_CHANGED = "search changed during export; retry with ingestion paused"
 
 
 class ArchiveError(ValueError):
@@ -329,12 +339,16 @@ def normalize(entry, host):
                     "RequestMethod",
                     "RequestProtocol",
                     "RouterName",
+                    "ServiceName",
+                    "entryPointName",
+                    "StartUTC",
                 ],
                 [
                     "DownstreamStatus",
                     "DownstreamContentSize",
                     "Duration",
                     "OriginStatus",
+                    "RequestContentSize",
                 ],
             )
             text("RequestPath", event.get("RequestPath"), uri=True)
@@ -435,11 +449,19 @@ class Spool:
     files. A remote acknowledgement commits before local garbage collection.
     """
 
-    def __init__(self, root, max_bytes=20 * GIB, min_free=5 * GIB, host="blizzard"):
+    def __init__(
+        self,
+        root,
+        max_bytes=20 * GIB,
+        min_free=5 * GIB,
+        host="blizzard",
+        local_required=False,
+    ):
         self.root = Path(root)
         self.ready = self.root / "ready"
         self.ready.mkdir(parents=True, exist_ok=True)
         self.max_bytes, self.min_free, self.host = max_bytes, min_free, host
+        self.local_required = local_required
         self.db_path = self.root / "state.sqlite"
         with self.locked() as db:
             db.execute(
@@ -447,6 +469,9 @@ class Spool:
             )
             db.execute(
                 "CREATE TABLE IF NOT EXISTS batches (name TEXT PRIMARY KEY, header TEXT NOT NULL, ack TEXT)"
+            )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS local_delivery (name TEXT PRIMARY KEY)"
             )
             db.commit()
             self.recover(db)
@@ -568,15 +593,23 @@ class Spool:
             db.commit()
             return name
 
-    def pending(self, limit=MAX_BATCH):
+    def _pending_rows(self, db, local):
+        self.recover(db)
+        condition = (
+            "NOT EXISTS (SELECT 1 FROM local_delivery WHERE local_delivery.name=batches.name)"
+            if local
+            else "ack IS NULL"
+        )
+        return [
+            (name, json.loads(header))
+            for name, header in db.execute(
+                f"SELECT name,header FROM batches WHERE {condition} ORDER BY name"
+            )
+        ]
+
+    def pending(self, limit=MAX_BATCH, local=False):
         with self.locked() as db:
-            self.recover(db)
-            rows = [
-                (name, json.loads(header))
-                for name, header in db.execute(
-                    "SELECT name,header FROM batches WHERE ack IS NULL ORDER BY name"
-                )
-            ]
+            rows = self._pending_rows(db, local)
         if not rows:
             return []
         # Reserve a current segment first so catch-up does not starve freshness.
@@ -588,6 +621,67 @@ class Spool:
                 result.append((name, header))
                 size += file_size
         return sorted(result)
+
+    def local_attempts(self, limit=MAX_BATCH):
+        """Yield a bounded search batch with durable round-robin backlog turns."""
+        with self.locked() as db:
+            rows = self._pending_rows(db, local=True)
+            if not rows:
+                return
+            cursor = self.get(db, "search_cursor", "")
+            cycle_end = self.get(db, "search_cycle_end", "")
+            ordered = [row for row in rows[:-1] if cursor < row[0] <= cycle_end]
+            if not ordered:
+                # Freeze each cycle's boundary so a growing tail cannot defer
+                # a retry of earlier pending evidence indefinitely.
+                self.put(db, "search_cursor", "")
+                self.put(db, "search_cycle_end", rows[-1][0])
+                db.commit()
+                ordered = rows[:-1]
+        # The newest reservation is independent of the backlog cursor: it must
+        # not jump past older pending records when new seals keep arriving.
+        newest = rows[-1]
+        selected = [newest]
+        size = (self.ready / newest[0]).stat().st_size
+        if size > limit:
+            raise ArchiveError(ErrorReason.SEGMENT_TOO_LARGE)
+        for name, header in ordered:
+            file_size = (self.ready / name).stat().st_size
+            if size + file_size > limit:
+                # Leave this candidate first for the next turn. Skipping it
+                # could indefinitely favor smaller entries behind it.
+                break
+            selected.append((name, header))
+            size += file_size
+        for index, batch in enumerate(selected):
+            if index:
+                # Advance before a potentially interrupted/rejected attempt.
+                # This is scheduling state, never a delivery acknowledgement.
+                with self.locked() as db:
+                    self.put(db, "search_cursor", batch[0])
+                    db.commit()
+            yield batch
+
+    def acknowledge_local(self, batches, now=None):
+        with self.locked() as db:
+            for name, header in batches:
+                row = db.execute(
+                    "SELECT header FROM batches WHERE name=?", (name,)
+                ).fetchone()
+                if row is None or json.loads(row[0]) != header:
+                    raise ArchiveError(ErrorReason.ACKNOWLEDGEMENT_MISMATCH)
+                db.execute("INSERT OR IGNORE INTO local_delivery VALUES (?)", (name,))
+            self.put(db, "last_search", time.time() if now is None else now)
+            self.put(
+                db,
+                "last_search_watermark",
+                max(
+                    self.get(db, "last_search_watermark", 0),
+                    max(h["sealed_at"] for _, h in batches),
+                ),
+            )
+            db.commit()
+            self.gc(db)
 
     def acknowledge(self, batches, snapshot, now=None):
         if not re.fullmatch(r"[0-9a-f]{64}", snapshot):
@@ -609,13 +703,19 @@ class Spool:
             self.gc(db)
 
     def gc(self, db):
-        rows = db.execute("SELECT name FROM batches WHERE ack IS NOT NULL").fetchall()
+        condition = "ack IS NOT NULL"
+        if self.local_required:
+            condition += " AND name IN (SELECT name FROM local_delivery)"
+        rows = db.execute(f"SELECT name FROM batches WHERE {condition}").fetchall()
         for (name,) in rows:
             if not NAME.fullmatch(name):
                 raise ArchiveError(ErrorReason.ACKNOWLEDGED_NAME_INVALID)
             (self.ready / name).unlink(missing_ok=True)
         sync_dir(self.ready)
-        db.execute("DELETE FROM batches WHERE ack IS NOT NULL")
+        db.execute(f"DELETE FROM batches WHERE {condition}")
+        db.execute(
+            "DELETE FROM local_delivery WHERE name NOT IN (SELECT name FROM batches)"
+        )
         db.commit()
 
     def metric_values(self, now=None):
@@ -629,6 +729,16 @@ class Spool:
                 json.loads(row[0])
                 for row in db.execute("SELECT header FROM batches WHERE ack IS NULL")
             ]
+            local_headers = (
+                [
+                    json.loads(row[0])
+                    for row in db.execute(
+                        "SELECT header FROM batches WHERE name NOT IN (SELECT name FROM local_delivery)"
+                    )
+                ]
+                if self.local_required
+                else []
+            )
             # Garbage collection removes files under the same lock. Measure
             # while holding it so a concurrent acknowledgement cannot race stat.
             buffer_bytes = sum(
@@ -654,6 +764,15 @@ class Spool:
             "upstream_loss_reports_total": state.get("upstream_loss_reports", 0),
             "upload_failures_total": state.get("upload_failures", 0),
             "heartbeat_failures_total": state.get("heartbeat_failures", 0),
+            "search_enabled": int(self.local_required),
+            "search_timestamp_seconds": state.get("last_search", 0),
+            "search_watermark_seconds": state.get("last_search_watermark", 0),
+            "search_oldest_pending_age_seconds": max(
+                0, now - min(h["sealed_at"] for h in local_headers)
+            )
+            if local_headers
+            else 0,
+            "search_failures_total": state.get("search_failures", 0),
         }
 
     def count(self, key):

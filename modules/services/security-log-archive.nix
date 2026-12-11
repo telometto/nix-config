@@ -54,6 +54,7 @@ let
     buffer_bytes = cfg.bufferBytes;
     min_free_bytes = cfg.minFreeBytes;
     seal_seconds = 30;
+    retention_days = cfg.retentionDays;
     metrics_file = "${metricsDir}/archive.prom";
     upload_options = {
       "rclone.program" = toString transport;
@@ -64,6 +65,11 @@ let
       nixos_version = config.system.nixos.version;
       restic_version = pkgs.restic.version;
       lock_sha256 = builtins.hashFile "sha256" ../../flake.lock;
+    };
+  }
+  // lib.optionalAttrs cfg.localSearch.enable {
+    local_search = {
+      port = cfg.localSearch.port;
     };
   };
   uploadConfig = pkgs.writeText "security-log-archive.json" (builtins.toJSON base);
@@ -155,6 +161,24 @@ in
       default = 5 * 1024 * 1024 * 1024;
       description = "Filesystem free-space floor; collection pauses before crossing it";
     };
+    retentionDays = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 365;
+      description = "Detailed local search and independent archive retention; never thin snapshots";
+    };
+    localSearch = {
+      enable = lib.mkEnableOption "independently acknowledged local request history";
+      port = lib.mkOption {
+        type = lib.types.port;
+        default = 9429;
+        description = "Loopback-only dedicated access-history VictoriaLogs port";
+      };
+      maxDiskBytes = lib.mkOption {
+        type = lib.types.nullOr lib.types.ints.positive;
+        default = null;
+        description = "Explicit measured disk budget; required before enabling local search";
+      };
+    };
     identityFile = lib.mkOption {
       type = lib.types.str;
       default = secretPath "upload-ssh";
@@ -193,6 +217,85 @@ in
   };
 
   config = lib.mkMerge [
+    (lib.mkIf cfg.localSearch.enable {
+      assertions = [
+        {
+          assertion = cfg.enable;
+          message = "securityLogArchive.localSearch requires the shared archive collector";
+        }
+        {
+          assertion = cfg.localSearch.maxDiskBytes != null;
+          message = "securityLogArchive.localSearch needs an explicit measured maxDiskBytes budget";
+        }
+      ];
+      systemd = {
+        services = {
+          service-access-logs = {
+            description = "Local searchable service request history";
+            wantedBy = [ "multi-user.target" ];
+            serviceConfig = hardening // {
+              DynamicUser = true;
+              StateDirectory = "service-access-logs";
+              StateDirectoryMode = "0700";
+              ExecStart = lib.concatStringsSep " " [
+                "${pkgs.victorialogs}/bin/victoria-logs"
+                "-storageDataPath=/var/lib/service-access-logs"
+                "-httpListenAddr=127.0.0.1:${toString cfg.localSearch.port}"
+                "-retentionPeriod=${toString cfg.retentionDays}d"
+                "-retention.maxDiskSpaceUsageBytes=${toString cfg.localSearch.maxDiskBytes}"
+                "-storage.minFreeDiskSpaceBytes=${toString cfg.minFreeBytes}"
+                "-snapshotsMaxAge=10m"
+              ];
+              # Database resource use needs its own measured budget, separately
+              # from the bounded 256 MiB segment consumers.
+              MemoryMax = "1G";
+              Restart = "on-failure";
+              RestartSec = "5s";
+              IPAddressDeny = "any";
+              IPAddressAllow = "localhost";
+              RestrictAddressFamilies = [
+                "AF_INET"
+                "AF_INET6"
+                "AF_UNIX"
+              ];
+            };
+          };
+          security-log-archive-search = {
+            description = "Deliver and verify sealed request records in local search";
+            wants = [ "service-access-logs.service" ];
+            after = [
+              "service-access-logs.service"
+              "security-log-archive-collector.service"
+            ];
+            serviceConfig = hardening // {
+              Type = "oneshot";
+              User = uploader;
+              Group = group;
+              ExecStart = "${package}/bin/security-log-archive --config ${uploadConfig} search";
+              TimeoutStartSec = "60s";
+              ReadWritePaths = [
+                cfg.stateDir
+                metricsDir
+              ];
+              IPAddressDeny = "any";
+              IPAddressAllow = "localhost";
+              RestrictAddressFamilies = [
+                "AF_INET"
+                "AF_UNIX"
+              ];
+            };
+          };
+        };
+        timers.security-log-archive-search = {
+          wantedBy = [ "timers.target" ];
+          timerConfig = {
+            OnBootSec = "1m";
+            OnUnitActiveSec = "1m";
+            AccuracySec = "1s";
+          };
+        };
+      };
+    })
     (lib.mkIf (cfg.enable || cfg.admin.enable) {
       assertions = [
         {

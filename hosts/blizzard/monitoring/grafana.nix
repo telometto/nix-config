@@ -1,4 +1,5 @@
 {
+  config,
   lib,
   pkgs,
   VARS,
@@ -7,6 +8,29 @@
 }:
 let
   grafanaDashboards = import ../../../lib/grafana-dashboards.nix { inherit lib pkgs; };
+  cloudflareOverview = builtins.fromJSON (
+    builtins.readFile grafanaDashboards.custom.cloudflare-overview
+  );
+  cloudflareDashboard =
+    if config.sys.services.securityLogArchive.localSearch.enable then
+      pkgs.writeText "cloudflare-overview.json" (
+        builtins.toJSON (
+          cloudflareOverview
+          // {
+            links = (cloudflareOverview.links or [ ]) ++ [
+              {
+                type = "link";
+                title = "Service request audit";
+                url = "/d/service-access-audit";
+                keepTime = true;
+                targetBlank = false;
+              }
+            ];
+          }
+        )
+      )
+    else
+      grafanaDashboards.custom.cloudflare-overview;
 in
 {
   sys.services.grafana = {
@@ -19,7 +43,7 @@ in
 
     provision.dashboards = {
       "arr-services" = grafanaDashboards.custom.arr-services;
-      "cloudflare-overview" = grafanaDashboards.custom.cloudflare-overview;
+      "cloudflare-overview" = cloudflareDashboard;
       "kubernetes-cluster" = grafanaDashboards.community.kubernetes-cluster;
       "zfs-overview" = grafanaDashboards.custom.zfs-overview;
       "power-consumption" = grafanaDashboards.custom.power-consumption;
