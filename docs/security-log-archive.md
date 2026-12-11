@@ -10,9 +10,10 @@ must be decided before enabling it.
 
 [Service access audit](service-access-audit.md) adds a separately disabled local
 search consumer of the same sealed requests, a dedicated VictoriaLogs database
-and daily/detail Grafana views. When enabled, segments remain until both local
-read-back and independent archive receipts commit. Local search outages do not
-stop remote uploads; remote outages do not stop local search before spool limits.
+and daily/detail Grafana views. When enabled, segments remain until local
+read-back and disk checkpointing complete and the independent archive receipt
+commits. Local search outages do not stop remote uploads; remote outages do not
+stop local search before spool limits.
 
 ## Contract and readable data
 

@@ -250,6 +250,7 @@ in
                 "-retentionPeriod=${toString cfg.retentionDays}d"
                 "-retention.maxDiskSpaceUsageBytes=${toString cfg.localSearch.maxDiskBytes}"
                 "-storage.minFreeDiskSpaceBytes=${toString cfg.minFreeBytes}"
+                "-snapshotsMaxAge=10m"
               ];
               # Database resource use needs its own measured budget, separately
               # from the bounded 256 MiB segment consumers.

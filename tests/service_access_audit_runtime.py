@@ -10,6 +10,7 @@ import urllib.parse
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from service_access_audit_test import access, archive, request
 
@@ -24,18 +25,35 @@ def main():
     with tempfile.TemporaryDirectory(prefix="access-runtime-") as scratch:
         root = Path(scratch)
         with (root / "server.log").open("w") as log:
-            process = subprocess.Popen(
-                [
-                    args.victorialogs,
-                    f"-httpListenAddr=127.0.0.1:{port}",
-                    f"-storageDataPath={root}/logs",
-                    "-storage.minFreeDiskSpaceBytes=1MiB",
-                    "-retentionPeriod=365d",
-                    "-retention.maxDiskSpaceUsageBytes=1GiB",
-                ],
-                stdout=log,
-                stderr=subprocess.STDOUT,
-            )
+            process = None
+
+            def start():
+                nonlocal process
+                process = subprocess.Popen(
+                    [
+                        args.victorialogs,
+                        f"-httpListenAddr=127.0.0.1:{port}",
+                        f"-storageDataPath={root}/logs",
+                        "-storage.minFreeDiskSpaceBytes=1MiB",
+                        "-retentionPeriod=365d",
+                        "-retention.maxDiskSpaceUsageBytes=1GiB",
+                        # Keep new parts volatile unless delivery explicitly
+                        # checkpoints them; elapsed wall time cannot pass the test.
+                        "-inmemoryDataFlushInterval=1h",
+                    ],
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                )
+                for _ in range(100):
+                    if process.poll() is not None:
+                        raise AssertionError((root / "server.log").read_text())
+                    try:
+                        query("*")
+                        return
+                    except OSError:
+                        time.sleep(0.05)
+                raise AssertionError("VictoriaLogs did not start")
+
             try:
 
                 def query(expr):
@@ -48,16 +66,7 @@ def main():
                     )
                     return [json.loads(line) for line in raw.splitlines()]
 
-                for _ in range(100):
-                    if process.poll() is not None:
-                        raise AssertionError((root / "server.log").read_text())
-                    try:
-                        query("*")
-                        break
-                    except OSError:
-                        time.sleep(0.05)
-                else:
-                    raise AssertionError("VictoriaLogs did not start")
+                start()
                 cfg = {
                     "host": "blizzard",
                     "state_dir": str(root / "spool"),
@@ -200,15 +209,125 @@ def main():
                 assert len(spool.pending()) == 2
                 spool.acknowledge(spool.pending(), "a" * 64)
                 assert not list(spool.ready.iterdir())
+
+                def append_current(cursor):
+                    record = request(cursor)
+                    record["journal_time_us"] = str(time.time_ns() // 1000)
+                    spool.append([record], cursor)
+                    return record
+
+                def by_id(record):
+                    return query(
+                        '_stream:{host="blizzard",source="traefik",service="immich"} '
+                        + f"event_id:={json.dumps(record['id'])}"
+                    )
+
+                # No spool payload remains available to hide a false receipt
+                # by replaying it after a restart. Both receipts must be safe.
+                acknowledged = append_current("crash-after-both-receipts")
+                access.deliver(cfg)
+                spool.acknowledge(spool.pending(), "b" * 64)
+                assert not list(spool.ready.iterdir())
+                process.kill()
+                process.wait(timeout=10)
+                start()
+                assert len(by_id(acknowledged)) == 1, (
+                    "acknowledged request lost on SIGKILL"
+                )
+                assert int(query('source:="traefik" | stats count() as n')[0]["n"]) == 7
+                access.deliver(cfg)
+                assert len(by_id(acknowledged)) == 1
+
+                # If the backend crashes after read-back but before its disk
+                # checkpoint, the local receipt must remain pending for replay.
+                interrupted = append_current("crash-before-checkpoint")
+                spool.acknowledge(spool.pending(), "c" * 64)
+                original_post = access.post
+
+                def crash_before_checkpoint(port, path, body, content_type):
+                    if path == "/internal/partition/snapshot/create":
+                        process.kill()
+                        process.wait(timeout=10)
+                        raise OSError("synthetic backend crash before checkpoint")
+                    return original_post(port, path, body, content_type)
+
+                with patch.object(access, "post", side_effect=crash_before_checkpoint):
+                    try:
+                        access.deliver(cfg)
+                    except OSError:
+                        pass
+                    else:
+                        raise AssertionError(
+                            "delivery acknowledged without a disk checkpoint"
+                        )
+                assert len(spool.pending(local=True)) == 1
+                assert list(spool.ready.iterdir())
+                start()
+                assert by_id(interrupted) == []
+                access.deliver(cfg)
+                assert not list(spool.ready.iterdir())
+                process.kill()
+                process.wait(timeout=10)
+                start()
+                assert len(by_id(interrupted)) == 1, "replayed request was not durable"
+
+                # A transparent restart can return a successful snapshot for
+                # the existing day while omitting this new, formerly visible row.
+                restarted = append_current("restart-between-readback-and-checkpoint")
+                spool.acknowledge(spool.pending(), "d" * 64)
+                restart_once = False
+
+                def restart_before_checkpoint(port, path, body, content_type):
+                    nonlocal restart_once
+                    if (
+                        path == "/internal/partition/snapshot/create"
+                        and not restart_once
+                    ):
+                        restart_once = True
+                        process.kill()
+                        process.wait(timeout=10)
+                        start()
+                    return original_post(port, path, body, content_type)
+
+                with patch.object(
+                    access, "post", side_effect=restart_before_checkpoint
+                ):
+                    try:
+                        access.deliver(cfg)
+                    except ValueError:
+                        pass
+                    else:
+                        raise AssertionError(
+                            "checkpoint acknowledged rows lost before restart"
+                        )
+                assert restart_once
+                assert len(spool.pending(local=True)) == 1
+                assert by_id(restarted) == []
+                access.deliver(cfg)
+                assert not list(spool.ready.iterdir())
+                process.kill()
+                process.wait(timeout=10)
+                start()
+                assert len(by_id(restarted)) == 1
+                snapshots = json.loads(
+                    access.post(
+                        port,
+                        "/internal/partition/snapshot/list",
+                        b"",
+                        "application/x-www-form-urlencoded",
+                    )
+                )
+                assert snapshots == [], snapshots
                 print(
-                    "VictoriaLogs request replay, daily grouping, chronological detail and three-page export passed"
+                    "VictoriaLogs replay, summaries, export and SIGKILL durability before/after receipt passed"
                 )
             except Exception:
                 print((root / "server.log").read_text())
                 raise
             finally:
-                process.terminate()
-                process.wait(timeout=10)
+                if process is not None and process.poll() is None:
+                    process.terminate()
+                    process.wait(timeout=10)
 
 
 if __name__ == "__main__":

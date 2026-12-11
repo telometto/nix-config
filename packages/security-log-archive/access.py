@@ -102,12 +102,55 @@ def post(port, path, body, content_type, max_bytes=65536):
     )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     with opener.open(request, timeout=5) as response:
-        if response.status != 200:
+        if response.status not in {200, 204}:
             raise ValueError("local search request was not accepted")
         value = response.read(max_bytes + 1)
         if len(value) > max_bytes:
             raise ValueError("local search response exceeds limit")
         return value
+
+
+def checkpoint(port, rows):
+    """Persist data and stream indexes before allowing a durable receipt."""
+    days = sorted(
+        {
+            datetime.fromtimestamp(row["occurred_us"] // 1_000_000, UTC).strftime(
+                "%Y%m%d"
+            )
+            for row in rows
+        }
+    )
+    for day in days:
+        # Snapshot creation flushes data/index parts to files and syncs their
+        # manifests. Query visibility and /internal/force_flush do not do this.
+        created = json.loads(
+            post(
+                port,
+                "/internal/partition/snapshot/create",
+                urllib.parse.urlencode({"partition_prefix": day}).encode(),
+                "application/x-www-form-urlencoded",
+            )
+        )
+        if (
+            not isinstance(created, list)
+            or len(created) != 1
+            or not isinstance(created[0], str)
+            or not created[0]
+            or len(created[0]) > 4096
+        ):
+            raise ValueError("local search checkpoint was not confirmed")
+        snapshot = Path(created[0])
+        if snapshot.parent.name != "snapshots" or snapshot.parent.parent.name != day:
+            raise ValueError("local search checkpoint partition did not match")
+        # These hardlinks are a persistence barrier, not an additional archive.
+        # A cleanup failure also leaves delivery pending; orphaned snapshots
+        # expire via the dedicated database's snapshotsMaxAge setting.
+        post(
+            port,
+            "/internal/partition/snapshot/delete",
+            urllib.parse.urlencode({"path": created[0]}).encode(),
+            "application/x-www-form-urlencoded",
+        )
 
 
 def deliver(cfg, spool=None):
@@ -150,7 +193,8 @@ def deliver(cfg, spool=None):
                     # VictoriaLogs buffers ingestion; HTTP success alone also
                     # does not prove that timestamps/rows survived validation.
                     count = len({row["event_id"] for row in rows})
-                    for _ in range(20):
+
+                    def readback_matches():
                         response = post(
                             search["port"],
                             "/select/logsql/query",
@@ -158,11 +202,21 @@ def deliver(cfg, spool=None):
                             "application/x-www-form-urlencoded",
                         )
                         values = [json.loads(line) for line in response.splitlines()]
-                        if len(values) == 1 and int(values[0]["accepted"]) == count:
+                        return len(values) == 1 and int(values[0]["accepted"]) == count
+
+                    for _ in range(20):
+                        if readback_matches():
                             break
                         time.sleep(0.2)
                     else:
                         raise ValueError("local search read-back did not match segment")
+                    checkpoint(search["port"], rows)
+                    # A restarted backend may successfully snapshot an empty
+                    # partition after losing the rows seen by the first query.
+                    if not readback_matches():
+                        raise ValueError(
+                            "local search read-back changed after checkpoint"
+                        )
                 spool.acknowledge_local([(name, expected)])
         except Exception:
             spool.count("search_failures")

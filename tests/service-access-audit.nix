@@ -44,6 +44,7 @@ let
     loopbackOnly = lib.hasInfix "-httpListenAddr=127.0.0.1:9429" on.systemd.services.service-access-logs.serviceConfig.ExecStart;
     separateDatabase =
       on.systemd.services.service-access-logs.serviceConfig.StateDirectory == "service-access-logs";
+    orphanCheckpointsExpire = lib.hasInfix "-snapshotsMaxAge=10m" on.systemd.services.service-access-logs.serviceConfig.ExecStart;
     independentConsumers =
       !(builtins.elem "security-log-archive-upload.service" (
         on.systemd.services.security-log-archive-search.after or [ ]

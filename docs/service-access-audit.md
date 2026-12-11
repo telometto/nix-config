@@ -53,7 +53,9 @@ a segment before it is removed locally when search is enabled.
 - FR-7: MUST retain delivery acknowledgements durably, retry incomplete
   delivery, bound the queue and expose stale collection, search, remote delivery,
   queue pressure, parser failures and cursor gaps. Search acknowledgement MUST
-  require a read-back of the expected distinct record count, not HTTP 200 alone.
+  require both the expected distinct read-back count and a completed disk
+  checkpoint for every affected UTC partition. Query visibility alone MUST NOT
+  allow local acknowledgement or shared-segment garbage collection.
 
 ## Non-functional requirements
 
@@ -85,7 +87,9 @@ no forbidden payload. A caller's Host must not select the service name.
 Given independent local and remote consumers, when either
 fails or restarts, then the other can acknowledge its own batches and segments
 remain until both receipts exist. An uncertain local response retries; query
-deduplication prevents inflated request counts.
+deduplication prevents inflated request counts. An abrupt database restart
+after both receipts and segment removal MUST preserve the searchable requests;
+a restart before checkpoint completion MUST leave local delivery pending.
 
 ### AC-3: (FR-2)
 
@@ -123,7 +127,8 @@ evaluation. Existing spool pressure/recovery tests continue passing.
   authenticated client. Invalid timestamps fail delivery visibly; the remote copy
   can still proceed. Retention rejects over-age replay locally until investigated.
 - EC-4: Remote outage, local database outage and journal rotation use separate
-  receipt/progress signals. Losing local VictoriaLogs after acknowledgement needs
+  receipt/progress signals. Ordinary database process crashes must not lose
+  acknowledged rows. Losing the database volume after acknowledgement needs
   restoration from independent archives; receipts are not replicas of the index.
 - EC-5: A compromised source can forge future records and local health.
   Previously delivered archive objects require server-side overwrite/delete
@@ -141,9 +146,13 @@ interface SearchRequest {
 }
 interface SearchReceipt {
   // POST /select/logsql/query: delivery_segment:<name> | stats count_uniq(event_id)
-  accepted: number; // MUST equal expected distinct records before local receipt
+  accepted: number; // MUST equal expected distinct records
 }
-// Errors: non-success HTTP, missing rows or malformed read-back => no local ACK.
+// POST /internal/partition/snapshot/create, partition_prefix=YYYYMMDD,
+// once per affected day; exactly one matching path is required.
+type PartitionCheckpointResponse = string[];
+// POST /internal/partition/snapshot/delete removes that returned path before ACK.
+// Errors: failed read-back, checkpoint or cleanup => no local ACK; retry later.
 // CLI errors expose constant phase/reason diagnostics, never payloads/URLs.
 ```
 
@@ -249,11 +258,31 @@ systemctl status security-log-archive-collector security-log-archive-upload secu
 cat /var/lib/prometheus-node-exporter/security-log-archive/archive.prom
 ```
 
-Search and remote acknowledgements are independent. A local receipt only proves
-read-back at ingestion time; rebuilding the local database requires independent
+Search and remote acknowledgements are independent. After successful read-back,
+delivery requests a temporary snapshot of each affected UTC partition. The
+[VictoriaLogs snapshot API](https://docs.victoriametrics.com/victorialogs/#partitions-lifecycle)
+flushes data and index parts to disk and syncs their metadata before returning.
+Delivery removes only those newly created snapshots, then rechecks the distinct
+count before committing its local receipt. This detects a backend restart between
+the initial read-back and checkpoint. A query or `/internal/force_flush` alone establishes visibility, not
+this persistence boundary. No acknowledgement depends on sleeping for the
+background flush interval.
+
+Checkpoint or cleanup failure keeps the segment pending for retry; replay IDs
+remain stable. A database process crash after local acknowledgement preserves
+the indexed records. Rebuilding a lost database volume still requires independent
 archive recovery and re-import of the verified request projections. Do not delete
 shared segments to free space. The current bounded spool cannot guarantee a
 year during a destination outage; the 72-hour target must be measured separately.
+
+Checkpoint snapshots use hard links and are not independent backups. The
+dedicated database expires orphaned checkpoints with `-snapshotsMaxAge=10m` if a
+worker dies before cleanup. Include checkpoint I/O, metadata and temporary pinned
+parts in pre-activation disk and delivery-latency measurements. The runtime
+fixture delays background flushing for an hour and SIGKILLs the database before
+checkpointing and immediately after both receipts, testing retry and persistence
+without a graceful shutdown or retained spool hiding lost rows. This verifies
+process-crash recovery, not hardware or filesystem failure tolerance.
 
 Grafana previews the first 1,000 daily groups and first 1,000 matching requests,
 oldest first. Service, identity and source IP filters use exact values; blank

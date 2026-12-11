@@ -4,6 +4,7 @@ import json
 import sys
 import tempfile
 import unittest
+import urllib.parse
 from pathlib import Path
 from unittest.mock import patch
 from unittest.mock import MagicMock
@@ -99,6 +100,15 @@ class ProjectionTests(unittest.TestCase):
 
 
 class ReceiptTests(unittest.TestCase):
+    @staticmethod
+    def accepted_response(port, path, body, content_type):
+        if path.endswith("/query"):
+            return b'{"accepted":"1"}\n'
+        if path == "/internal/partition/snapshot/create":
+            day = urllib.parse.parse_qs(body.decode())["partition_prefix"][0]
+            return json.dumps([f"/data/partitions/{day}/snapshots/checkpoint"]).encode()
+        return b""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -149,10 +159,9 @@ class ReceiptTests(unittest.TestCase):
         sent = []
 
         def response(port, path, body, content_type):
-            if path.endswith("/query"):
-                return b'{"accepted":"1"}\n'
-            sent.append(json.loads(body))
-            return b""
+            if path.startswith("/insert/"):
+                sent.append(json.loads(body))
+            return self.accepted_response(port, path, body, content_type)
 
         with (
             patch.object(access, "post", side_effect=response),
@@ -164,6 +173,60 @@ class ReceiptTests(unittest.TestCase):
             access.deliver(self.cfg)
         self.assertEqual(sent[0], sent[1])
         self.assertEqual(self.spool.pending(local=True), [])
+        self.assertTrue((self.spool.ready / self.name).exists())
+
+    def test_failed_checkpoint_or_cleanup_retains_remote_acknowledged_segment(self):
+        self.spool.acknowledge(self.spool.pending(), "d" * 64)
+        for failed_operation in ("create", "delete"):
+            with self.subTest(operation=failed_operation):
+
+                def response(port, path, body, content_type):
+                    if path == "/internal/partition/snapshot/" + failed_operation:
+                        raise OSError("synthetic checkpoint failure")
+                    return self.accepted_response(port, path, body, content_type)
+
+                with patch.object(access, "post", side_effect=response):
+                    with self.assertRaises(OSError):
+                        access.deliver(self.cfg)
+                self.assertEqual(len(self.spool.pending(local=True)), 1)
+                self.assertTrue((self.spool.ready / self.name).exists())
+        with patch.object(access, "post", side_effect=self.accepted_response):
+            access.deliver(self.cfg)
+        self.assertFalse((self.spool.ready / self.name).exists())
+
+    def test_missing_or_wrong_partition_checkpoint_does_not_acknowledge(self):
+        for result in ([], {}, ["/data/partitions/20000101/snapshots/wrong-day"]):
+            with self.subTest(result=result):
+
+                def response(port, path, body, content_type):
+                    if path == "/internal/partition/snapshot/create":
+                        return json.dumps(result).encode()
+                    return self.accepted_response(port, path, body, content_type)
+
+                with patch.object(access, "post", side_effect=response):
+                    with self.assertRaises(ValueError):
+                        access.deliver(self.cfg)
+                self.assertEqual(len(self.spool.pending(local=True)), 1)
+
+    def test_backend_restart_between_readback_and_checkpoint_keeps_delivery_pending(
+        self,
+    ):
+        self.spool.acknowledge(self.spool.pending(), "e" * 64)
+        queries = 0
+
+        def response(port, path, body, content_type):
+            nonlocal queries
+            if path.endswith("/query"):
+                queries += 1
+                # A restarted database can checkpoint its surviving partition
+                # successfully while the previously visible row is now gone.
+                return b'{"accepted":"1"}\n' if queries == 1 else b'{"accepted":"0"}\n'
+            return self.accepted_response(port, path, body, content_type)
+
+        with patch.object(access, "post", side_effect=response):
+            with self.assertRaises(ValueError):
+                access.deliver(self.cfg)
+        self.assertEqual(len(self.spool.pending(local=True)), 1)
         self.assertTrue((self.spool.ready / self.name).exists())
 
     def test_legacy_spool_without_search_preserves_original_gc(self):

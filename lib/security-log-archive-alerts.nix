@@ -53,7 +53,7 @@
     severity = "warning";
     hold = "2m";
     expr = "(time() - security_log_archive_search_watermark_seconds > 300 or security_log_archive_search_oldest_pending_age_seconds > 300) and on() (security_log_archive_search_enabled == 1)";
-    description = "Inspect security-log-archive-search and service-access-logs. HTTP success without matching read-back retains pending segments. Preserve the queue; independently archived records remain recoverable.";
+    description = "Inspect security-log-archive-search and service-access-logs. Failed read-back, disk checkpoint or checkpoint cleanup retains pending segments. Preserve the queue; independently archived records remain recoverable.";
   }
   {
     uid = "security-archive-search-capacity";
