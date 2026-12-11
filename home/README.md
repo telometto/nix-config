@@ -32,6 +32,24 @@ Rendered templates use the user's XDG config directory by default, at
 `$XDG_CONFIG_HOME/sops-nix/secrets/rendered/<name>`. Consumers should use the
 template option's `path` value rather than reconstructing this path.
 
+### Online accounts
+
+`hm.accounts.online` configures a separate Thunderbird profile using the
+existing email, calendar and contact modules. Snowfall enables it only for
+`zeno`, reading identity metadata from `VARS.onlineAccounts.zeno` in the private
+`nix-secrets` input. OAuth tokens and Proton Bridge credentials remain local
+runtime state. See [Snowfall online accounts](../docs/how-to-online-accounts.md)
+for privacy limits, the private inventory, provider setup and validation.
+Removing declarations does not unregister existing Thunderbird entries; follow
+the guide's removal procedure before applying those changes.
+
+`hm.accounts.googleDrive` supplies a SOPS-backed user provider for KDE's native
+Google Drive worker. Its packages are installed by the system KDE module.
+Snowfall reads `VARS.onlineAccounts.zeno.googleDrive.enable` (default false)
+to enable the private provider once its credentials exist. See the
+[Drive setup guide](../docs/how-to-google-drive.md) for the required secret and
+one-time Google client setup.
+
 ### Codex
 
 Codex uses the native Home Manager

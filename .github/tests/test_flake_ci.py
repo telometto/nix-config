@@ -62,6 +62,10 @@ class CheckDeclarationTests(unittest.TestCase):
 
 
 class SelectionTests(unittest.TestCase):
+    def test_signon_runtime_probe_selects_drive_check(self):
+        plan = self.selected("tests/google_drive_signon_test.py")
+        self.assertEqual(set(plan["checks"]), {"formatting", "google-drive"})
+
     def test_downloader_changes_select_contract_and_runtime_checks(self):
         for path in (
             "lib/downloader-service-sandbox.nix",

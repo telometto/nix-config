@@ -50,6 +50,12 @@ flowchart LR
 
 #### How-To Guides
 
+- [how-to-google-drive.md](how-to-google-drive.md) —
+  Connect KDE's native Google Drive worker using an encrypted personal OAuth provider
+
+- [how-to-online-accounts.md](how-to-online-accounts.md) —
+  Configure Snowfall's Thunderbird accounts using private identity metadata and Proton Mail Bridge
+
 - [how-to-beets-import.md](how-to-beets-import.md) —
   Review and verify copied music imports on Blizzard
 

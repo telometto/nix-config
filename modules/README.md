@@ -117,8 +117,13 @@ Other devices, such as passthrough devices, may impose snapshot restrictions.
 
 ### Related documentation
 
+- [Google Drive in KDE](../docs/how-to-google-drive.md) — System-wide account
+  packages and Snowfall's private Google Drive OAuth provider
+
 - [services/README.md](services/README.md) — Full service catalog
+
 - [vms/README.md](../vms/README.md) — MicroVM inventory and network topology
+
 - [Architecture notes](../CLAUDE.md) — High-level repo architecture
 
 See [TPM-backed KWallet unlocking](../docs/kwallet-tpm.md) for the opt-in module,
