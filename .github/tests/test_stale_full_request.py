@@ -166,3 +166,23 @@ class StaleFullRequestTests(unittest.TestCase):
     def test_recovery_api_failure_is_not_reported_as_success(self):
         result, _ = self.repair("b" * 40, exit_code=37)
         self.assertEqual(result.returncode, 37)
+
+    def test_reusable_caller_allows_repair_permission_but_workers_stay_readonly(self):
+        caller = WORKFLOW.with_name("affected-checks.yml").read_text()
+        call = caller.split("\n    affected:\n", 1)[1].split(
+            "\n    request-full:\n", 1
+        )[0]
+        self.assertIn(
+            "        permissions:\n            contents: read\n            actions: write",
+            call,
+        )
+        source = WORKFLOW.read_text()
+        self.assertIn("\npermissions:\n    contents: read\n", source)
+        for job in ("classify", "grouped", "lifecycle"):
+            block = re.search(
+                r"^    " + job + r":\n([\s\S]*?)(?=^    [a-z-]+:|\Z)",
+                source,
+                re.MULTILINE,
+            )[1]
+            self.assertNotIn("        permissions:", block)
+        self.assertFalse(self.recovery_selected(stale="true", affected=True))

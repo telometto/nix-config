@@ -32,6 +32,12 @@ jobs:
     affected:
         needs: select
         if: needs.select.outputs.full == 'false'
+        # GitHub validates the callee's permission ceiling even for skipped
+        # jobs. Its guarded repair job cannot run for this affected invocation;
+        # the callee keeps all classifier/build jobs at contents: read.
+        permissions:
+            contents: read
+            actions: write
         uses: ./.github/workflows/flake-check.yml
         with:
             affected: true

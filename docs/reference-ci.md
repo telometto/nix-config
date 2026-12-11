@@ -218,6 +218,12 @@ request repeats this recovery. A new suite is necessary because the rejected
 dispatch created a newer failed suite on the resolved commit; keeping an older
 successful run alone would not restore the required result.
 
+The affected caller declares the reusable workflow's `actions: write` permission
+ceiling because GitHub validates permissions even for skipped callee jobs. The
+callee restricts its classifier and build jobs to `contents: read`; the write
+permission is used only by the guarded repair job, which cannot run for affected
+invocations.
+
 The helper considers only the latest
 Flake Check workflow run for that head. Completed reuse requires a successful
 run conclusion and successful `flake-check` and `full-suite` gates. Active reuse
