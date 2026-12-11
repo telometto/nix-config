@@ -12,7 +12,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from service_access_audit_test import access, archive, request
+from service_access_audit_test import (
+    ArchiveError,
+    ErrorReason,
+    access,
+    archive,
+    request,
+)
 
 
 def main():
@@ -27,15 +33,15 @@ def main():
         with (root / "server.log").open("w") as log:
             process = None
 
-            def start():
+            def start(retention_days=365, storage_name="logs"):
                 nonlocal process
                 process = subprocess.Popen(
                     [
                         args.victorialogs,
                         f"-httpListenAddr=127.0.0.1:{port}",
-                        f"-storageDataPath={root}/logs",
+                        f"-storageDataPath={root}/{storage_name}",
                         "-storage.minFreeDiskSpaceBytes=1MiB",
-                        "-retentionPeriod=365d",
+                        f"-retentionPeriod={retention_days}d",
                         "-retention.maxDiskSpaceUsageBytes=1GiB",
                         # Keep new parts volatile unless delivery explicitly
                         # checkpoints them; elapsed wall time cannot pass the test.
@@ -362,6 +368,92 @@ def main():
                 print(
                     "VictoriaLogs replay, summaries, export and SIGKILL durability before/after receipt passed"
                 )
+
+                for reduced in (False, True):
+                    scenario = "retention-reduced" if reduced else "expired-backlog"
+                    process.terminate()
+                    process.wait(timeout=10)
+                    initial_retention = 7 if reduced else 1
+                    start(initial_retention, scenario)
+                    backlog_cfg = {
+                        **cfg,
+                        "state_dir": str(root / f"{scenario}-spool"),
+                        "retention_days": initial_retention,
+                    }
+                    backlog = archive.spool_for(backlog_cfg)
+
+                    def dated_record(cursor, days=0):
+                        record = request(f"{scenario}-{cursor}")
+                        when = datetime.now(UTC) - timedelta(days=days)
+                        record["journal_time_us"] = str(int(when.timestamp() * 1e6))
+                        return record
+
+                    expired = dated_record("expired", days=4)
+                    fresh = [dated_record("middle"), dated_record("newest")]
+                    rejected_rows = [expired]
+                    if reduced:
+                        # A partially accepted segment also needs its missing
+                        # receipt retained; its other rows cannot hide rejection.
+                        rejected_rows.append(dated_record("mixed-fresh"))
+                        fresh.append(rejected_rows[-1])
+                    rejected_name = backlog.append(
+                        rejected_rows, "expired", now=time.time() - 4 * 86400
+                    )
+                    for record in fresh[:2]:
+                        backlog.append([record], record["id"])
+                    backlog.acknowledge(backlog.pending(), "e" * 64)
+                    sealed = (backlog.ready / rejected_name).read_bytes()
+                    if reduced:
+                        process.terminate()
+                        process.wait(timeout=10)
+                        backlog_cfg["retention_days"] = 1
+                        start(1, scenario)
+
+                    for attempt in range(2):
+                        if attempt:
+                            fresh.append(dated_record("arrived-after-failure"))
+                            backlog.append([fresh[-1]], fresh[-1]["id"])
+                            backlog.acknowledge(backlog.pending(), "f" * 64)
+                        try:
+                            access.deliver(backlog_cfg)
+                        except ArchiveError as error:
+                            assert error.reason is ErrorReason.SEARCH_READBACK_MISMATCH
+                        else:
+                            raise AssertionError("expired evidence was acknowledged")
+                        assert [n for n, _ in backlog.pending(local=True)] == [
+                            rejected_name
+                        ]
+                        assert backlog.pending() == []
+                        assert (backlog.ready / rejected_name).read_bytes() == sealed
+                        assert backlog.state()["search_failures"] == attempt + 1
+                        indexed = query('source:="traefik" | fields event_id')
+                        assert {r["event_id"] for r in indexed} == {
+                            r["id"] for r in fresh
+                        }
+                        assert (
+                            backlog.metric_values()["search_oldest_pending_age_seconds"]
+                            > 3 * 86400
+                        )
+
+                    # Operator-approved retention expansion can drain the
+                    # retained evidence without dropping it or changing IDs.
+                    watermark = backlog.state()["last_search_watermark"]
+                    process.terminate()
+                    process.wait(timeout=10)
+                    backlog_cfg["retention_days"] = 7
+                    start(7, scenario)
+                    access.deliver(backlog_cfg)
+                    assert backlog.pending(local=True) == []
+                    assert not list(backlog.ready.iterdir())
+                    assert backlog.state()["last_search_watermark"] == watermark
+                    assert backlog.state()["search_failures"] == 2
+                    indexed = query('source:="traefik" | fields event_id')
+                    assert {r["event_id"] for r in indexed} == {
+                        r["id"] for r in [expired, *fresh]
+                    }
+                    print(
+                        f"VictoriaLogs {scenario}: fresh progress, retained failures and recovery passed"
+                    )
             except Exception:
                 print((root / "server.log").read_text())
                 raise

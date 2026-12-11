@@ -120,7 +120,8 @@ evaluation. Existing spool pressure/recovery tests continue passing.
 
 - EC-1: JSON ingestion may return HTTP 200 while dropping invalid/expired
   rows. Verify distinct IDs using a stable segment field before acknowledging;
-  retain the segment and report failure if rows are missing.
+  retain the segment and report failure if rows are missing. A read-back rejection
+  must not prevent unrelated eligible segments from reaching search.
 - EC-2: A crash after ingest and before the local receipt replays a segment.
   Deduplicate event IDs at query/export time; there is no exactly-once promise.
 - EC-3: Missing or invalid timestamps/IPs must not be replaced with a claimed
@@ -279,6 +280,17 @@ archive recovery and re-import of the verified request projections. Do not delet
 shared segments to free space. The current bounded spool cannot guarantee a
 year during a destination outage; the 72-hour target must be measured separately.
 
+Delivery tries the newest selected segment first so slow rejected backlog cannot
+consume the worker's time budget before current data is attempted. A read-back
+rejection leaves that segment pending while other selected segments are attempted.
+Any such rejection still fails the run and increments the failure counter, even
+when fresh segments succeed; oldest-pending age remains visible. The acknowledged
+progress watermark never moves backwards during backlog delivery. Expired or
+partially accepted segments are not silently acknowledged or discarded. Investigate
+the missing rows and retention policy; an approved larger retention window can
+allow retained evidence to drain. Disabling search can discard its local backlog
+and is not a recovery procedure.
+
 Checkpoint snapshots use hard links and are not independent backups. The
 dedicated database expires orphaned checkpoints with `-snapshotsMaxAge=10m` if a
 worker dies before cleanup. Include checkpoint I/O, metadata and temporary pinned
@@ -343,6 +355,9 @@ nix build .#checks.x86_64-linux.security-log-archive-runtime --no-link
 
 The check also runs the real VictoriaLogs retry/deduplication fixture and a
 source-level frontend fixture against datasource 0.34.0 and Grafana 13.3.2.
+Version assertions require updating its source pins when selected packages change.
+The runtime fixture also exercises expired backlog, a reduced retention window,
+partial rejection, fresh arrivals during rejection and subsequent recovery.
 The frontend fixture models the Go backend's instant frames, executes the pinned
 plugin transforms and Grafana field extraction, and checks table values, time,
 row order and drill-down field references. It does not establish live Grafana

@@ -154,6 +154,56 @@ def checkpoint(port, rows):
         )
 
 
+def deliver_segment(search, spool, name, expected):
+    """Verify and checkpoint one segment; its caller owns the receipt."""
+    header, payload = spool.read_segment(spool.ready / name)
+    if header != expected:
+        raise ArchiveError(ErrorReason.SEALED_METADATA_CHANGED)
+    rows = []
+    for line in payload.splitlines():
+        row = project(json.loads(line))
+        if row is not None:
+            row["delivery_segment"] = name
+            rows.append(row)
+    if rows:
+        post(
+            search["port"],
+            "/insert/jsonline?_time_field=timestamp&_msg_field=_msg&_stream_fields=host,source,service",
+            b"".join(encoded(row) + b"\n" for row in rows),
+            "application/stream+json",
+        )
+        query = urllib.parse.urlencode(
+            {
+                "query": f"delivery_segment:={json.dumps(name)} | stats count_uniq(event_id) as accepted"
+            }
+        ).encode()
+        # VictoriaLogs buffers ingestion; HTTP success alone also
+        # does not prove that timestamps/rows survived validation.
+        count = len({row["event_id"] for row in rows})
+
+        def readback_matches():
+            response = post(
+                search["port"],
+                "/select/logsql/query",
+                query,
+                "application/x-www-form-urlencoded",
+            )
+            values = [json.loads(line) for line in response.splitlines()]
+            return len(values) == 1 and int(values[0]["accepted"]) == count
+
+        for _ in range(20):
+            if readback_matches():
+                break
+            time.sleep(0.2)
+        else:
+            raise ArchiveError(ErrorReason.SEARCH_READBACK_MISMATCH)
+        checkpoint(search["port"], rows)
+        # A restarted backend may successfully snapshot an empty
+        # partition after losing the rows seen by the first query.
+        if not readback_matches():
+            raise ArchiveError(ErrorReason.SEARCH_READBACK_MISMATCH)
+
+
 def deliver(cfg, spool=None):
     search = cfg["local_search"]
     spool = spool or Spool(
@@ -169,56 +219,27 @@ def deliver(cfg, spool=None):
         except BlockingIOError:
             return
         try:
-            for name, expected in spool.pending(local=True):
-                header, payload = spool.read_segment(spool.ready / name)
-                if header != expected:
-                    raise ArchiveError(ErrorReason.SEALED_METADATA_CHANGED)
-                rows = []
-                for line in payload.splitlines():
-                    row = project(json.loads(line))
-                    if row is not None:
-                        row["delivery_segment"] = name
-                        rows.append(row)
-                if rows:
-                    post(
-                        search["port"],
-                        "/insert/jsonline?_time_field=timestamp&_msg_field=_msg&_stream_fields=host,source,service",
-                        b"".join(encoded(row) + b"\n" for row in rows),
-                        "application/stream+json",
-                    )
-                    query = urllib.parse.urlencode(
-                        {
-                            "query": f"delivery_segment:={json.dumps(name)} | stats count_uniq(event_id) as accepted"
-                        }
-                    ).encode()
-                    # VictoriaLogs buffers ingestion; HTTP success alone also
-                    # does not prove that timestamps/rows survived validation.
-                    count = len({row["event_id"] for row in rows})
-
-                    def readback_matches():
-                        response = post(
-                            search["port"],
-                            "/select/logsql/query",
-                            query,
-                            "application/x-www-form-urlencoded",
-                        )
-                        values = [json.loads(line) for line in response.splitlines()]
-                        return len(values) == 1 and int(values[0]["accepted"]) == count
-
-                    for _ in range(20):
-                        if readback_matches():
-                            break
-                        time.sleep(0.2)
-                    else:
-                        raise ArchiveError(ErrorReason.SEARCH_READBACK_MISMATCH)
-                    checkpoint(search["port"], rows)
-                    # A restarted backend may successfully snapshot an empty
-                    # partition after losing the rows seen by the first query.
-                    if not readback_matches():
-                        raise ArchiveError(ErrorReason.SEARCH_READBACK_MISMATCH)
+            rejected = False
+            # pending() reserves the latest segment. Attempt it before a slow
+            # rejected backlog can exhaust the worker's time budget.
+            for name, expected in reversed(spool.pending(local=True)):
+                try:
+                    deliver_segment(search, spool, name, expected)
+                except ArchiveError as error:
+                    if error.reason is not ErrorReason.SEARCH_READBACK_MISMATCH:
+                        raise
+                    # HTTP acceptance can permanently omit expired rows. Keep
+                    # their evidence/receipt pending, but attempt other segments.
+                    if not rejected:
+                        rejected = True
+                        spool.count("search_failures")
+                    continue
                 spool.acknowledge_local([(name, expected)])
+            if rejected:
+                raise ArchiveError(ErrorReason.SEARCH_READBACK_MISMATCH)
         except Exception:
-            spool.count("search_failures")
+            if not rejected:
+                spool.count("search_failures")
             raise
 
 

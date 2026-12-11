@@ -37,6 +37,11 @@ let
     };
   };
 in
+assert pkgs.lib.assertMsg (
+  pkgs.grafana.version == "13.3.2"
+) "Update service-access frame fixture sources for Grafana ${pkgs.grafana.version}";
+assert pkgs.lib.assertMsg (pkgs.grafanaPlugins.victoriametrics-logs-datasource.version == "0.34.0")
+  "Update service-access frame fixture sources for datasource ${pkgs.grafanaPlugins.victoriametrics-logs-datasource.version}";
 pkgs.linkFarm "service-access-frame-sources" (
   pkgs.lib.mapAttrsToList (name: path: { inherit name path; }) sources
 )

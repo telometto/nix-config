@@ -18,7 +18,7 @@ sys.path.insert(
 
 import access
 import archive
-from model import GIB, Spool, normalize
+from model import GIB, ArchiveError, ErrorReason, Spool, normalize
 
 
 def request(cursor="one", **values):
@@ -179,6 +179,41 @@ class ReceiptTests(unittest.TestCase):
                 access.deliver(self.cfg)
         self.assertEqual(len(self.spool.pending(local=True)), 1)
         self.assertEqual(self.spool.state()["search_failures"], 1)
+
+    def test_rejected_backlog_retains_failure_while_fresh_segments_progress(self):
+        middle = self.spool.append([request("middle")], "middle", now=200)
+        newest = self.spool.append([request("newest")], "newest", now=300)
+        self.spool.acknowledge(self.spool.pending(), "a" * 64)
+        attempts, current = [], None
+
+        def response(port, path, body, content_type):
+            nonlocal current
+            if path.startswith("/insert/"):
+                current = json.loads(body)["delivery_segment"]
+                attempts.append(current)
+                if current == self.name:
+                    # Preserve the failure even if the worker is stopped while
+                    # processing the rest of this batch.
+                    self.assertEqual(self.spool.state()["search_failures"], 1)
+            if path.endswith("/query") and current == middle:
+                return b'{"accepted":"0"}\n'
+            return self.accepted_response(port, path, body, content_type)
+
+        with (
+            patch.object(access, "post", side_effect=response),
+            patch.object(access.time, "sleep"),
+        ):
+            with self.assertRaises(ArchiveError) as failed:
+                access.deliver(self.cfg)
+        self.assertEqual(failed.exception.reason, ErrorReason.SEARCH_READBACK_MISMATCH)
+        self.assertEqual(attempts, [newest, middle, self.name])
+        self.assertEqual([n for n, _ in self.spool.pending(local=True)], [middle])
+        self.assertTrue((self.spool.ready / middle).exists())
+        self.assertFalse((self.spool.ready / newest).exists())
+        self.assertFalse((self.spool.ready / self.name).exists())
+        state = self.spool.state()
+        self.assertEqual(state["search_failures"], 1)
+        self.assertEqual(state["last_search_watermark"], 300)
 
     def test_receipt_retry_after_route_change_preserves_sealed_attribution(self):
         sent = []

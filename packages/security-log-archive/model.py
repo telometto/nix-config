@@ -630,7 +630,12 @@ class Spool:
                 db.execute("INSERT OR IGNORE INTO local_delivery VALUES (?)", (name,))
             self.put(db, "last_search", time.time() if now is None else now)
             self.put(
-                db, "last_search_watermark", max(h["sealed_at"] for _, h in batches)
+                db,
+                "last_search_watermark",
+                max(
+                    self.get(db, "last_search_watermark", 0),
+                    max(h["sealed_at"] for _, h in batches),
+                ),
             )
             db.commit()
             self.gc(db)
