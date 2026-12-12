@@ -691,16 +691,17 @@ ______________________________________________________________________
 | Test without switching | `sudo nixos-rebuild test --flake .#<hostname>` |
 | Dry run (show what changes) | `nixos-rebuild dry-run --flake .#<hostname>` |
 
-The `flake-check.yml` CI workflow runs on every PR and push to main.
-`.github/scripts/flake_ci.py` classifies the complete diff and selects checks.
-Every Nix change retains global output evaluation through
-`.github/scripts/evaluate-flake-outputs.sh`; shared or unmapped runtime inputs
-select full coverage. Documentation and mapped non-Nix inputs select formatting
-and relevant checks without global output evaluation. Selected checks build
+The `affected-checks.yml` CI workflow classifies ordinary PR diffs with
+`.github/scripts/flake_ci.py`. Mapped changes reuse workers from `flake-check.yml`
+to build selected checks and evaluate their dependencies. Shared or unmapped
+runtime inputs request a separate full Flake Check run with global output
+evaluation through `.github/scripts/evaluate-flake-outputs.sh`. Selected checks build
 sequentially in the grouped job, with `microvm-lifecycle` on a separate runner.
-Manual and nightly runs evaluate all outputs and discover and build every
-declared check. The stable `flake-check` gate requires every selected job to
-succeed. See [Conditional Flake Check](reference-ci.md#conditional-flake-check)
+Full runs, including merge requests, main pushes, manual and nightly runs,
+evaluate all outputs and build every declared check. Only the full workflow
+publishes required `flake-check` and `full-suite` gates; later affected suites
+cannot replace those results for the same revision.
+See [Conditional Flake Check](reference-ci.md#conditional-flake-check)
 for the dependency map and coverage limits. Host and Home Manager evaluations
 run separately in `validate-config.yml`.
 

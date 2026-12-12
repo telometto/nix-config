@@ -9,6 +9,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
+  actions: write
   pull-requests: write
   contents: write
   issues: write
@@ -41,6 +42,23 @@ jobs:
             echo "clean=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Checkout full-suite request helper
+        if: steps.count.outputs.clean == 'true'
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/request-full-suite.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Request full validation before auto-merge
+        id: full-suite
+        if: steps.count.outputs.clean == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          EXPECTED_SHA: ${{ github.event.review.commit_id }}
+        run: bash .github/scripts/request-full-suite.sh "$PR"
+
       - name: Enable auto-merge
         id: enable-auto-merge
         if: steps.count.outputs.clean == 'true'
@@ -48,7 +66,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
-        run: gh pr merge "$PR" --auto --merge
+          VALIDATED_SHA: ${{ steps.full-suite.outputs.requested-sha }}
+        run: gh pr merge "$PR" --auto --merge --match-head-commit "$VALIDATED_SHA"
 
       - name: Disable auto-merge
         id: disable-auto-merge

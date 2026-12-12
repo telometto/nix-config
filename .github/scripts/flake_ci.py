@@ -26,9 +26,32 @@ MATRIX = {
     "microvm-network-policy",
 }
 JELLYFIN = {"jellyfin-firewall", "jellyfin-microvm"}
+# Checks wired to Snowfall's real configuration, plus its HM composition tests.
+SNOWFALL = {
+    "libvirt-firmware",
+    "sandfly-target",
+    "user-accounts",
+    "victoriametrics",
+    "package-scopes",
+}
 GENERATED_DEPLOY_CHECKS = {"deploy-schema", "deploy-activate"}
 # This inventory supports selective mappings. Full builds discover Nix attributes.
 CHECKS = {
+    "actual-pilot",
+    "beets-import",
+    "codex-mutable-settings",
+    "cross-seed",
+    "grafana-alerts",
+    "grafana-plugins",
+    "kde-options",
+    "microvm-library",
+    "ollama-bindings",
+    "ollama-startup",
+    "package-scopes",
+    "rustdesk-config",
+    "seerr",
+    "service-families",
+    "user-registry",
     "microvm-borgbackup",
     "identity-oidc",
     "grafana-oidc",
@@ -71,6 +94,8 @@ CHECKS = {
 # common VM infrastructure deliberately remain unmapped.
 # The deployment record schema defines runtime image types and stays unmapped.
 DEPENDENCIES = {
+    "hosts/snowfall/packages.nix": SNOWFALL,
+    "home/overrides/user/zeno-snowfall.nix": SNOWFALL,
     "scripts/google_drive_provider.py": {"google-drive"},
     "tests/google_drive_provider_test.py": {"google-drive"},
     "tests/google_drive_signon_test.py": {"google-drive"},
@@ -165,6 +190,7 @@ CI_CONTROL = (
     ".github/scripts/",
     ".github/tests/",
     ".github/workflows/flake-check.yml",
+    ".github/workflows/affected-checks.yml",
     ".github/workflows/flake-check.yaml",
 )
 
@@ -200,7 +226,6 @@ def formattable(path):
 
 def classify(paths):
     checks = set()
-    evaluate = False
     for path in paths:
         if not path or path.startswith("/") or "\\" in path or ".." in path.split("/"):
             return make_plan(full=True, reason="unusable changed path")
@@ -208,7 +233,6 @@ def classify(paths):
             return make_plan(full=True, reason=f"shared CI/input: {path}")
         if formattable(path):
             checks.add("formatting")
-        evaluate |= path.endswith(".nix")
         if path.endswith(".md"):
             # No checks consume Markdown as a runtime input.
             continue
@@ -222,7 +246,9 @@ def classify(paths):
             checks.update(mapped)
         else:
             return make_plan(full=True, reason=f"unmapped runtime/shared input: {path}")
-    return make_plan(checks, evaluate=evaluate)
+    # Building the selected checks evaluates their own dependencies. Global
+    # output evaluation belongs to full runs, including unknown/shared inputs.
+    return make_plan(checks)
 
 
 def git(*args, repo="."):
@@ -256,6 +282,11 @@ def changed_paths(event_name, event, repo="."):
 def event_plan(event_name, event, repo="."):
     if event_name in {"workflow_dispatch", "schedule"}:
         return make_plan(full=True, reason=event_name)
+    if event_name == "pull_request" and (
+        event.get("action") in {"ready_for_review", "auto_merge_enabled"}
+        or event.get("pull_request", {}).get("auto_merge")
+    ):
+        return make_plan(full=True, reason="merge validation requested")
     try:
         paths = changed_paths(event_name, event, repo)
     except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError):
@@ -278,7 +309,7 @@ def validate_plan(plan):
             raise ValueError(f"inconsistent plan: {key}")
 
 
-def gate_errors(needs):
+def gate_errors(needs, *, require_full=False):
     classifier = needs.get("classify", {})
     if classifier.get("result") != "success":
         return ["classifier did not succeed"]
@@ -287,6 +318,8 @@ def gate_errors(needs):
         validate_plan(plan)
     except (ValueError, TypeError, AttributeError):
         return ["classifier returned an invalid plan"]
+    if require_full and not plan["full"]:
+        return ["full suite was not selected"]
     errors = []
     for job in ("grouped", "lifecycle"):
         expected = "success" if plan[job] else "skipped"
@@ -372,10 +405,34 @@ def main():
         "command",
         choices=("classify", "build", "prepare-crowdsec", "lifecycle", "gate"),
     )
+    parser.add_argument(
+        "--full", action="store_true", help="Select or require full-suite coverage"
+    )
     args = parser.parse_args()
     if args.command == "classify":
+        expected_sha = os.environ.get("EXPECTED_SHA", "")
+        if expected_sha and (
+            not re.fullmatch(r"[0-9a-f]{40}", expected_sha)
+            or expected_sha != os.environ.get("GITHUB_SHA")
+        ):
+            if (
+                re.fullmatch(r"[0-9a-f]{40}", expected_sha)
+                and re.fullmatch(r"[0-9a-f]{40}", os.environ.get("GITHUB_SHA", ""))
+                and os.environ.get("GITHUB_OUTPUT")
+            ):
+                # No selection plan is emitted. The workflow must reject this
+                # request and create a fresh suite for the resolved revision.
+                with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                    output.write("stale=true\n")
+            raise SystemExit(
+                "Run does not match the requested revision; request it again"
+            )
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-        plan = event_plan(os.environ["GITHUB_EVENT_NAME"], event)
+        plan = (
+            make_plan(full=True, reason="full validation workflow")
+            if args.full
+            else event_plan(os.environ["GITHUB_EVENT_NAME"], event)
+        )
         encoded = json.dumps(plan, separators=(",", ":"))
         print(encoded)
         if os.environ.get("GITHUB_OUTPUT"):
@@ -383,7 +440,7 @@ def main():
                 output.write(f"plan={encoded}\n")
                 output.writelines(
                     f"{key}={str(plan[key]).lower()}\n"
-                    for key in ("grouped", "lifecycle", "evaluate", "crowdsec")
+                    for key in ("full", "grouped", "lifecycle", "evaluate", "crowdsec")
                 )
         if os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(
@@ -412,7 +469,7 @@ def main():
             "build", f".#checks.{SYSTEM}.{LIFECYCLE}", "--no-link", "--print-build-logs"
         )
     else:
-        errors = gate_errors(json.loads(os.environ["NEEDS"]))
+        errors = gate_errors(json.loads(os.environ["NEEDS"]), require_full=args.full)
         if errors:
             raise SystemExit("\n".join(errors))
         print("Every selected Flake Check job succeeded.")

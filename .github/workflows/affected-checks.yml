@@ -1,0 +1,65 @@
+name: Affected Checks
+on:
+    pull_request:
+        types: [opened, synchronize, reopened]
+
+concurrency:
+    group: affected-checks-${{ github.event.pull_request.head.repo.full_name }}-${{ github.head_ref }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+jobs:
+    select:
+        runs-on: ubuntu-latest
+        outputs:
+            full: ${{ steps.select.outputs.full }}
+        steps:
+            - name: Checkout complete history
+              uses: actions/checkout@v7.0.1
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Test classifier and final gate
+              run: python3 -B -m unittest discover -s .github/tests -v
+
+            - name: Select requirements from the complete diff
+              id: select
+              run: python3 -B .github/scripts/flake_ci.py classify
+
+    affected:
+        needs: select
+        if: needs.select.outputs.full == 'false'
+        # GitHub validates the callee's permission ceiling even for skipped
+        # jobs. Its guarded repair job cannot run for this affected invocation;
+        # the callee keeps all classifier/build jobs at contents: read.
+        permissions:
+            contents: read
+            actions: write
+        uses: ./.github/workflows/flake-check.yml
+        with:
+            affected: true
+        secrets:
+            SSH_DEPLOY_KEY: ${{ secrets.SSH_DEPLOY_KEY }}
+
+    request-full:
+        needs: select
+        if: needs.select.outputs.full == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+        permissions:
+            contents: read
+            actions: write
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout request helper
+              uses: actions/checkout@v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Request full validation for this revision
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  PR_NUMBER: ${{ github.event.pull_request.number }}
+                  EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+              run: bash .github/scripts/request-full-suite.sh "$PR_NUMBER"
