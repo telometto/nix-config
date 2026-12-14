@@ -430,6 +430,10 @@
           pkgs = nixpkgs.legacyPackages.${system};
         };
 
+        unpackerr = import ./tests/unpackerr.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+
         service-families = import ./tests/service-families.nix {
           inherit inputs system;
           configurations = self.nixosConfigurations;

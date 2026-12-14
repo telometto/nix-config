@@ -50,6 +50,9 @@ flowchart LR
 
 #### How-To Guides
 
+- [unpackerr.md](unpackerr.md) —
+  Provision Blizzard's native archive extraction daemon and Arr API credentials
+
 - [how-to-google-drive.md](how-to-google-drive.md) —
   Connect KDE's native Google Drive worker using an encrypted personal OAuth provider
 
