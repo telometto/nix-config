@@ -1,0 +1,11 @@
+Make configured modes minimum permissions for newly created archive members.
+Applies to golift.io/xtractr v0.6.0, vendored by Unpackerr 0.16.1.
+
+--- a/write.go
++++ b/write.go
+@@ -83 +83 @@ func (x *XFile) safeDirMode(current os.FileMode) os.FileMode {
+-	return current | minimum
++	return current | minimum | x.DirMode.Perm()
+@@ -93 +93 @@ func (x *XFile) safeFileMode(current os.FileMode) os.FileMode {
+-	return current | minimum
++	return current | minimum | x.FileMode.Perm()

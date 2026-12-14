@@ -62,6 +62,7 @@ host consumers. Their linked VM configurations use library profiles and native
 | [qbittorrent.nix](qbittorrent.nix) | `sys.services.qbittorrent` | MicroVM (WG-routed) | Torrent client |
 | [cross-seed.nix](cross-seed.nix) | `sys.services.cross-seed` | MicroVM | Automatic complete-content cross-seeding; [provisioning](../../docs/cross-seed.md) |
 | [sabnzbd.nix](sabnzbd.nix) | `sys.services.sabnzbd` | MicroVM (WG-routed) | Usenet client |
+| [unpackerr.nix](unpackerr.nix) | `sys.services.unpackerr` | Host (blizzard) | Arr-aware torrent archive extraction; [provisioning](../../docs/unpackerr.md) |
 | [ombi.nix](ombi.nix) | `sys.services.ombi` | Host wrapper; [VM config](../../vms/ombi.nix) | Media request portal (legacy) |
 | [seerr.nix](seerr.nix) | `sys.services.seerr` | Host wrapper; [VM config](../../vms/overseerr.nix) | Media request portal; [migration](../../docs/seerr.md) |
 | [tautulli.nix](tautulli.nix) | `sys.services.tautulli` | Host wrapper; [VM config](../../vms/tautulli.nix) | Plex statistics |
