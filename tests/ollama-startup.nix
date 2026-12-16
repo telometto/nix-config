@@ -80,6 +80,9 @@ pkgs.testers.runNixOSTest {
     start_all()
     machine.wait_for_unit("home-manager-fixture.service")
     machine.wait_for_unit("user@1000.service")
+    # Activation can finish before the lingering user manager is ready to reload.
+    # Rerun Quadlet's generator after both have started and the files are linked.
+    machine.succeed(user("systemctl --user daemon-reload"))
     machine.succeed(user("podman load --input ${image}"))
     machine.fail("ip link show tailscale0")
     machine.succeed(user("systemctl --user start ollama-standalone.service"))

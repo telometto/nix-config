@@ -377,7 +377,7 @@ nix build .#checks.x86_64-linux.security-log-archive-runtime --no-link
 ```
 
 The check also runs the real VictoriaLogs retry/deduplication fixture and a
-source-level frontend fixture against datasource 0.34.0 and Grafana 13.3.2.
+source-level frontend fixture against datasource 0.34.0 and Grafana 13.3.3.
 Version assertions require updating its source pins when selected packages change.
 The runtime fixture also exercises expired backlog, a reduced retention window,
 partial rejection, fresh arrivals during rejection and subsequent recovery.

@@ -101,6 +101,11 @@ pkgs.testers.runNixOSTest {
         };
       };
     };
+    # The test owns these links and assigns their addresses explicitly.
+    networking.dhcpcd.denyInterfaces = [
+      "tailscale0"
+      "peer0"
+    ];
     networking.firewall = {
       allowedTCPPorts = [ 18080 ];
       allowedUDPPorts = [
@@ -123,6 +128,11 @@ pkgs.testers.runNixOSTest {
     machine.succeed("ip -n client route add 224.0.0.0/4 dev peer0; ip -n client -6 route add ff00::/8 dev peer0; systemctl restart guard-fixture.service")
 
     def verify():
+        # Type=simple readiness does not wait for all six listener threads.
+        machine.wait_until_succeeds(
+            "test $(ss -H -lntu '( sport = :18080 or sport = :18081 or sport = :18082 )' | wc -l) = 6",
+            timeout=30,
+        )
         # Simulate an earlier unconditional INPUT accept on the overlay link.
         for tool in ("iptables", "ip6tables"):
             machine.succeed(tool + " -I INPUT 1 -i tailscale0 -j ACCEPT")
@@ -132,7 +142,8 @@ pkgs.testers.runNixOSTest {
                     command = "ip netns exec client ${pkgs.python3}/bin/python3 -B ${client} " + f"{family} {prefix}{suffix} {destination} {port} {protocol}"
                     allowed = suffix == "2" and (family == "4" or protocol == "tcp")
                     if allowed:
-                        machine.succeed(command)
+                        # Retry allowed traffic within a bound for transient UDP loss.
+                        machine.wait_until_succeeds(command, timeout=30)
                     else:
                         machine.fail(command)
         for family, source, destination in (("4", "192.0.2.2", "192.0.2.255"), ("4", "192.0.2.2", "239.7.0.1"), ("6", "fd00:7::2", "ff02::114")):
