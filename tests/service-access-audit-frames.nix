@@ -1,9 +1,9 @@
 { pkgs }:
 let
-  # Regression contract: datasource 0.34.0 and Grafana 13.3.2. Fetch only
+  # Regression contract: datasource 0.34.0 and Grafana 13.3.3. Fetch only
   # consumed files, avoiding full frontend source trees and dependency builds.
   pluginRoot = "https://raw.githubusercontent.com/VictoriaMetrics/victorialogs-datasource/a5450dee43595fd480c52dd362ced1d7430ab36b";
-  grafanaRoot = "https://raw.githubusercontent.com/grafana/grafana/b8e90ef2a99c8629339e7233a7a813456d87c075";
+  grafanaRoot = "https://raw.githubusercontent.com/grafana/grafana/be3ef9bf2478a57554780558bf5100fa0a4854c5";
   plugin =
     path: hash:
     pkgs.fetchurl {
@@ -38,7 +38,7 @@ let
   };
 in
 assert pkgs.lib.assertMsg (
-  pkgs.grafana.version == "13.3.2"
+  pkgs.grafana.version == "13.3.3"
 ) "Update service-access frame fixture sources for Grafana ${pkgs.grafana.version}";
 assert pkgs.lib.assertMsg (pkgs.grafanaPlugins.victoriametrics-logs-datasource.version == "0.34.0")
   "Update service-access frame fixture sources for datasource ${pkgs.grafanaPlugins.victoriametrics-logs-datasource.version}";
