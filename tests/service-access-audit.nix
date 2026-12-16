@@ -41,10 +41,16 @@ let
     ) noArchive.assertions;
     defaultYear = lib.hasInfix "-retentionPeriod=365d" on.systemd.services.service-access-logs.serviceConfig.ExecStart;
     configurableYear = lib.hasInfix "-retentionPeriod=730d" longer.systemd.services.service-access-logs.serviceConfig.ExecStart;
-    loopbackOnly = lib.hasInfix "-httpListenAddr=127.0.0.1:9429" on.systemd.services.service-access-logs.serviceConfig.ExecStart;
+    loopbackOnly = lib.hasInfix "-httpListenAddr=127.0.0.1:9430" on.systemd.services.service-access-logs.serviceConfig.ExecStart;
+    authenticatedGateway = lib.hasInfix "-auth.config=%d/policy" on.systemd.services.service-access-logs-auth.serviceConfig.ExecStart;
+    authenticatedBackend = lib.hasInfix "-httpAuth.password=file://%d/backend-password" on.systemd.services.service-access-logs.serviceConfig.ExecStart;
+    pinnedGatewayTLS =
+      lib.hasInfix "-tls=true" on.systemd.services.service-access-logs.serviceConfig.ExecStart
+      && lib.hasInfix "-backend.TLSCAFile=%d/certificate" on.systemd.services.service-access-logs-auth.serviceConfig.ExecStart;
+    protectedGatewayDiagnostics = lib.hasInfix "-pprofAuthKey=file://%d/admin-password" on.systemd.services.service-access-logs-auth.serviceConfig.ExecStart;
     separateDatabase =
       on.systemd.services.service-access-logs.serviceConfig.StateDirectory == "service-access-logs";
-    orphanCheckpointsExpire = lib.hasInfix "-snapshotsMaxAge=10m" on.systemd.services.service-access-logs.serviceConfig.ExecStart;
+    orphanCheckpointsExpire = lib.hasInfix "-snapshotsMaxAge=600s" on.systemd.services.service-access-logs.serviceConfig.ExecStart;
     independentConsumers =
       !(builtins.elem "security-log-archive-upload.service" (
         on.systemd.services.security-log-archive-search.after or [ ]

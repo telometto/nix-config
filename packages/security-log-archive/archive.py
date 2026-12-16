@@ -336,18 +336,18 @@ def upload(cfg, restic=None):
         # history. Legacy mixed segments take the longer, conservative tier.
         groups = {}
         for item in pending:
-            critical = item[1].get(
-                "critical_host", cfg.get("critical_retention_days", 365) > 365
-            )
+            critical = item[1].get("critical_host", True)
             groups.setdefault(critical, []).append(item)
         client = restic or Restic(cfg)
-        for critical, batches in groups.items():
-            upload_batch(cfg, spool, root, batches, client, critical)
+        for critical in sorted(groups, reverse=True):
+            upload_batch(cfg, spool, root, groups[critical], client, critical)
         state = spool.state()
         if (
             time.time() - state.get("last_uploaded_watermark", 0) < 300
             and time.time() - state.get("last_collect", 0) < 90
             and not state.get("paused", False)
+            and state.get("last_uploaded_critical", 0)
+            >= state.get("last_collected_critical", 0)
         ):
             try:
                 heartbeat(cfg)

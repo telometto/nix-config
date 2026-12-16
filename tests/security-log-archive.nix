@@ -330,6 +330,13 @@ pkgs.runCommand "security-log-archive-tests"
     python source/tests/security_log_archive_test.py
     python source/tests/security_log_archive_integration.py
     python source/tests/service_access_audit_test.py
+    # Parse the actual generated unit flags, including snapshot expiry. The
+    # disposable server below overrides storage and resource limits for tests.
+    mkdir credentials
+    printf public-disposable-backend-password > credentials/backend-password
+    ${
+      pkgs.lib.replaceStrings [ "%d" ] [ "$PWD/credentials" ] accessContracts.serverCommand
+    } -help >/dev/null 2>&1
     python source/tests/service_access_audit_runtime.py --victorialogs ${pkgs.victorialogs}/bin/victoria-logs
     node ${./service_access_audit_frames.cjs} ${frameSources} source/dashboards/host/blizzard/service-access-audit.json
     promtool check rules ${rules}

@@ -43,5 +43,23 @@ rec {
     service-availability = ../dashboards/shared/service-availability.json;
   };
 
+  hostAccessAudit =
+    {
+      requestHistory ? false,
+    }:
+    pkgs.writeText "host-access-audit.json" (
+      builtins.toJSON (
+        (builtins.fromJSON (builtins.readFile custom.host-access-audit))
+        // {
+          links = lib.optional requestHistory {
+            type = "link";
+            title = "HTTP request history";
+            url = "/d/service-access-audit";
+            keepTime = true;
+          };
+        }
+      )
+    );
+
   all = community // custom;
 }

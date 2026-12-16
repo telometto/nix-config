@@ -20,7 +20,7 @@ volume, available quota and live retrieval remain unverified.
 | OpenSSH, including the dedicated scanner listener | Accepted/failed method, account, observed IP/port; PAM session open/close; journal boot, login audit/session and unit identifiers | A login does not describe all subsequent actions. Unsupported records retain metadata only. |
 | Native audit authentication and sessions | USER_AUTH/ACCT/LOGIN/LOGOUT/START/END and credential events; result, account, executable, peer IP where emitted | Graphical, TTY and daemon coverage depends on native PAM/audit support; verify marked events per login path. |
 | Privilege/account/key policy | USER_CMD, password/account/group changes and audit configuration/daemon events; login audit UID (`auid`) separate from process `uid`/`euid`, session, executable and result | Commands and arguments are excluded. Not every application emits account events. File watches complement them. |
-| Targeted file writes/attributes | Reserved-key SYSCALL metadata plus correlated PATH records, original audit timestamp/serial, executable/result and user IDs | Attempted writes are not proof of malicious change. PATH records are evidence records, not additional actions. |
+| Targeted file writes/attributes | Reserved-key SYSCALL metadata plus correlated PATH/CWD records, original audit timestamp/serial, executable/result and user IDs | Attempted writes are not proof of malicious change. PATH records are evidence records, not additional actions. CWD is context; unresolved dirfd-relative paths are not converted to absolute paths. |
 | Tailscale SSH | Bounded connection ID; recognized session line's reported identity, local user and peer with `tailscaled_report` provenance | No identity inference from an IP. Unknown formats retain connection metadata, without authentication URLs or free text. This is not a session transcript. |
 | Boot/crash/loss | Kernel boot, panic/fault/OOM/watchdog/segfault classes, PID1 startup/shutdown, journal suppression count, numeric audit health | Original journal time and boot ID are retained; raw crash messages are excluded. Sudden power loss may produce no final event. |
 
@@ -73,13 +73,30 @@ expire history earlier. They do not guarantee seven days or sanitize existing
 logs. The wider execution collector stays under its separate disabled
 [execution-audit](execution-audit.md) option.
 
+SSH/sudo tags alone do not establish daemon provenance. Their journal sender UID
+must be root before account claims enter host evidence; unverifiable new entries
+retain journal metadata as unparsed records. Search also excludes untrusted
+SSH/sudo records when replaying segments sealed before this validation.
+
 The parser caps individual lines at 64 KiB and pending file correlations at 256
-audit IDs. Oversized/malformed input and correlation eviction emit constant drop
-reasons and process-local counters without input text. Audit timestamp plus
-serial correlates SYSCALL/PATH records within a host boot; journal cursors give
+audit IDs, with at most 64 paths and 64 KiB of path/directory values per event.
+SYSCALL, PATH and CWD may arrive in any order; paths are emitted with directory
+context when EOE or PROCTITLE completes the event. Quoted strings remain literal;
+unquoted hex paths and directories preserve their original bytes. The parser
+retains `cwd`/`cwd_hex` alongside `path`/`path_hex` through archive and search.
+Missing attribution, missing declared paths, eviction, stream closure and events
+more than five seconds behind the latest observed audit timestamp emit constant
+drop reasons and process-local counters without input text. Partial attributed
+paths survive alongside the loss marker. Audit timestamp plus
+serial correlates SYSCALL/PATH/CWD records within a host boot; journal cursors give
 each emitted record a stable archive/search ID. Replay is deduplicated at query
 and export time. Correlation eviction is reported, not silently treated as
 complete reconstruction.
+
+Minute watch reconciliation removes obsolete rules belonging to the reserved
+`nixcfg_*` categories and preserves unrelated audit rules. Removal failures and
+remaining stale rules make watch status incomplete; narrowing configured paths
+must narrow the active kernel scope as well.
 
 ## Shared delivery and retention
 
@@ -89,14 +106,42 @@ durable cursor, independent remote/local receipts, read-back and disk checkpoint
 The opt-in search database indexes host records as `source=host`, while request
 queries continue selecting `source=traefik event=http_access`.
 
+Localhost access requires credentials. A vmauth gateway on the configured search
+port authorizes reader and indexer roles separately; VictoriaLogs uses a different
+backend port and an independent backend password, so direct access cannot bypass
+the gateway. Grafana, Prometheus and root exports use the reader credential.
+Both connections use a generated, per-host TLS certificate pinned by clients,
+so an unprivileged replacement listener cannot collect their passwords.
+Gateway diagnostics, reload and profiling require an independent root-only
+administrative credential; neither client role can access them.
+Only the indexer can insert evidence and create/delete its checkpoint snapshots;
+neither client role can delete logs. Prometheus uses `/logs/metrics` through the
+gateway. The backend credential is confined to the database and gateway units.
+
+The credential initialization unit creates per-host random passwords under
+`/var/lib/service-access-logs-auth`, outside the Nix store. Reader access is
+limited to the Grafana/Prometheus group; the indexer password is restricted to
+the archive queue group and root. Export reads the protected reader file. These
+credentials do not authenticate the source against a compromised root account.
+The per-host certificate is valid for ten years. Renew it under root control
+before expiry and restart the database, gateway and consuming services together.
+Include the gateway's additional CPU/RAM in capacity acceptance and test that an
+ordinary local user cannot read credential files, query history or insert rows.
+
 The collector seals critical host records separately from ordinary requests and
 watermarks. It commits the previous journal cursor with the critical tier and
 advances to the new cursor only after the ordinary tier is durable. Interruption
 between seals causes safe stable-ID replay. The uploader creates separate
 restic snapshots, marking critical ones `critical-host-v1`; local queue cleanup
 still needs both consumers. Legacy mixed segments without a tier header take
-the conservative longer tier when the extended policy is configured. Their
+the conservative critical tier under every configured policy, including a
+non-365-day ordinary policy. Their
 co-located older HTTP records may consequently remain longer.
+
+Both delivery paths reserve the newest pending segment of each tier before
+processing bounded backlog. Search retains its durable round-robin retry cursor.
+An upload heartbeat is withheld if critical evidence collected during that upload
+has not been acknowledged; an ordinary watermark cannot hide that gap.
 
 `retentionDays` controls searchable and ordinary archive history;
 `criticalRetentionDays` controls the critical archive floor and cannot be shorter.
@@ -126,10 +171,15 @@ The module never initializes repositories or installs remote authorized keys.
 Existing provider append-only, overwrite/delete denial, host-key, isolation,
 external notification and recovery-bundle tests still apply to each repository.
 
-Snowfall may administer Blizzard's repository while uploading its own, because
-`admin.sourceHost`, `admin.repositoryName` and `admin.repositoryId` are independent
-of the collection role. The module rejects administration of the local host's
-evidence or the same repository it uploads to. Keep Snowfall's own archive
+Snowfall may administer Blizzard's repository while uploading its own only with
+separate remote account authority. Set `admin.sshTarget` to the Blizzard account
+and the collection `sshTarget` to an independently confined account for Snowfall.
+Different repository IDs, passwords or SSH keys on the same unrestricted SFTP
+account do not prevent sibling repository deletion. The module rejects that
+shared-account combination, administration of the local host's evidence, and
+administration of the same repository it uploads to. Provider acceptance must
+prove that each admin identity cannot read, overwrite or delete the other
+account's repository. Keep Snowfall's own archive
 administration credential in an independent trusted recovery environment.
 Administrative restic cache files use `/var/cache/security-log-archive-admin`,
 separate from the uploader's cache and staging ownership.

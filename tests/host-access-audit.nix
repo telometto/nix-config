@@ -43,6 +43,7 @@ let
         repositoryName = "other-security-logs";
         repositoryId = lib.concatStrings (lib.replicate 64 "b");
         passwordFile = "/run/secrets/other-password";
+        sshTarget = "admin@independent.example.test";
       };
     }
   );
@@ -67,7 +68,27 @@ let
       a: lib.hasPrefix "securityLogArchive cannot administer" a.message
     ) (failed sameHostAdmin);
     allowsIndependentOtherHostAdministration =
-      !(lib.any (a: lib.hasPrefix "securityLogArchive cannot administer" a.message) (failed independent));
+      !(lib.any (a: lib.hasPrefix "securityLogArchive" a.message) (failed independent));
+    rejectsSharedRemoteAuthority =
+      lib.any
+        (
+          a:
+          lib.hasPrefix "securityLogArchive simultaneous collection and administration require separate remote accounts" a.message
+        )
+        (
+          failed (
+            evaluate (
+              lib.recursiveUpdate enabled {
+                sys.services.securityLogArchive.admin = {
+                  enable = true;
+                  sourceHost = "other";
+                  repositoryId = lib.concatStrings (lib.replicate 64 "b");
+                  passwordFile = "/run/secrets/other-password";
+                };
+              }
+            )
+          )
+        );
   };
   source = pkgs.linkFarm "host-access-audit-public-fixture" (
     map
@@ -80,6 +101,7 @@ let
         "packages/security-log-archive/model.py"
         "packages/security-log-archive/archive.py"
         "packages/security-log-archive/access.py"
+        "packages/security-log-archive/search_auth.py"
         "tests/host_access_audit_test.py"
         "tests/host_access_audit_runtime.py"
         "dashboards/shared/host-access-audit.json"
@@ -95,6 +117,8 @@ pkgs.runCommand "host-access-audit-tests"
       pkgs.python3
       pkgs.restic
       pkgs.victorialogs
+      pkgs.victoriametrics
+      pkgs.openssl
       (pkgs.callPackage ../packages/host-access-audit { })
     ];
     passthru = { inherit cases; };
@@ -102,6 +126,6 @@ pkgs.runCommand "host-access-audit-tests"
   ''
     host-access-audit --help >/dev/null
     python3 -B ${source}/tests/host_access_audit_test.py
-    python3 -B ${source}/tests/host_access_audit_runtime.py --victorialogs ${pkgs.victorialogs}/bin/victoria-logs
+    python3 -B ${source}/tests/host_access_audit_runtime.py --victorialogs ${pkgs.victorialogs}/bin/victoria-logs --vmauth ${pkgs.victoriametrics}/bin/vmauth
     touch "$out"
   ''

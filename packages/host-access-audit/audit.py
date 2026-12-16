@@ -12,6 +12,8 @@ import sys
 
 MAX_LINE = 65536
 MAX_PENDING = 256
+MAX_PATHS = 64
+EVENT_TIMEOUT = 5
 HEADER = re.compile(
     r"^(?:node=\S+ )?type=([A-Z_0-9]+) msg=audit\(([0-9]+\.[0-9]+):([0-9]+)\): (.*)$"
 )
@@ -75,6 +77,15 @@ def emit(output, value):
     output.flush()
 
 
+class AuditValue(str):
+    """Keep audit's quoted-literal versus unquoted-hex string encoding."""
+
+    def __new__(cls, value, *, quoted):
+        result = super().__new__(cls, value)
+        result.quoted = quoted
+        return result
+
+
 def fields(body):
     """Audit nested msg is single quoted; command strings are never interpreted."""
     result = {}
@@ -83,7 +94,7 @@ def fields(body):
         value = next(v for v in (double, single, bare) if v is not None)
         if name in result:
             raise ValueError
-        result[name] = value
+        result[name] = AuditValue(value, quoted=bare is None)
     nested = result.pop("msg", None)
     if nested:
         for name, value in fields(nested).items():
@@ -96,7 +107,8 @@ def fields(body):
 def path_value(value):
     raw = (
         bytes.fromhex(value)
-        if re.fullmatch(r"(?:[a-fA-F0-9]{2})+", value)
+        if not getattr(value, "quoted", False)
+        and re.fullmatch(r"(?:[a-fA-F0-9]{2})+", value)
         else value.encode()
     )
     if not raw or len(raw) > 4096 or b"\0" in raw:
@@ -187,6 +199,37 @@ def file_operation(values):
 def filter_stream(source, output):
     pending = collections.OrderedDict()
     dropped = 0
+    latest = 0
+
+    def drop(reason):
+        nonlocal dropped
+        dropped += 1
+        emit(
+            output,
+            {"event": "host_audit_drop", "reason": reason, "dropped_total": dropped},
+        )
+
+    def finish(identity, reason=None):
+        event = pending.pop(identity, None)
+        if event is None or event["record"] is False:
+            return
+        record = event["record"]
+        if record is not None:
+            for _, path in sorted(event["paths"], key=lambda pair: pair[0]):
+                emit(
+                    output,
+                    {**record, "event": "host_file_path", **event["cwd"], **path},
+                )
+        if (
+            reason
+            or record is None
+            or (
+                event["expected"] is not None
+                and event["expected"] != len(event["paths"])
+            )
+        ):
+            drop(reason or "correlation_incomplete")
+
     while line := source.readline(MAX_LINE + 1):
         reason = None
         if len(line) > MAX_LINE:
@@ -201,41 +244,87 @@ def filter_stream(source, output):
                 if not match:
                     continue
                 kind, stamp, serial, body = match.groups()
+                if len(stamp) > 32:
+                    raise ValueError
                 identity = (stamp, serial)
-                if kind == "EOE":
-                    pending.pop(identity, None)
+                latest = max(latest, float(stamp))
+                for expired in [
+                    key for key in pending if float(key[0]) < latest - EVENT_TIMEOUT
+                ]:
+                    finish(expired, "correlation_timeout")
+                if kind in {"EOE", "PROCTITLE"}:
+                    finish(identity)
                     continue
-                if kind not in AUTH_TYPES | {"SYSCALL", "PATH"}:
+                if kind not in AUTH_TYPES | {"SYSCALL", "PATH", "CWD"}:
                     continue
                 values = fields(body)
-                if kind == "PATH":
+                if kind in {"SYSCALL", "PATH", "CWD"}:
                     if identity not in pending:
+                        if len(pending) >= MAX_PENDING:
+                            finish(next(iter(pending)), "correlation_overflow")
+                        pending[identity] = {
+                            "record": None,
+                            "paths": [],
+                            "cwd": {},
+                            "expected": None,
+                            "bytes": 0,
+                        }
+                    event = pending[identity]
+                    if kind == "SYSCALL":
+                        if event["record"] is not None:
+                            raise ValueError
+                        if values.get("key") not in KEYS:
+                            event.update(record=False, paths=[], cwd={})
+                            continue
+                        record = metadata(kind, stamp, serial, values)
+                        record.update(
+                            event="host_file_change", target=KEYS[values["key"]]
+                        )
+                        record["operation"] = file_operation(values)
+                        if re.fullmatch(r"[a-fA-F0-9]{8}", values.get("arch", "")):
+                            record["arch"] = values["arch"]
+                        if "items" in values:
+                            if not re.fullmatch(r"[0-9]{1,6}", values["items"]):
+                                raise ValueError
+                            event["expected"] = int(values["items"])
+                        event["record"] = record
+                        emit(output, record)
                         continue
-                    record = {**pending[identity], "event": "host_file_path"}
-                    record.update(path_value(values["name"]))
-                    if values.get("nametype") in {
-                        "NORMAL",
-                        "PARENT",
-                        "CREATE",
-                        "DELETE",
-                        "UNKNOWN",
-                    }:
-                        record["nametype"] = values["nametype"]
-                    emit(output, record)
-                    continue
-                if kind == "SYSCALL" and values.get("key") not in KEYS:
+                    if event["record"] is False:
+                        continue
+                    path = path_value(values["name" if kind == "PATH" else "cwd"])
+                    size = sum(len(value.encode()) for value in path.values())
+                    if event["bytes"] + size > MAX_LINE or (
+                        kind == "PATH" and len(event["paths"]) >= MAX_PATHS
+                    ):
+                        drop("correlation_overflow")
+                        continue
+                    if kind == "CWD":
+                        if event["cwd"]:
+                            raise ValueError
+                        # CWD is context, not proof that a dirfd-relative name
+                        # resolves beneath it. Never manufacture an absolute path.
+                        event["cwd"] = {
+                            "cwd" if key == "path" else "cwd_hex": value
+                            for key, value in path.items()
+                        }
+                    else:
+                        item = values.get("item", str(len(event["paths"])))
+                        if not re.fullmatch(r"[0-9]{1,6}", item):
+                            raise ValueError
+                        if values.get("nametype") in {
+                            "NORMAL",
+                            "PARENT",
+                            "CREATE",
+                            "DELETE",
+                            "UNKNOWN",
+                        }:
+                            path["nametype"] = values["nametype"]
+                        event["paths"].append((int(item), path))
+                    event["bytes"] += size
                     continue
                 record = metadata(kind, stamp, serial, values)
-                if kind == "SYSCALL":
-                    record.update(event="host_file_change", target=KEYS[values["key"]])
-                    record["operation"] = file_operation(values)
-                    if re.fullmatch(r"[a-fA-F0-9]{8}", values.get("arch", "")):
-                        record["arch"] = values["arch"]
-                    pending[identity] = record
-                    if len(pending) > MAX_PENDING:
-                        pending.popitem(last=False)
-                        reason = "correlation_overflow"
-                elif kind in {
+                if kind in {
                     "CONFIG_CHANGE",
                     "DAEMON_START",
                     "DAEMON_END",
@@ -248,15 +337,9 @@ def filter_stream(source, output):
             except (UnicodeError, ValueError, KeyError, RecursionError):
                 reason = "malformed_record"
         if reason:
-            dropped += 1
-            emit(
-                output,
-                {
-                    "event": "host_audit_drop",
-                    "reason": reason,
-                    "dropped_total": dropped,
-                },
-            )
+            drop(reason)
+    for identity in list(pending):
+        finish(identity, "correlation_incomplete")
 
 
 def watch_rules(watches, arches):
@@ -332,13 +415,30 @@ def canonical_rule(args):
 
 
 def install_watches(args):
-    config = json.loads(open(args.config).read())
+    with open(args.config) as source:
+        config = json.load(source)
     rules, missing = watch_rules(config["watches"], config["arches"])
     current = subprocess.run(
         [args.auditctl, "-l"], capture_output=True, text=True, timeout=10, check=True
     )
-    loaded = {canonical_rule(shlex.split(line)) for line in current.stdout.splitlines()}
+    current_rules = [shlex.split(line) for line in current.stdout.splitlines()]
+    loaded = {canonical_rule(rule) for rule in current_rules}
+    desired = {canonical_rule(rule) for rule in rules}
+
+    def owned(rule):
+        return dict(rule[2]).get("key") in KEYS
+
     failed = 0
+    for rule in current_rules:
+        canonical = canonical_rule(rule)
+        if owned(canonical) and canonical not in desired:
+            if not rule or rule[0] != "-a":
+                failed += 1
+                continue
+            result = subprocess.run(
+                [args.auditctl, "-d", *rule[1:]], capture_output=True, timeout=10
+            )
+            failed += int(result.returncode != 0)
     for rule in rules:
         if canonical_rule(rule) not in loaded:
             result = subprocess.run(
@@ -351,7 +451,11 @@ def install_watches(args):
     confirmed = {
         canonical_rule(shlex.split(line)) for line in observed.stdout.splitlines()
     }
-    failed = max(failed, sum(canonical_rule(rule) not in confirmed for rule in rules))
+    failed = max(
+        failed,
+        len(desired - confirmed)
+        + sum(owned(rule) and rule not in desired for rule in confirmed),
+    )
     emit(
         sys.stdout,
         {

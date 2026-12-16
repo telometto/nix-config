@@ -1,7 +1,9 @@
 """Host audit privacy, attribution, custody and failure-boundary regressions."""
 
 import importlib.util
+import contextlib
 import io
+import itertools
 import json
 import shlex
 import sys
@@ -51,6 +53,66 @@ def entry(value, **values):
 
 
 class ParserTests(unittest.TestCase):
+    def test_watch_reconfiguration_removes_only_obsolete_owned_rules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("first", "second"):
+                (root / name).mkdir()
+            config = root / "watches.json"
+            unrelated = shlex.split(
+                "-a always,exit -F arch=b64 -F path=/unrelated -F key=other"
+            )
+            loaded = [unrelated]
+            refuse_removal = False
+
+            def run(command, **kwargs):
+                args = command[1:]
+                if args == ["-l"]:
+                    return SimpleNamespace(
+                        returncode=0,
+                        stdout="\n".join(shlex.join(rule) for rule in loaded),
+                    )
+                if args[0] == "-a":
+                    loaded.append(args)
+                elif args[0] == "-d":
+                    if refuse_removal:
+                        return SimpleNamespace(returncode=1)
+                    loaded.remove(["-a", *args[1:]])
+                else:
+                    self.fail(f"Unexpected auditctl operation: {args[0]}")
+                return SimpleNamespace(returncode=0)
+
+            def reconcile(name):
+                config.write_text(
+                    json.dumps(
+                        {
+                            "arches": ["b64"],
+                            "watches": [
+                                {"path": str(root / name), "key": "nixcfg_keys"}
+                            ],
+                        }
+                    )
+                )
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    host_audit.install_watches(
+                        SimpleNamespace(config=str(config), auditctl="auditctl-fixture")
+                    )
+                return json.loads(output.getvalue())
+
+            with patch.object(host_audit.subprocess, "run", side_effect=run):
+                reconcile("first")
+                self.assertEqual(reconcile("second")["failed"], 0)
+                self.assertEqual(len(loaded), 2)
+                self.assertIn(unrelated, loaded)
+                self.assertTrue(
+                    any(f"dir={root / 'second'}" in rule for rule in loaded)
+                )
+                refuse_removal = True
+                report = reconcile("first")
+                self.assertGreater(report["failed"], 0)
+                self.assertEqual(report["status_complete"], 0)
+
     def test_append_truncate_and_rotation_classification_excludes_registers(self):
         for values, expected in [
             ({"arch": "c000003e", "syscall": "257", "a2": "441"}, "open_append"),
@@ -123,6 +185,7 @@ class ParserTests(unittest.TestCase):
                 raw("EOE"),
                 raw("PATH", 'name="/must-not-correlate"'),
                 raw("PATH", 'name="/var/log/wtmp" nametype=DELETE', serial=8),
+                raw("EOE", serial=8),
             ]
         )
         self.assertEqual(
@@ -132,12 +195,14 @@ class ParserTests(unittest.TestCase):
                 "host_file_change",
                 "host_file_path",
                 "host_file_path",
+                "host_audit_drop",
             ],
         )
         self.assertEqual(
-            [r["target"] for r in records],
+            [r["target"] for r in records if "target" in r],
             ["authorized_keys", "login_history", "authorized_keys", "login_history"],
         )
+        self.assertEqual(records[-1]["reason"], "correlation_incomplete")
         self.assertEqual(
             (records[0]["auid"], records[0]["uid"], records[0]["euid"]), (1000, 0, 0)
         )
@@ -175,6 +240,71 @@ class ParserTests(unittest.TestCase):
         )
         self.assertEqual(records[1]["path_hex"], "2f746d702fff")
 
+    def test_quoted_hex_filenames_are_literal_and_bare_hex_is_decoded(self):
+        for token, expected in (
+            ('"6162"', "6162"),
+            ('"deadbeef"', "deadbeef"),
+            ('"0000"', "0000"),
+            ("6162", "ab"),
+        ):
+            with self.subTest(token=token):
+                records = filtered(
+                    [
+                        raw("SYSCALL", 'key="nixcfg_keys"'),
+                        raw("PATH", f"name={token} nametype=CREATE"),
+                        raw("EOE"),
+                    ]
+                )
+                self.assertEqual(records[1]["path"], expected)
+                self.assertNotIn("path_hex", records[1])
+                self.assertNotIn("host_audit_drop", [r["event"] for r in records])
+
+    def test_relative_path_context_survives_every_record_order_and_search(self):
+        for cwd in ("/root/.ssh", "/home/fixture/.ssh"):
+            parts = [
+                raw("SYSCALL", 'key="nixcfg_keys" items=1 uid=0 auid=1000 a0=SECRET'),
+                raw("CWD", f'cwd="{cwd}"'),
+                raw("PATH", 'item=0 name="authorized_keys" nametype=NORMAL'),
+            ]
+            for order in itertools.permutations(parts):
+                with self.subTest(cwd=cwd, order=order):
+                    records = filtered([*order, raw("EOE")])
+                    paths = [r for r in records if r["event"] == "host_file_path"]
+                    self.assertEqual(len(paths), 1)
+                    searched = access.project(
+                        normalize(entry(paths[0]), "snowfall"), host_security=True
+                    )
+                    self.assertEqual(searched["path"], "authorized_keys")
+                    self.assertEqual(searched["cwd"], cwd)
+                    self.assertNotIn("SECRET", json.dumps(records))
+                    self.assertFalse(
+                        any(r["event"] == "host_audit_drop" for r in records)
+                    )
+
+    def test_path_before_syscall_keeps_attribution_when_events_interleave(self):
+        records = filtered(
+            [
+                raw("PATH", 'item=0 name="first"', serial=1),
+                raw("CWD", 'cwd="/root/.ssh"', serial=2),
+                raw("SYSCALL", 'key="nixcfg_keys" items=1 uid=1000', serial=1),
+                raw("PATH", 'item=0 name="second"', serial=2),
+                raw("CWD", 'cwd="/home/fixture/.ssh"', serial=1),
+                raw("SYSCALL", 'key="nixcfg_privilege" items=1 uid=0', serial=2),
+                raw("EOE", serial=2),
+                raw("EOE", serial=1),
+            ]
+        )
+        paths = {r["path"]: r for r in records if r["event"] == "host_file_path"}
+        self.assertEqual(set(paths), {"first", "second"})
+        self.assertEqual(
+            (paths["first"]["cwd"], paths["first"]["uid"], paths["first"]["target"]),
+            ("/home/fixture/.ssh", 1000, "authorized_keys"),
+        )
+        self.assertEqual(
+            (paths["second"]["cwd"], paths["second"]["uid"], paths["second"]["target"]),
+            ("/root/.ssh", 0, "privilege_policy"),
+        )
+
     def test_oversized_malformed_and_correlation_loss_are_visible_and_recover(self):
         out = io.StringIO()
         source = io.BytesIO(
@@ -193,7 +323,87 @@ class ParserTests(unittest.TestCase):
             values = filtered(
                 [raw("SYSCALL", 'key="nixcfg_keys"', serial=n) for n in (1, 2)]
             )
-        self.assertEqual(values[-1]["reason"], "correlation_overflow")
+        self.assertIn("correlation_overflow", [r.get("reason") for r in values])
+        self.assertEqual(values[-1]["reason"], "correlation_incomplete")
+
+    def test_incomplete_events_expire_with_visible_loss_and_stream_recovers(self):
+        for suffix in (
+            [raw("EOE")],
+            [],
+            [
+                raw("USER_LOGIN", "uid=1000", serial=8).replace(
+                    "1800000000.123", "1800000010.123"
+                )
+            ],
+        ):
+            with self.subTest(suffix=suffix):
+                records = filtered([raw("PATH", 'name="orphan"'), *suffix])
+                drops = [r for r in records if r["event"] == "host_audit_drop"]
+                self.assertEqual(len(drops), 1)
+                sealed = normalize(entry(drops[0]), "snowfall")
+                self.assertIn(
+                    sealed["data"]["reason"],
+                    {"correlation_incomplete", "correlation_timeout"},
+                )
+                self.assertFalse(any(r["event"] == "host_file_path" for r in records))
+
+    def test_path_buffers_are_bounded_before_syscall_and_unrelated_keys_are_quiet(self):
+        parts = [raw("PATH", f'item={n} name="file-{n}"') for n in range(65)]
+        records = filtered(
+            [
+                *parts,
+                raw("SYSCALL", 'key="nixcfg_keys" items=65'),
+                raw("EOE"),
+                raw("USER_LOGIN", "uid=1000", serial=8),
+            ]
+        )
+        self.assertEqual(
+            [r["path"] for r in records if r["event"] == "host_file_path"],
+            [f"file-{n}" for n in range(64)],
+        )
+        self.assertIn("correlation_overflow", [r.get("reason") for r in records])
+        self.assertEqual(records[-1]["event"], "host_auth")
+        self.assertEqual(
+            filtered(
+                [parts[0], raw("SYSCALL", 'key="unrelated"'), parts[1], raw("EOE")]
+            ),
+            [],
+        )
+
+    def test_path_byte_budget_reports_loss_and_preserves_bounded_evidence(self):
+        records = filtered(
+            [
+                *(
+                    raw("PATH", f'item={n} name="/' + "x" * 4095 + '"')
+                    for n in range(20)
+                ),
+                raw("SYSCALL", 'key="nixcfg_keys" items=20'),
+                raw("EOE"),
+            ]
+        )
+        paths = [r for r in records if r["event"] == "host_file_path"]
+        self.assertEqual(len(paths), 16)
+        self.assertEqual(len(paths[0]["path"]), 4096)
+        self.assertIn("correlation_overflow", [r.get("reason") for r in records])
+        self.assertEqual(records[-1]["reason"], "correlation_incomplete")
+
+    def test_binary_cwd_and_proctitle_completion_preserve_only_metadata(self):
+        records = filtered(
+            [
+                raw("PATH", 'name="relative"'),
+                raw("CWD", "cwd=2f746d702fff"),
+                raw("SYSCALL", 'key="nixcfg_keys" items=1'),
+                raw("PROCTITLE", "proctitle=SECRET"),
+            ]
+        )
+        searched = access.project(
+            normalize(entry(records[1]), "snowfall"), host_security=True
+        )
+        self.assertEqual(
+            (searched["path"], searched["cwd_hex"]), ("relative", "2f746d702fff")
+        )
+        self.assertEqual(len(records), 2)
+        self.assertNotIn("SECRET", json.dumps(records))
 
     def test_duplicate_nested_attribution_cannot_override_trusted_outer_ids(self):
         value = filtered(
@@ -257,6 +467,89 @@ class ParserTests(unittest.TestCase):
 
 
 class ProjectionTests(unittest.TestCase):
+    def test_caller_selected_tags_cannot_forge_daemon_identity(self):
+        for identifier, message in (
+            ("sshd", "Accepted publickey for root from 192.0.2.123 port 40123 ssh2"),
+            ("sshd-session", "pam_unix(sshd:session): session opened for user root"),
+            ("sudo", "root : TTY=pts/0 ; USER=root ; COMMAND=/bin/id SECRET"),
+            ("sudo-rs", "root : TTY=pts/0 ; USER=root ; COMMAND=/bin/id SECRET"),
+        ):
+            for uid in ("1000", "", "unknown"):
+                with self.subTest(identifier=identifier, uid=uid):
+                    sealed = normalize(
+                        entry(
+                            {},
+                            _UID=uid,
+                            _SYSTEMD_UNIT="user@1000.service",
+                            SYSLOG_IDENTIFIER=identifier,
+                            MESSAGE=message,
+                        ),
+                        "snowfall",
+                    )
+                    self.assertEqual(sealed["source"], "unparsed")
+                    self.assertEqual(sealed["data"], {})
+                    searched = access.project(sealed, host_security=True)
+                    self.assertNotEqual(searched["source"], "host")
+                    self.assertNotIn("identity", searched)
+                    self.assertNotIn("SECRET", json.dumps(sealed))
+
+    def test_untrusted_legacy_daemon_records_are_not_projected_as_host_evidence(self):
+        for source in ("ssh", "sudo"):
+            with self.subTest(source=source):
+                sealed = normalize(
+                    entry({"version": 1, "event": "host_auth"}), "snowfall"
+                )
+                sealed.update(source=source, uid="1000", data={"user": "root"})
+                self.assertIsNone(access.project(sealed, host_security=True))
+
+    def test_root_daemon_reports_survive_scanner_and_session_units(self):
+        for identifier, unit, message, event in (
+            (
+                "sshd",
+                "sshd.service",
+                "Accepted publickey for zeno from 192.0.2.1 port 1234 ssh2",
+                "ssh_accepted",
+            ),
+            (
+                "sshd-session",
+                "sandfly-sshd@1-scanner.service",
+                "Accepted publickey for sandfly from 192.0.2.2 port 1234 ssh2",
+                "ssh_accepted",
+            ),
+            (
+                "sshd-session",
+                "session-9.scope",
+                "pam_unix(sshd:session): session opened for user zeno",
+                "ssh_session_opened",
+            ),
+            (
+                "sudo",
+                "session-9.scope",
+                "zeno : TTY=pts/0 ; USER=root ; COMMAND=/bin/id SECRET",
+                "sudo_activity",
+            ),
+            (
+                "sudo-rs",
+                "user@1000.service",
+                "zeno : TTY=pts/0 ; USER=root ; COMMAND=/bin/id SECRET",
+                "sudo_activity",
+            ),
+        ):
+            with self.subTest(identifier=identifier, unit=unit):
+                sealed = normalize(
+                    entry(
+                        {},
+                        _SYSTEMD_UNIT=unit,
+                        SYSLOG_IDENTIFIER=identifier,
+                        MESSAGE=message,
+                    ),
+                    "snowfall",
+                )
+                searched = access.project(sealed, host_security=True)
+                self.assertEqual(searched["event"], event)
+                self.assertEqual(searched["identity_source"], "daemon_report")
+                self.assertNotIn("SECRET", json.dumps(searched))
+
     def test_trusted_unit_and_identifier_and_second_allowlist(self):
         event = {
             "version": 1,
@@ -357,6 +650,63 @@ class ProjectionTests(unittest.TestCase):
 
 
 class RetentionTests(unittest.TestCase):
+    def test_both_delivery_paths_reserve_fresh_segments_from_each_tier(self):
+        with tempfile.TemporaryDirectory() as directory:
+            spool = Spool(directory, GIB, 0, "snowfall", local_required=True)
+            for index in range(4):
+                spool.append(
+                    [{"source": "http", "padding": "x" * 1600}],
+                    str(index),
+                    now=100 + index,
+                )
+            archive.seal_tiers(
+                spool,
+                [{"source": "host_audit", "data": {"padding": "x" * 1600}}],
+                "fresh",
+                "snowfall",
+                200,
+            )
+            tiers = {
+                h["critical_host"]: name
+                for name, h in spool.pending(limit=GIB)
+                if h["sealed_at"] == 200
+            }
+            for batches in (
+                spool.pending(limit=3500),
+                list(spool.local_attempts(limit=3500)),
+            ):
+                self.assertTrue(
+                    set(tiers.values()).issubset({name for name, _ in batches})
+                )
+                self.assertLessEqual(
+                    sum((spool.ready / name).stat().st_size for name, _ in batches),
+                    3500,
+                )
+
+    def test_ordinary_acknowledgement_does_not_hide_pending_critical_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            spool = Spool(directory, GIB, 0, "snowfall", local_required=True)
+            archive.seal_tiers(
+                spool, [{"source": "host_audit"}], "fresh", "snowfall", 200
+            )
+            batches = spool.pending()
+            spool.acknowledge(
+                [row for row in batches if not row[1]["critical_host"]],
+                "a" * 64,
+                now=200,
+            )
+            self.assertLess(
+                spool.state().get("last_uploaded_critical", 0),
+                spool.state()["last_collected_critical"],
+            )
+            spool.acknowledge(
+                [row for row in batches if row[1]["critical_host"]], "b" * 64, now=201
+            )
+            self.assertEqual(
+                spool.state()["last_uploaded_critical"],
+                spool.state()["last_collected_critical"],
+            )
+
     def test_crash_between_tiers_keeps_previous_cursor_and_allows_safe_replay(self):
         with tempfile.TemporaryDirectory() as directory:
             spool = Spool(directory, GIB, 0, "snowfall")

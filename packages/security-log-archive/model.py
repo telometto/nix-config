@@ -44,6 +44,7 @@ HOST_TEXT = (
     "result",
     "exe",
     "path",
+    "cwd",
     "target",
     "nametype",
     "source_ip",
@@ -333,7 +334,7 @@ def normalize(entry, host):
             return record
         record.update(source="host_audit", event=event["event"])
         fields(event, HOST_TEXT, HOST_NUMBERS)
-        for key in ("exe_hex", "path_hex"):
+        for key in ("exe_hex", "path_hex", "cwd_hex"):
             value = event.get(key)
             if (
                 isinstance(value, str)
@@ -345,6 +346,8 @@ def normalize(entry, host):
             "malformed_record",
             "oversized_record",
             "correlation_overflow",
+            "correlation_incomplete",
+            "correlation_timeout",
         }:
             data["reason"] = event["reason"]
     elif (unit, identifier) in {
@@ -473,6 +476,10 @@ def normalize(entry, host):
             text("RequestPath", event.get("RequestPath"), uri=True)
             text("User-Agent", event.get("request_User-Agent"), 1024)
     elif unit == "sshd.service" or identifier in {"sshd", "sshd-session"}:
+        # Syslog tags are caller-selected. Only the trusted journal UID can
+        # establish a privileged daemon report, including scanner/session units.
+        if record["uid"] != "0":
+            return record
         record.update(source="ssh", event="ssh_other")
         match = re.search(
             r"(Accepted|Failed) (\S+) for (?:invalid user )?(\S+) from (\S+) port (\d+)",
@@ -496,6 +503,10 @@ def normalize(entry, host):
             record["event"] = "ssh_session_" + session[1]
             text("user", session[2], 256)
     elif identifier in {"sudo", "sudo-rs"}:
+        # Sudo logs from the invoking user's scope, so requiring a service unit
+        # would lose legitimate sessions. Its privileged sender must be root.
+        if record["uid"] != "0":
+            return record
         record.update(source="sudo", event="sudo_activity")
         for key in ("USER", "TTY"):
             match = re.search(r"(?:^|[; ])" + key + r"=([^;\s]+)", message)
@@ -712,6 +723,12 @@ class Spool:
                 self.put(db, "host_" + kind, health)
         self.put(db, "cursor", header["cursor"])
         self.put(db, "last_collect", header["sealed_at"])
+        if header.get("critical_host", True):
+            self.put(
+                db,
+                "last_collected_critical",
+                max(self.get(db, "last_collected_critical", 0), header["sealed_at"]),
+            )
         self.put(db, "paused", False)
         for key, delta in header["counters"].items():
             self.put(db, key, self.get(db, key, 0) + delta)
@@ -813,8 +830,9 @@ class Spool:
             rows = self._pending_rows(db, local)
         if not rows:
             return []
-        # Reserve a current segment first so catch-up does not starve freshness.
-        ordered = [rows[-1], *rows[:-1]]
+        newest = self.newest_tiers(rows)
+        reserved = {name for name, _ in newest}
+        ordered = [*newest, *(row for row in rows if row[0] not in reserved)]
         result, size = [], 0
         for name, header in ordered:
             file_size = (self.ready / name).stat().st_size
@@ -822,6 +840,14 @@ class Spool:
                 result.append((name, header))
                 size += file_size
         return sorted(result)
+
+    @staticmethod
+    def newest_tiers(rows):
+        """Legacy mixed segments conservatively belong to the critical tier."""
+        tiers = {
+            header.get("critical_host", True): (name, header) for name, header in rows
+        }
+        return sorted(tiers.values(), reverse=True)
 
     def local_attempts(self, limit=MAX_BATCH):
         """Yield a bounded search batch with durable round-robin backlog turns."""
@@ -831,19 +857,21 @@ class Spool:
                 return
             cursor = self.get(db, "search_cursor", "")
             cycle_end = self.get(db, "search_cycle_end", "")
-            ordered = [row for row in rows[:-1] if cursor < row[0] <= cycle_end]
+            newest = self.newest_tiers(rows)
+            reserved = {name for name, _ in newest}
+            backlog = [row for row in rows if row[0] not in reserved]
+            ordered = [row for row in backlog if cursor < row[0] <= cycle_end]
             if not ordered:
                 # Freeze each cycle's boundary so a growing tail cannot defer
                 # a retry of earlier pending evidence indefinitely.
                 self.put(db, "search_cursor", "")
                 self.put(db, "search_cycle_end", rows[-1][0])
                 db.commit()
-                ordered = rows[:-1]
+                ordered = backlog
         # The newest reservation is independent of the backlog cursor: it must
         # not jump past older pending records when new seals keep arriving.
-        newest = rows[-1]
-        selected = [newest]
-        size = (self.ready / newest[0]).stat().st_size
+        selected = list(newest)
+        size = sum((self.ready / name).stat().st_size for name, _ in newest)
         if size > limit:
             raise ArchiveError(ErrorReason.SEGMENT_TOO_LARGE)
         for name, header in ordered:
@@ -855,7 +883,7 @@ class Spool:
             selected.append((name, header))
             size += file_size
         for index, batch in enumerate(selected):
-            if index:
+            if index >= len(newest):
                 # Advance before a potentially interrupted/rejected attempt.
                 # This is scheduling state, never a delivery acknowledgement.
                 with self.locked() as db:
@@ -897,8 +925,22 @@ class Spool:
                 db.execute("UPDATE batches SET ack=? WHERE name=?", (snapshot, name))
             self.put(db, "last_upload", time.time() if now is None else now)
             self.put(
-                db, "last_uploaded_watermark", max(h["sealed_at"] for _, h in batches)
+                db,
+                "last_uploaded_watermark",
+                max(
+                    self.get(db, "last_uploaded_watermark", 0),
+                    *(h["sealed_at"] for _, h in batches),
+                ),
             )
+            critical = [
+                h["sealed_at"] for _, h in batches if h.get("critical_host", True)
+            ]
+            if critical:
+                self.put(
+                    db,
+                    "last_uploaded_critical",
+                    max(self.get(db, "last_uploaded_critical", 0), *critical),
+                )
             self.put(db, "parent_snapshot", snapshot)
             db.commit()
             self.gc(db)

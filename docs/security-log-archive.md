@@ -124,9 +124,12 @@ spool will use a separate filesystem that is not mounted yet, mount it before
 measuring free space.
 
 Confirm that the journal interval actually exists. Include normal traffic and
-bursts. Normalize/compress representative data and account for **262,800
-snapshots/year**, tree/index overhead, and provider snapshots. Require projected
-annual growth plus **25% allowance** to fit while leaving **20% of total account
+bursts. Normalize/compress representative data and account for up to **262,800
+snapshots per tier per year**, or **525,600 annual arrivals per host** across both
+tiers. Size the complete retention window: the 365-day ordinary and 730-day
+critical tiers can retain **788,400 snapshots per host**, plus tree/index/cache
+overhead and provider snapshots. Require projected retained growth plus
+**25% allowance** to fit while leaving **20% of total account
 quota free**, after existing use. Also verify local 72-hour capacity and upload
 completion within the 150-second service limit at expected two-tier batch sizes. If the existing quota
 cannot satisfy this, leave the feature disabled and report the capacity blocker;
@@ -164,6 +167,15 @@ URLs, credentials and record payloads remain excluded from failure diagnostics.
    repository at `blizzard-security-logs` on the existing rsync.net account over
    SFTP. Record its ID from `restic cat config`. Verify the account's server-side
    rclone supports append-only rejection of both overwrites and deletion.
+
+   If Snowfall also collects its own evidence, its upload destination must use a
+   separate, independently confined remote account. Configure Blizzard's account
+   as Snowfall's `admin.sshTarget` and its own account as `sshTarget`. Test that
+   the Blizzard administration identity cannot read/delete Snowfall's repository,
+   and test the reverse from Snowfall's independent recovery identity. Repository
+   IDs and distinct keys on one unrestricted SFTP account do not constrain this
+   authority. Leave simultaneous roles disabled if independent accounts are not
+   available. Describe monthly cost and benefit before adding any paid account.
 
 1. Generate unrelated upload/admin SSH identities. Force the upload public key
    to this command in rsync.net `authorized_keys`, preserving other entries:
@@ -207,8 +219,10 @@ URLs, credentials and record payloads remain excluded from failure diagnostics.
    and 90% usage. The restricted upload identity cannot query the entire account
    quota, so local upload success is not a remote free-space measurement.
 
-1. Set the same recorded `repositoryId` on both hosts. Enable collection on
-   Blizzard and `admin.enable` on Snowfall after the capacity/provider/recovery
+1. Set Blizzard's collection `repositoryId` and Snowfall's
+   `admin.repositoryId` to the recorded Blizzard repository ID. Snowfall's own
+   collection `repositoryId` must use its separate repository's ID. Enable
+   collection on Blizzard and `admin.enable` on Snowfall after the capacity/provider/recovery
    gates pass. Keep admin enablement off Blizzard. Review the effective units,
    limits, secret paths and journal configuration before separately authorized
    activation.

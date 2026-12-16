@@ -1,11 +1,13 @@
 """Allowlisted local search projection and independently acknowledged delivery."""
 
 import fcntl
+import base64
 import ipaddress
 import json
 import os
 import re
 import sqlite3
+import ssl
 import tempfile
 import time
 import urllib.parse
@@ -31,6 +33,9 @@ def project(record, *, host_security=False):
     """Project sealed evidence; never promote caller headers to identity claims."""
     source, event = record.get("source"), record.get("event")
     is_host = host_security and source in HOST_SOURCES
+    # Replayed segments may predate journal-origin validation in normalize().
+    if is_host and source in {"ssh", "sudo"} and record.get("uid") != "0":
+        return None
     if source not in {"http", "archive", "unparsed"} and not is_host:
         return None
     timestamp = record.get("journal_time_us", "")
@@ -72,6 +77,7 @@ def project(record, *, host_security=False):
             *HOST_NUMBERS,
             "exe_hex",
             "path_hex",
+            "cwd_hex",
             "reason",
             "user",
             "actor",
@@ -140,17 +146,31 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ArchiveError(ErrorReason.SEARCH_PROTOCOL_INVALID)
 
 
-def post(port, path, body, content_type, max_bytes=65536):
+def post(
+    port, path, body, content_type, max_bytes=65536, *, auth=None, tls_ca_file=None
+):
     # No proxy environment or redirect may send personal data beyond loopback.
     if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
         raise ArchiveError(ErrorReason.SEARCH_PROTOCOL_INVALID)
+    headers = {"Content-Type": content_type}
+    if auth is not None:
+        password = Path(auth["password_file"]).read_text().strip()
+        token = base64.b64encode((auth["username"] + ":" + password).encode()).decode()
+        headers["Authorization"] = "Basic " + token
     request = urllib.request.Request(
-        f"http://127.0.0.1:{port}{path}",
+        f"{'https' if tls_ca_file else 'http'}://127.0.0.1:{port}{path}",
         data=body,
-        headers={"Content-Type": content_type},
+        headers=headers,
         method="POST",
     )
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    handlers = [urllib.request.ProxyHandler({}), NoRedirect()]
+    if tls_ca_file:
+        handlers.append(
+            urllib.request.HTTPSHandler(
+                context=ssl.create_default_context(cafile=tls_ca_file)
+            )
+        )
+    opener = urllib.request.build_opener(*handlers)
     with opener.open(request, timeout=5) as response:
         if response.status not in {200, 204}:
             raise ArchiveError(ErrorReason.SEARCH_PROTOCOL_INVALID)
@@ -160,7 +180,16 @@ def post(port, path, body, content_type, max_bytes=65536):
         return value
 
 
-def checkpoint(port, rows):
+def search_post(search, *args, reader=False, **kwargs):
+    if search.get("tls_ca_file"):
+        kwargs["tls_ca_file"] = search["tls_ca_file"]
+    auth = search.get("read_auth" if reader else "write_auth")
+    return post(
+        search["port"], *args, **kwargs, **({"auth": auth} if auth is not None else {})
+    )
+
+
+def checkpoint(port, rows, auth=None, tls_ca_file=None):
     """Persist data and stream indexes before allowing a durable receipt."""
     days = sorted(
         {
@@ -174,8 +203,8 @@ def checkpoint(port, rows):
         # Snapshot creation flushes data/index parts to files and syncs their
         # manifests. Query visibility and /internal/force_flush do not do this.
         created = json.loads(
-            post(
-                port,
+            search_post(
+                {"port": port, "write_auth": auth, "tls_ca_file": tls_ca_file},
                 "/internal/partition/snapshot/create",
                 urllib.parse.urlencode({"partition_prefix": day}).encode(),
                 "application/x-www-form-urlencoded",
@@ -195,8 +224,8 @@ def checkpoint(port, rows):
         # These hardlinks are a persistence barrier, not an additional archive.
         # A cleanup failure also leaves delivery pending; orphaned snapshots
         # expire via the dedicated database's snapshotsMaxAge setting.
-        post(
-            port,
+        search_post(
+            {"port": port, "write_auth": auth, "tls_ca_file": tls_ca_file},
             "/internal/partition/snapshot/delete",
             urllib.parse.urlencode({"path": created[0]}).encode(),
             "application/x-www-form-urlencoded",
@@ -217,8 +246,8 @@ def deliver_segment(search, spool, name, expected):
             row["delivery_segment"] = name
             rows.append(row)
     if rows:
-        post(
-            search["port"],
+        search_post(
+            search,
             "/insert/jsonline?_time_field=timestamp&_msg_field=_msg&_stream_fields=host,source,service",
             b"".join(encoded(row) + b"\n" for row in rows),
             "application/stream+json",
@@ -233,8 +262,8 @@ def deliver_segment(search, spool, name, expected):
         count = len({row["event_id"] for row in rows})
 
         def readback_matches():
-            response = post(
-                search["port"],
+            response = search_post(
+                search,
                 "/select/logsql/query",
                 query,
                 "application/x-www-form-urlencoded",
@@ -248,7 +277,9 @@ def deliver_segment(search, spool, name, expected):
             time.sleep(0.2)
         else:
             raise ArchiveError(ErrorReason.SEARCH_READBACK_MISMATCH)
-        checkpoint(search["port"], rows)
+        checkpoint(
+            search["port"], rows, search.get("write_auth"), search.get("tls_ca_file")
+        )
         # A restarted backend may successfully snapshot an empty
         # partition after losing the rows seen by the first query.
         if not readback_matches():
@@ -311,7 +342,7 @@ def export(cfg, args):
     if target.exists():
         raise ArchiveError(ErrorReason.EXPORT_TARGET_EXISTS)
     partial = Path(str(target) + ".partial")
-    port = cfg["local_search"]["port"]
+    search = cfg["local_search"]
     selected = (
         'source:="host"'
         if getattr(args, "kind", "requests") == "host"
@@ -325,8 +356,12 @@ def export(cfg, args):
         ).encode()
         rows = [
             json.loads(line)
-            for line in post(
-                port, "/select/logsql/query", body, "application/x-www-form-urlencoded"
+            for line in search_post(
+                search,
+                "/select/logsql/query",
+                body,
+                "application/x-www-form-urlencoded",
+                reader=True,
             ).splitlines()
         ]
         if len(rows) != 1:
@@ -349,11 +384,12 @@ def export(cfg, args):
                     + f" | sort by (event_order) | limit {args.page_size}"
                 )
                 body = urllib.parse.urlencode({"query": query}).encode()
-                response = post(
-                    port,
+                response = search_post(
+                    search,
                     "/select/logsql/query",
                     body,
                     "application/x-www-form-urlencoded",
+                    reader=True,
                     max_bytes=32 * 1024**2,
                 )
                 rows = [json.loads(line) for line in response.splitlines()]

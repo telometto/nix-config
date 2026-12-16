@@ -1,6 +1,7 @@
 """Failure-boundary tests for retained evidence, sanitization and retention."""
 
 import io
+import hashlib
 import json
 import os
 import subprocess
@@ -511,6 +512,64 @@ class UploadTests(unittest.TestCase):
             self.assertEqual(len(self.spool.pending()), 1)
             self.assertEqual(self.spool.state()["cursor"], "cursor-1")
         self.assertEqual(self.spool.state()["upload_failures"], 2)
+
+    def test_legacy_mixed_segment_keeps_critical_tag_under_nondefault_policy(self):
+        host = normalize(
+            journal(
+                "Accepted publickey for root from 192.0.2.1 port 1234 ssh2",
+                unit="sshd.service",
+            ),
+            "blizzard",
+        )
+        name = self.spool.append([host], "legacy-cursor")
+        header, payload = self.spool.read_segment(self.spool.ready / name)
+        del header["critical_host"]  # Serialized v1 segments predating tier headers.
+        legacy_name = (
+            f"{header['sequence']:020d}-"
+            + hashlib.sha256(encoded(header) + payload).hexdigest()
+            + ".jsonl"
+        )
+        (self.spool.ready / legacy_name).write_bytes(encoded(header) + b"\n" + payload)
+        with self.spool.locked() as db:
+            db.execute(
+                "UPDATE batches SET name=?,header=? WHERE name=?",
+                (legacy_name, json.dumps(header), name),
+            )
+            db.commit()
+        (self.spool.ready / name).unlink()
+        self.cfg.update(retention_days=180, critical_retention_days=365)
+        client = FakeRestic(Path(self.cfg["staging_dir"]))
+        original = client.run
+        backups = []
+
+        def run(*args, **kwargs):
+            if args[0] == "backup":
+                backups.append(args)
+            return original(*args, **kwargs)
+
+        client.run = run
+        with patch("archive.heartbeat"):
+            archive.upload(self.cfg, client)
+        self.assertIn(archive.CRITICAL_TAG, backups[0])
+        self.assertEqual(self.spool.pending(), [])
+
+    def test_new_critical_evidence_during_upload_suppresses_heartbeat(self):
+        client = FakeRestic(Path(self.cfg["staging_dir"]))
+        original = client.run
+
+        def run(*args, **kwargs):
+            result = original(*args, **kwargs)
+            if args[0] == "backup":
+                self.spool.append(
+                    [{"source": "host_audit", "event": "host_auth"}], "new-critical"
+                )
+            return result
+
+        client.run = run
+        with patch("archive.heartbeat") as beat:
+            archive.upload(self.cfg, client)
+        beat.assert_not_called()
+        self.assertEqual(len(self.spool.pending()), 1)
 
     def test_verified_commit_is_not_undone_by_heartbeat_failure(self):
         with patch("archive.heartbeat", side_effect=OSError("network")):

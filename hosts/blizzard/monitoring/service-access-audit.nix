@@ -30,6 +30,13 @@ in
     prometheus.extraScrapeConfigs = lib.mkIf cfg.localSearch.enable [
       {
         job_name = "service-access-logs";
+        metrics_path = "/logs/metrics";
+        scheme = "https";
+        tls_config.ca_file = "/var/lib/service-access-logs-auth/certificate.pem";
+        basic_auth = {
+          username = "reader";
+          password_file = "/var/lib/service-access-logs-auth/reader-password";
+        };
         static_configs = [ { targets = [ "127.0.0.1:${toString cfg.localSearch.port}" ]; } ];
       }
     ];
@@ -41,13 +48,20 @@ in
             name = "Service access logs";
             uid = "service-access-logs";
             type = "victoriametrics-logs-datasource";
-            url = "http://127.0.0.1:${toString cfg.localSearch.port}";
+            url = "https://127.0.0.1:${toString cfg.localSearch.port}";
             access = "proxy";
+            basicAuth = true;
+            basicAuthUser = "reader";
+            secureJsonData.basicAuthPassword = "$__file{/var/lib/service-access-logs-auth/reader-password}";
+            jsonData.tlsAuthWithCACert = true;
+            secureJsonData.tlsCACert = "$__file{/var/lib/service-access-logs-auth/certificate.pem}";
             isDefault = false;
           }
         ];
         dashboards.service-access-audit = dashboards.custom.service-access-audit;
-        dashboards.host-access-audit = lib.mkIf cfg.localSearch.hostSecurity dashboards.custom.host-access-audit;
+        dashboards.host-access-audit = lib.mkIf cfg.localSearch.hostSecurity (
+          dashboards.hostAccessAudit { requestHistory = true; }
+        );
       };
     };
   };

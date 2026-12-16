@@ -33,6 +33,16 @@ independently scheduled local search consumer of the same sealed records, rather
 than a second journal reader or off-host uploader. Both consumers must acknowledge
 a segment before it is removed locally when search is enabled.
 
+The local endpoint is authenticated even though it binds to loopback. A vmauth
+gateway separates read access from indexing/checkpoint access. VictoriaLogs has
+an independent backend credential, protecting it from direct localhost bypass.
+Grafana and Prometheus use the generated reader credential; Prometheus scrapes
+`/logs/metrics`. Reader/indexer credentials cannot delete logs. Private per-host
+credentials live under `/var/lib/service-access-logs-auth`, outside the Nix store;
+ordinary local users cannot read them. See the
+[host audit delivery boundary](host-access-audit.md#shared-delivery-and-retention)
+for permissions and acceptance tests.
+
 ## Functional requirements
 
 - FR-1: MUST retain each selected Traefik request, without sampling successes

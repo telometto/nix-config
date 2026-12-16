@@ -20,6 +20,9 @@ pkgs.testers.runNixOSTest {
       sourceHost = "machine";
       repositoryId = lib.concatStrings (lib.replicate 64 "a");
       criticalRetentionDays = 730;
+      # The disposable VM disk cannot satisfy the production 5-GiB reserve.
+      minFreeBytes = 0;
+      bufferBytes = 256 * 1024 * 1024;
       localSearch = {
         enable = true;
         maxDiskBytes = 1024 * 1024 * 1024;
@@ -44,6 +47,13 @@ pkgs.testers.runNixOSTest {
 
     start_all()
     machine.wait_for_unit("auditd.service")
+    machine.wait_for_unit("security-log-archive-collector.service")
+    machine.wait_for_unit("service-access-logs.service")
+    machine.wait_for_unit("service-access-logs-auth.service")
+    machine.fail("runuser -u fixture -- cat /var/lib/service-access-logs-auth/reader-password")
+    reject_anonymous = "import urllib.request,urllib.error,ssl; c=ssl.create_default_context(cafile='/var/lib/service-access-logs-auth/certificate.pem'); r=urllib.request.Request('https://127.0.0.1:9429/select/logsql/query',data=b'query=*'); "
+    reject_anonymous += "exec('try:\\n urllib.request.urlopen(r,context=c)\\nexcept urllib.error.HTTPError as e:\\n assert e.code == 401\\nelse:\\n raise AssertionError(\"anonymous search accepted\")')"
+    machine.succeed("runuser -u fixture -- python3 -c " + shlex.quote(reject_anonymous))
     machine.wait_until_succeeds("auditctl -l | grep -q nixcfg_keys")
     select = "journalctl --quiet --no-pager -o cat _SYSTEMD_UNIT=auditd.service SYSLOG_IDENTIFIER=host-access-audit"
     machine.succeed("runuser -u fixture -- sh -c 'printf synthetic > /var/lib/host-audit-fixture/first; mv /var/lib/host-audit-fixture/first /var/lib/host-audit-fixture/rotated; printf recreated > /var/lib/host-audit-fixture/first'")

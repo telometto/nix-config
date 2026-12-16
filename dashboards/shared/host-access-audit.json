@@ -57,14 +57,7 @@
       }
     ]
   },
-  "links": [
-    {
-      "type": "link",
-      "title": "HTTP request history",
-      "url": "/d/service-access-audit",
-      "keepTime": true
-    }
-  ],
+  "links": [],
   "panels": [
     {
       "id": 1,
