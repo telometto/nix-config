@@ -8,6 +8,12 @@ acceptance remain separate work. [Execution metadata preparation](execution-audi
 is implemented behind a disabled opt-in; raw-argument policy and capture sizing
 must be decided before enabling it.
 
+[Host access audit](host-access-audit.md) adds the approved metadata-only host
+scope on both machines, 365-day search and 730-day independent critical-host
+preservation. Its separate host collectors are also disabled. Snowfall's own
+upload role has a different repository from its Blizzard administration role;
+its own administration credential belongs off Snowfall.
+
 [Service access audit](service-access-audit.md) adds a separately disabled local
 search consumer of the same sealed requests, a dedicated VictoriaLogs database
 and daily/detail Grafana views. When enabled, segments remain until local
@@ -41,6 +47,7 @@ uploads. There is no exactly-once or post-compromise authenticity guarantee.
 | sudo | Actor, target user, TTY, executable without command arguments, session state |
 | Kernel | Selected AppArmor denial fields and existing `microvm-policy` message fields |
 | Execution audit (separate disabled opt-in) | Reserved-key execution identity without arguments, parser drops and numeric kernel/dispatcher status; no raw audit records |
+| Host access audit (separate disabled opt-in) | Native authentication/session/account metadata, targeted SYSCALL/PATH metadata, numeric audit/watch health; selected boot/crash context |
 
 Query strings, fragments, authorization headers, cookies, bodies, arbitrary
 producer fields and raw-message passthrough are excluded. Paths, User-Agent,
@@ -50,7 +57,7 @@ Repeated or binary values in consumed journal fields retain only supported
 scalar metadata and a valid cursor. Unsupported structured event selectors use
 the same fallback. These records count toward the schema signal and allow
 collection to advance.
-No new kernel logging or firewall policy is enabled.
+The host-access opt-in adds targeted kernel audit rules; firewall policy is unchanged.
 
 `security-log-reader` can read the entire system journal through
 `systemd-journal`; source selection is an application boundary. It has no network
@@ -72,8 +79,12 @@ records or heartbeat signals from an attacker controlling Blizzard.
 - Retain every uploaded batch for **365 days by default**, configurable through
   `sys.services.securityLogArchive.retentionDays` on both host roles; do not thin records to
   daily/weekly representative snapshots.
+- Both hosts additionally configure **730 days** for separately tagged critical
+  host snapshots through `criticalRetentionDays`. Ordinary HTTP snapshots keep
+  the year; legacy mixed segments conservatively take the longer tier.
 - Deliver new records within **five minutes** in healthy operation: seal every
-  30 seconds, upload every two minutes, and bound the upload service to 60 seconds.
+  30 seconds, upload every two minutes, and bound the two-tier upload service to
+  150 seconds. Measure both tier commits against the five-minute target.
   Confirm this with real marked records and observed upload durations.
 - Target **72 hours** of interrupted delivery within a **20 GiB** spool budget.
   The budget reserves space for staging and metadata; actual usable queue space
@@ -113,11 +124,14 @@ spool will use a separate filesystem that is not mounted yet, mount it before
 measuring free space.
 
 Confirm that the journal interval actually exists. Include normal traffic and
-bursts. Normalize/compress representative data and account for **262,800
-snapshots/year**, tree/index overhead, and provider snapshots. Require projected
-annual growth plus **25% allowance** to fit while leaving **20% of total account
+bursts. Normalize/compress representative data and account for up to **262,800
+snapshots per tier per year**, or **525,600 annual arrivals per host** across both
+tiers. Size the complete retention window: the 365-day ordinary and 730-day
+critical tiers can retain **788,400 snapshots per host**, plus tree/index/cache
+overhead and provider snapshots. Require projected retained growth plus
+**25% allowance** to fit while leaving **20% of total account
 quota free**, after existing use. Also verify local 72-hour capacity and upload
-completion below 60 seconds at expected batch sizes. If the existing quota
+completion within the 150-second service limit at expected two-tier batch sizes. If the existing quota
 cannot satisfy this, leave the feature disabled and report the capacity blocker;
 do not shorten retention or expand paid capacity automatically.
 
@@ -126,12 +140,15 @@ A disposable local metadata benchmark is available:
 ```bash
 python3 tests/security_log_archive_scale.py --target /tmp/security-archive-scale --snapshots 100
 # Full year-count exercise is intentionally explicit and potentially expensive:
-python3 tests/security_log_archive_scale.py --target /tmp/security-archive-year --snapshots 262800
+python3 tests/security_log_archive_scale.py --target /tmp/security-archive-year --snapshots 525600
 ```
 
 The report distinguishes measured snapshot count from extrapolation. Local
 results do not prove rsync.net throughput or production capacity. The observed
 year-count performance remains a pre-activation acceptance requirement.
+At the 365/730 tier policy, retained metadata can reach 788,400 snapshots per
+host. The scale tool reports that retained-count estimate separately; a small
+sample is not a full retained-count performance test.
 Restic's private index cache under the upload directory is additional disposable
 disk usage; include its measured growth in filesystem sizing and the free-space
 reserve. It contains no independent recovery credential.
@@ -150,6 +167,15 @@ URLs, credentials and record payloads remain excluded from failure diagnostics.
    repository at `blizzard-security-logs` on the existing rsync.net account over
    SFTP. Record its ID from `restic cat config`. Verify the account's server-side
    rclone supports append-only rejection of both overwrites and deletion.
+
+   If Snowfall also collects its own evidence, its upload destination must use a
+   separate, independently confined remote account. Configure Blizzard's account
+   as Snowfall's `admin.sshTarget` and its own account as `sshTarget`. Test that
+   the Blizzard administration identity cannot read/delete Snowfall's repository,
+   and test the reverse from Snowfall's independent recovery identity. Repository
+   IDs and distinct keys on one unrestricted SFTP account do not constrain this
+   authority. Leave simultaneous roles disabled if independent accounts are not
+   available. Describe monthly cost and benefit before adding any paid account.
 
 1. Generate unrelated upload/admin SSH identities. Force the upload public key
    to this command in rsync.net `authorized_keys`, preserving other entries:
@@ -174,6 +200,11 @@ URLs, credentials and record payloads remain excluded from failure diagnostics.
    | Blizzard | `security-log-archive/upload-ssh`, `security-log-archive/password`, `security-log-archive/heartbeat-url` |
    | Snowfall | `security-log-archive/admin-ssh`, `security-log-archive/password` |
 
+   For Snowfall's separate collecting role also provision its restricted upload
+   key, `security-log-archive/snowfall-password` and independent heartbeat URL.
+   Its own archive admin key must remain off Snowfall. Set the Blizzard repo ID
+   under Snowfall's `admin.repositoryId` and its own under `repositoryId`.
+
    Secret values never belong in this repository. Save an independent recovery
    bundle containing the admin identity, repository password/ID/location, verified
    host key, and compatible restic tooling; recovery must not depend on Blizzard
@@ -188,8 +219,10 @@ URLs, credentials and record payloads remain excluded from failure diagnostics.
    and 90% usage. The restricted upload identity cannot query the entire account
    quota, so local upload success is not a remote free-space measurement.
 
-1. Set the same recorded `repositoryId` on both hosts. Enable collection on
-   Blizzard and `admin.enable` on Snowfall after the capacity/provider/recovery
+1. Set Blizzard's collection `repositoryId` and Snowfall's
+   `admin.repositoryId` to the recorded Blizzard repository ID. Snowfall's own
+   collection `repositoryId` must use its separate repository's ID. Enable
+   collection on Blizzard and `admin.enable` on Snowfall after the capacity/provider/recovery
    gates pass. Keep admin enablement off Blizzard. Review the effective units,
    limits, secret paths and journal configuration before separately authorized
    activation.

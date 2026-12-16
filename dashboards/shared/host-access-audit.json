@@ -1,0 +1,216 @@
+{
+  "schemaVersion": 39,
+  "editable": false,
+  "timezone": "utc",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "uid": "host-access-audit",
+  "title": "Host Access Audit",
+  "description": "Host authentication, privilege, targeted file-change and lifecycle evidence; staged until operational acceptance.",
+  "version": 1,
+  "tags": [
+    "security",
+    "access",
+    "hosts"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "logs",
+        "label": "Host security logs",
+        "type": "datasource",
+        "query": "victoriametrics-logs-datasource",
+        "regex": "/^Service access logs$/",
+        "current": {
+          "text": "Service access logs",
+          "value": "service-access-logs"
+        },
+        "refresh": 1,
+        "options": []
+      },
+      {
+        "name": "host",
+        "label": "Host (exact; blank = all)",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": [],
+        "skipUrlSync": false
+      },
+      {
+        "name": "identity",
+        "label": "Reported local account (exact; blank = all)",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": [],
+        "skipUrlSync": false
+      }
+    ]
+  },
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "Coverage and interpretation",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 6
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Staged and disabled pending measured capacity, independent custody and recovery acceptance. Records cover selected host authentication/session/privilege events, targeted file writes/attributes, audit health and boot/crash context. Counts are evidence records, not unique logins or actions: SSH, PAM and file-path records may describe the same activity. Journal boot/session IDs and audit_time + serial correlate records. Identity is a daemon-reported account; auid is the login audit identity, uid/euid are process identities. Tailscale identity uses explicit daemon-report provenance. Unknown schema remains a coverage gap. open_append describes requested open flags, not proof of benign activity; file events do not restore overwritten bytes. HTTP/direct guest coverage remains separate. Days are UTC. Search targets 365 days; critical independent archive targets 730 days, subject to measured disk/quota limits. First 1,000 results are shown; complete chronological export: security-log-archive search-export --kind host. Host/account filters apply to event panels; health panels use local Prometheus."
+      }
+    },
+    {
+      "id": 2,
+      "title": "Daily evidence by host, source, event and account (UTC; first 1,000 groups)",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${logs}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${logs}"
+          },
+          "expr": "source:=\"host\" | format ${host:doublequote} as selected_host | format ${identity:doublequote} as selected_identity | filter (selected_host:=\"\" OR host:eq_field(selected_host)) (selected_identity:=\"\" OR identity:eq_field(selected_identity)) | delete selected_host, selected_identity | stats by (event_id) row_any() as audit_row | unpack_json from audit_row | delete audit_row | stats by (_time:1d, host, service, event, identity) field_min(occurred_us, _time) as first_seen, field_max(occurred_us, _time) as last_seen, count() as records | sort by (_time, host, service, event, identity)",
+          "queryType": "instant",
+          "editorMode": "code",
+          "maxLines": 1000
+        }
+      ],
+      "options": {
+        "showHeader": true
+      }
+    },
+    {
+      "id": 3,
+      "title": "Chronological host evidence (first 1,000 records)",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${logs}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${logs}"
+          },
+          "expr": "source:=\"host\" | format ${host:doublequote} as selected_host | format ${identity:doublequote} as selected_identity | filter (selected_host:=\"\" OR host:eq_field(selected_host)) (selected_identity:=\"\" OR identity:eq_field(selected_identity)) | delete selected_host, selected_identity | stats by (event_id) row_any() as audit_row | unpack_json from audit_row | delete audit_row | sort by (occurred_us, event_order)",
+          "queryType": "instant",
+          "editorMode": "code",
+          "maxLines": 1000
+        }
+      ],
+      "options": {
+        "showHeader": true
+      }
+    },
+    {
+      "id": 4,
+      "title": "Audit status age (seconds)",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 8,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - security_log_archive_host_status_timestamp",
+          "legendFormat": "{{instance}} {{__name__}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Audit loss / dispatcher suspension",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 8,
+        "y": 28,
+        "w": 8,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "security_log_archive_host_status_kernel_lost",
+          "legendFormat": "{{instance}} kernel_lost"
+        },
+        {
+          "refId": "B",
+          "expr": "security_log_archive_host_status_dispatcher_overflow",
+          "legendFormat": "{{instance}} dispatcher_overflow"
+        },
+        {
+          "refId": "C",
+          "expr": "security_log_archive_host_status_dispatcher_suspended",
+          "legendFormat": "{{instance}} dispatcher_suspended"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Missing watch paths (inspect coverage inventory)",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 16,
+        "y": 28,
+        "w": 8,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "security_log_archive_host_watches_missing",
+          "legendFormat": "{{instance}} {{__name__}}"
+        }
+      ]
+    }
+  ]
+}

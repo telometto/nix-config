@@ -14,8 +14,18 @@ def main():
     parser.add_argument("--target", type=Path, required=True)
     parser.add_argument("--snapshots", type=int, default=100)
     parser.add_argument("--bytes-per-snapshot", type=int, default=32768)
+    parser.add_argument("--annual-snapshots", type=int, default=525600)
+    parser.add_argument("--retained-snapshots", type=int, default=788400)
     args = parser.parse_args()
-    if args.snapshots < 1 or args.bytes_per_snapshot < 1:
+    if (
+        min(
+            args.snapshots,
+            args.bytes_per_snapshot,
+            args.annual_snapshots,
+            args.retained_snapshots,
+        )
+        < 1
+    ):
         parser.error("snapshot count and payload size must be positive")
     target = args.target.resolve()
     if target.exists() and any(target.iterdir()):
@@ -30,6 +40,8 @@ def main():
         str(target / "repository"),
         "--password-file",
         str(password),
+        "--cache-dir",
+        str(target / "cache"),
     ]
     subprocess.run([*base, "init"], check=True, capture_output=True)
     durations, parent = [], None
@@ -60,10 +72,17 @@ def main():
     )
     report = {
         "verified_snapshot_count": len(snapshots),
-        "annual_snapshot_count": 262800,
-        "annual_count_exercised": args.snapshots >= 262800,
+        "annual_snapshot_count": args.annual_snapshots,
+        "annual_count_exercised": args.snapshots >= args.annual_snapshots,
+        "retained_snapshot_count": args.retained_snapshots,
+        "retained_count_exercised": args.snapshots >= args.retained_snapshots,
         "repository_bytes": size,
-        "estimated_annual_bytes_at_this_payload": int(size / args.snapshots * 262800),
+        "estimated_annual_bytes_at_this_payload": int(
+            size / args.snapshots * args.annual_snapshots
+        ),
+        "estimated_retained_bytes_at_this_payload": int(
+            size / args.snapshots * args.retained_snapshots
+        ),
         "upload_median_seconds": statistics.median(durations),
         "last_ten_upload_max_seconds": max(durations[-10:]),
         "snapshot_listing_seconds": listing_seconds,

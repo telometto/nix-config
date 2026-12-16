@@ -261,6 +261,12 @@
         security-log-archive = import ./tests/security-log-archive.nix {
           pkgs = nixpkgs.legacyPackages.${system};
         };
+        host-access-audit = import ./tests/host-access-audit.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+        host-access-audit-runtime = import ./tests/host-access-audit-runtime.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
 
         downloader-sandbox = import ./tests/downloader-sandbox.nix {
           pkgs = nixpkgs.legacyPackages.${system};

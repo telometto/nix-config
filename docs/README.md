@@ -95,6 +95,7 @@ flowchart LR
 - [controlled-deployment.md](controlled-deployment.md) — Pinned deploy-rs preparation, R-09 records, CI boundaries and R-12 acceptance decisions
 - [host-ingress.md](host-ingress.md) — Disabled dual-family host guards, source inventory and R-07 access decisions
 - [execution-audit.md](execution-audit.md) — Disabled execution metadata collector, raw argument privacy decision, loss visibility and R-02 acceptance
+- [host-access-audit.md](host-access-audit.md) — Staged host authentication, privilege and targeted file metadata, 365/730-day retention and independent custody
 - [guest-deployment-contract.md](guest-deployment-contract.md) — R-16 ownership/contract proposal, dependency closure and extraction acceptance
 - [crowdsec-observability.md](crowdsec-observability.md) —
   Source/decision investigation, local security-event retention, bouncer reporting and health alerts

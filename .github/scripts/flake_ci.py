@@ -13,6 +13,7 @@ SYSTEM = "x86_64-linux"
 LIFECYCLE = "microvm-lifecycle"
 CROWDSEC = {"crowdsec-http", "crowdsec-observability"}
 ARCHIVE = {"security-log-archive", "security-log-archive-runtime"}
+HOST_AUDIT = {"host-access-audit", "host-access-audit-runtime"}
 DOWNLOADERS = {"downloader-sandbox", "downloader-sandbox-runtime"}
 INGRESS = {"host-ingress", "host-ingress-runtime"}
 EXECUTION = {"execution-audit", "execution-audit-runtime"}
@@ -62,6 +63,7 @@ CHECKS = {
     "google-drive",
     "victoriametrics",
     *ARCHIVE,
+    *HOST_AUDIT,
     *DOWNLOADERS,
     *INGRESS,
     *EXECUTION,
@@ -123,7 +125,13 @@ DEPENDENCIES = {
     "tests/sandfly-ssh-test.py": {"sandfly-target"},
     "tests/sandfly-ssh-validator-test.py": {"sandfly-target"},
     "tests/sandfly-firewall-test.py": {"sandfly-target"},
-    "modules/services/security-log-archive.nix": ARCHIVE,
+    "modules/services/security-log-archive.nix": ARCHIVE | HOST_AUDIT,
+    "modules/security/host-access-audit.nix": HOST_AUDIT | ARCHIVE,
+    "hosts/blizzard/security/host-access-audit.nix": HOST_AUDIT | ARCHIVE,
+    "hosts/snowfall/host-access-audit.nix": HOST_AUDIT | ARCHIVE,
+    "tests/host_access_audit_test.py": HOST_AUDIT,
+    "tests/host_access_audit_runtime.py": HOST_AUDIT,
+    "dashboards/shared/host-access-audit.json": HOST_AUDIT,
     "hosts/blizzard/monitoring/security-log-archive.nix": ARCHIVE | CROWDSEC,
     "hosts/blizzard/monitoring/service-access-audit.nix": ARCHIVE,
     "dashboards/host/blizzard/service-access-audit.json": ARCHIVE,
@@ -157,8 +165,9 @@ PREFIX_DEPENDENCIES = {
     "tests/cloudflare_metrics/": {"cloudflare-metrics"},
     "packages/crowdsec-bouncer/": CROWDSEC | ARCHIVE,
     "packages/crowdsec-observability/": CROWDSEC | ARCHIVE,
-    "packages/security-log-archive/": ARCHIVE | EXECUTION,
-    "packages/execution-audit/": EXECUTION | ARCHIVE,
+    "packages/security-log-archive/": ARCHIVE | EXECUTION | HOST_AUDIT,
+    "packages/host-access-audit/": HOST_AUDIT | ARCHIVE,
+    "packages/execution-audit/": EXECUTION | ARCHIVE | HOST_AUDIT,
 }
 # CI control changes are full even if a file extension looks like documentation.
 CI_CONTROL = (

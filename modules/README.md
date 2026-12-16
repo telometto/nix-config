@@ -117,6 +117,9 @@ Other devices, such as passthrough devices, may impose snapshot restrictions.
 
 ### Related documentation
 
+- [Host access audit](../docs/host-access-audit.md) — Disabled authentication,
+  privilege and targeted security-file metadata with independent preservation
+
 - [Google Drive in KDE](../docs/how-to-google-drive.md) — System-wide account
   packages and Snowfall's private Google Drive OAuth provider
 
