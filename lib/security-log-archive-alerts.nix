@@ -63,4 +63,20 @@
     expr = "sum(vl_data_size_bytes{job=\"service-access-logs\"}) / max(vl_max_disk_space_usage_bytes{job=\"service-access-logs\"}) > 0.8 or max(vl_storage_is_read_only{job=\"service-access-logs\"}) > 0";
     description = "Re-measure annual request volume and available capacity before the database expires history to fit its disk cap. Compare the oldest local record with the agreed retention; preserve the independent archive.";
   }
+  {
+    uid = "security-archive-host-status";
+    title = "Host audit status is missing or incomplete";
+    severity = "critical";
+    hold = "2m";
+    expr = "(time() - security_log_archive_host_status_timestamp > 180 or security_log_archive_host_status_status_complete == 0 or security_log_archive_host_status_kernel_enabled != 1 or security_log_archive_host_status_active_plugins < 1 or time() - security_log_archive_host_watches_timestamp > 180 or security_log_archive_host_watches_status_complete == 0 or security_log_archive_host_watches_failed > 0) and on(instance, job) (security_log_archive_host_audit_enabled == 1)";
+    description = "Inspect host-access-audit-status, host-access-audit-watches and auditd. Missing numeric status is not zero loss. Preserve the spool and raw local evidence.";
+  }
+  {
+    uid = "security-archive-host-loss";
+    title = "Host audit reports kernel or dispatcher loss";
+    severity = "critical";
+    hold = "0s";
+    expr = "(security_log_archive_host_status_kernel_lost > 0 or security_log_archive_host_status_dispatcher_overflow > 0 or security_log_archive_host_status_dispatcher_suspended > 0) and on(instance, job) (security_log_archive_host_audit_enabled == 1)";
+    description = "Record the boot and affected interval, restore audit delivery and verify a marked harmless event through search and independent recovery. Do not reset counters to clear the alert.";
+  }
 ]

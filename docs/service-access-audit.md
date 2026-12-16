@@ -15,6 +15,11 @@ chronological investigation. Searchable local records and an independent copy
 must survive Blizzard disk loss. Prefer existing subscriptions; paid additions
 require a cost and coverage proposal before provisioning.
 
+[Host access audit](host-access-audit.md) separately adds host security metadata
+to the same acknowledged search consumer. HTTP queries still select only
+Traefik request events. New critical host snapshots retain 730 days independently;
+ordinary request snapshots and local search keep the configurable 365-day policy.
+
 Cloudflare Overview's latest-login table stores the latest observation for each
 identity/application/decision, queries local Prometheus, and retains identities
 for eight days. Its datasource selector does not turn that table into a request

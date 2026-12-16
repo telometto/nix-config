@@ -13,16 +13,25 @@ import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 
-from model import ArchiveError, ErrorReason, Spool, encoded
+from model import (
+    HOST_NUMBERS,
+    HOST_SOURCES,
+    HOST_TEXT,
+    ArchiveError,
+    ErrorReason,
+    Spool,
+    encoded,
+)
 
 DEDUP = " | stats by (event_id) row_any() as audit_row | unpack_json from audit_row | delete audit_row"
 ORDER_ALPHABET = str.maketrans("0123456789abcdef", "abcdefghijklmnop")
 
 
-def project(record):
+def project(record, *, host_security=False):
     """Project sealed evidence; never promote caller headers to identity claims."""
     source, event = record.get("source"), record.get("event")
-    if source not in {"http", "archive", "unparsed"}:
+    is_host = host_security and source in HOST_SOURCES
+    if source not in {"http", "archive", "unparsed"} and not is_host:
         return None
     timestamp = record.get("journal_time_us", "")
     if (
@@ -44,6 +53,46 @@ def project(record):
         "_msg": event,
         "service": "collection",
     }
+    if is_host:
+        result.update(source="host", service=source, origin_source=source)
+        for key in (
+            "boot_id",
+            "uid",
+            "pid",
+            "unit",
+            "login_uid",
+            "audit_session",
+            "session",
+        ):
+            if key in record:
+                result["journal_" + key] = record[key]
+        data = record["data"]
+        for key in (
+            *HOST_TEXT,
+            *HOST_NUMBERS,
+            "exe_hex",
+            "path_hex",
+            "reason",
+            "user",
+            "actor",
+            "tty",
+            "executable",
+            "method",
+            "source_port",
+            "connection_id",
+            "reported_identity",
+            "identity_provenance",
+            "dropped",
+        ):
+            if key in data:
+                result[key] = data[key]
+        result["identity"] = (
+            data.get("acct") or data.get("user") or data.get("actor") or "unknown"
+        )
+        result["identity_source"] = (
+            "daemon_report" if result["identity"] != "unknown" else "unavailable"
+        )
+        return result
     if source != "http":
         # The original gap reason/cursor and schema metadata remain in the
         # independent segment. Search needs only bounded status, never MESSAGE.
@@ -161,7 +210,9 @@ def deliver_segment(search, spool, name, expected):
         raise ArchiveError(ErrorReason.SEALED_METADATA_CHANGED)
     rows = []
     for line in payload.splitlines():
-        row = project(json.loads(line))
+        row = project(
+            json.loads(line), host_security=search.get("host_security", False)
+        )
         if row is not None:
             row["delivery_segment"] = name
             rows.append(row)
@@ -261,7 +312,12 @@ def export(cfg, args):
         raise ArchiveError(ErrorReason.EXPORT_TARGET_EXISTS)
     partial = Path(str(target) + ".partial")
     port = cfg["local_search"]["port"]
-    selector = f'_time:[{json.dumps(bounds[0].isoformat())}, {json.dumps(bounds[1].isoformat())}) source:="traefik" event:="http_access"'
+    selected = (
+        'source:="host"'
+        if getattr(args, "kind", "requests") == "host"
+        else 'source:="traefik" event:="http_access"'
+    )
+    selector = f"_time:[{json.dumps(bounds[0].isoformat())}, {json.dumps(bounds[1].isoformat())}) {selected}"
 
     def count_records():
         body = urllib.parse.urlencode(

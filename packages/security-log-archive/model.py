@@ -26,7 +26,83 @@ SECURITY_EVENTS = {
     "crowdsec_remediation",
     "crowdsec_remediation_log_drop",
 }
+HOST_SOURCES = {
+    "host_audit",
+    "ssh",
+    "sudo",
+    "kernel",
+    "host_lifecycle",
+    "execution_audit",
+}
+HOST_TEXT = (
+    "operation",
+    "arch",
+    "audit_type",
+    "audit_time",
+    "acct",
+    "terminal",
+    "result",
+    "exe",
+    "path",
+    "target",
+    "nametype",
+    "source_ip",
+)
+HOST_NUMBERS = (
+    "serial",
+    "pid",
+    "ppid",
+    "uid",
+    "euid",
+    "gid",
+    "egid",
+    "auid",
+    "ses",
+    "syscall",
+    "exit",
+    "dropped_total",
+    "expected",
+    "missing",
+    "failed",
+    "state_fresh",
+    "status_complete",
+    "kernel_enabled",
+    "auditd_pid",
+    "kernel_lost",
+    "kernel_backlog",
+    "kernel_backlog_limit",
+    "kernel_rate_limit",
+    "dispatcher_depth",
+    "dispatcher_peak",
+    "dispatcher_limit",
+    "active_plugins",
+    "dispatcher_overflow",
+    "dispatcher_suspended",
+)
+HOST_EVENTS = {
+    "host_auth",
+    "host_file_change",
+    "host_file_path",
+    "host_audit_control",
+    "host_lifecycle",
+    "host_audit_drop",
+    "host_audit_watches",
+    "host_audit_status",
+}
 JOURNAL_MATCHES = [
+    "_SYSTEMD_UNIT=auditd.service",
+    "SYSLOG_IDENTIFIER=host-access-audit",
+    "+",
+    "_SYSTEMD_UNIT=host-access-audit-status.service",
+    "SYSLOG_IDENTIFIER=host-access-audit-status",
+    "+",
+    "_SYSTEMD_UNIT=host-access-audit-watches.service",
+    "SYSLOG_IDENTIFIER=host-access-audit-watches",
+    "+",
+    "_PID=1",
+    "+",
+    "_TRANSPORT=driver",
+    "+",
     "_SYSTEMD_UNIT=auditd.service",
     "SYSLOG_IDENTIFIER=execution-audit",
     "+",
@@ -187,6 +263,9 @@ def normalize(entry, host):
         ("uid", "_UID", 16),
         ("pid", "_PID", 16),
         ("unit", "_SYSTEMD_UNIT", 256),
+        ("login_uid", "_AUDIT_LOGINUID", 16),
+        ("audit_session", "_AUDIT_SESSION", 32),
+        ("session", "_SYSTEMD_SESSION", 64),
     ):
         value = entry.get(field, "")
         if isinstance(value, str):
@@ -229,6 +308,46 @@ def normalize(entry, host):
 
     unit = record["unit"]
     if (unit, identifier) in {
+        ("auditd.service", "host-access-audit"),
+        ("host-access-audit-status.service", "host-access-audit-status"),
+        ("host-access-audit-watches.service", "host-access-audit-watches"),
+    }:
+        try:
+            event = json.loads(message)
+        except (ValueError, RecursionError):
+            return record
+        if (
+            not isinstance(event, dict)
+            or event.get("version") != 1
+            or not isinstance(event.get("event"), str)
+            or event["event"] not in HOST_EVENTS
+        ):
+            return record
+        expected = {
+            "host-access-audit-status": {"host_audit_status"},
+            "host-access-audit-watches": {"host_audit_watches"},
+            "host-access-audit": HOST_EVENTS
+            - {"host_audit_status", "host_audit_watches"},
+        }
+        if event["event"] not in expected[identifier]:
+            return record
+        record.update(source="host_audit", event=event["event"])
+        fields(event, HOST_TEXT, HOST_NUMBERS)
+        for key in ("exe_hex", "path_hex"):
+            value = event.get(key)
+            if (
+                isinstance(value, str)
+                and re.fullmatch(r"[0-9a-f]{2,8192}", value)
+                and len(value) % 2 == 0
+            ):
+                data[key] = value
+        if isinstance(event.get("reason"), str) and event["reason"] in {
+            "malformed_record",
+            "oversized_record",
+            "correlation_overflow",
+        }:
+            data["reason"] = event["reason"]
+    elif (unit, identifier) in {
         ("auditd.service", "execution-audit"),
         ("execution-audit-status.service", "execution-audit-status"),
     }:
@@ -369,6 +488,13 @@ def normalize(entry, host):
                 data["source_port"] = int(port)
             except ValueError:
                 pass
+        session = re.search(
+            r"pam_unix\(sshd:session\): session (opened|closed) for user ([\w.@+-]+)",
+            message,
+        )
+        if session:
+            record["event"] = "ssh_session_" + session[1]
+            text("user", session[2], 256)
     elif identifier in {"sudo", "sudo-rs"}:
         record.update(source="sudo", event="sudo_activity")
         for key in ("USER", "TTY"):
@@ -394,8 +520,24 @@ def normalize(entry, host):
         if "ssh-conn-" not in message:
             return None
         record.update(source="ssh", event="tailscale_ssh")
-        # Tailscale's free-form logs are not a stable authentication schema.
-        # Preserve trusted journal metadata; never archive URLs or raw messages.
+        connection = re.search(r"\b(ssh-conn-[A-Za-z0-9-]{1,100})\b", message)
+        if connection:
+            text("connection_id", connection[1], 128)
+        match = re.search(
+            r'handling new SSH connection from ([^\s()]{1,256}) \(([^()]+)\) to ssh-user "([\w.@+-]{1,256})"',
+            message,
+        )
+        if match:
+            try:
+                data["source_ip"] = str(ipaddress.ip_address(match[2]))
+                text("reported_identity", match[1], 256)
+                text("user", match[3], 256)
+                data["identity_provenance"] = "tailscaled_report"
+                record["event"] = "tailscale_ssh_session"
+            except ValueError:
+                pass
+        # Other lines retain connection correlation and trusted journal metadata.
+        # Authentication URLs, command arguments and free-form errors stay out.
     elif transport == "kernel":
         if 'apparmor="DENIED"' in message:
             record.update(source="kernel", event="apparmor_denied")
@@ -427,10 +569,34 @@ def normalize(entry, host):
                 "GID",
             }
         else:
+            for pattern, event in (
+                (r"^Linux version ", "kernel_boot"),
+                (r"Kernel panic - not syncing:", "kernel_panic"),
+                (r"(?:^|\s)(?:Oops:|BUG:)", "kernel_fault"),
+                (r"(?:Out of memory:|oom-kill:|Killed process \d+)", "kernel_oom"),
+                (r"(?:watchdog:.*(?:lockup|stuck)|soft lockup)", "kernel_watchdog"),
+                (r"segfault at ", "process_segfault"),
+            ):
+                if re.search(pattern, message):
+                    record.update(source="host_lifecycle", event=event)
+                    return record
             return None
         for key, quoted, plain in re.findall(r'(\w+)=(?:"([^"\n]*)"|(\S+))', message):
             if key in allowed:
                 text(key, quoted or plain)
+    elif record["pid"] == "1" and record["uid"] == "0":
+        if message.startswith("Startup finished in "):
+            record.update(source="host_lifecycle", event="boot_ready")
+        elif message in {"Shutting down.", "Rebooting.", "Powering off."}:
+            record.update(source="host_lifecycle", event="orderly_shutdown")
+        else:
+            return None
+    elif transport == "driver":
+        match = re.match(r"Suppressed (\d+) messages", message)
+        if not match:
+            return None
+        record.update(source="host_lifecycle", event="journal_suppressed")
+        data["dropped"] = int(match[1])
     else:
         return None
     if truncated:
@@ -540,6 +706,10 @@ class Spool:
     def register(self, db, name, header):
         db.execute("INSERT INTO batches VALUES (?,?,NULL)", (name, json.dumps(header)))
         self.put(db, "sequence", header["sequence"])
+        for kind, health in header.get("host_health", {}).items():
+            previous = self.get(db, "host_" + kind, {})
+            if health["timestamp"] >= previous.get("timestamp", 0):
+                self.put(db, "host_" + kind, health)
         self.put(db, "cursor", header["cursor"])
         self.put(db, "last_collect", header["sealed_at"])
         self.put(db, "paused", False)
@@ -582,9 +752,40 @@ class Spool:
                     "gaps": int(gap),
                     "unparsed": sum(r.get("source") == "unparsed" for r in records),
                     "upstream_loss_reports": sum(
-                        r.get("event") == "crowdsec_remediation_log_drop"
+                        r.get("event")
+                        in {
+                            "crowdsec_remediation_log_drop",
+                            "host_audit_drop",
+                            "journal_suppressed",
+                        }
+                        or (
+                            r.get("event") == "host_audit_status"
+                            and any(
+                                r.get("data", {}).get(k, 0) > 0
+                                for k in (
+                                    "kernel_lost",
+                                    "dispatcher_overflow",
+                                    "dispatcher_suspended",
+                                )
+                            )
+                        )
                         for r in records
                     ),
+                },
+                "critical_host": any(r.get("source") in HOST_SOURCES for r in records),
+                "host_health": {
+                    kind: {
+                        "timestamp": int(r["journal_time_us"]) / 1e6,
+                        **{
+                            k: v
+                            for k, v in r.get("data", {}).items()
+                            if k in HOST_NUMBERS
+                        },
+                    }
+                    for r in sorted(records, key=lambda r: r.get("journal_time_us", ""))
+                    for kind in ("status", "watches")
+                    if r.get("event") == "host_audit_" + kind
+                    and str(r.get("journal_time_us", "")).isdecimal()
                 },
             }
             name = f"{sequence:020d}-{digest(encoded(header) + payload)}.jsonl"
@@ -773,6 +974,22 @@ class Spool:
             if local_headers
             else 0,
             "search_failures_total": state.get("search_failures", 0),
+            **{
+                "host_" + kind + "_" + key: state.get("host_" + kind, {}).get(key, 0)
+                for kind, keys in {
+                    "status": (
+                        "timestamp",
+                        "status_complete",
+                        "kernel_enabled",
+                        "active_plugins",
+                        "kernel_lost",
+                        "dispatcher_overflow",
+                        "dispatcher_suspended",
+                    ),
+                    "watches": ("timestamp", "status_complete", "missing", "failed"),
+                }.items()
+                for key in keys
+            },
         }
 
     def count(self, key):

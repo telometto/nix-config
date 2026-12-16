@@ -55,6 +55,8 @@ let
     min_free_bytes = cfg.minFreeBytes;
     seal_seconds = 30;
     retention_days = cfg.retentionDays;
+    critical_retention_days = cfg.criticalRetentionDays;
+    host_audit_enabled = config.sys.security.hostAccessAudit.enable or false;
     metrics_file = "${metricsDir}/archive.prom";
     upload_options = {
       "rclone.program" = toString transport;
@@ -70,6 +72,7 @@ let
   // lib.optionalAttrs cfg.localSearch.enable {
     local_search = {
       port = cfg.localSearch.port;
+      host_security = cfg.localSearch.hostSecurity;
     };
   };
   uploadConfig = pkgs.writeText "security-log-archive.json" (builtins.toJSON base);
@@ -77,6 +80,12 @@ let
     builtins.toJSON (
       base
       // {
+        host = cfg.admin.sourceHost;
+        repository_id = cfg.admin.repositoryId;
+        admin_repository = "sftp:${cfg.sshTarget}:./${cfg.admin.repositoryName}";
+        retention_days = cfg.admin.retentionDays;
+        critical_retention_days = cfg.admin.criticalRetentionDays;
+        staging_dir = cfg.admin.cacheDir;
         credentials = {
           password = cfg.admin.passwordFile;
         };
@@ -166,8 +175,18 @@ in
       default = 365;
       description = "Detailed local search and independent archive retention; never thin snapshots";
     };
+    criticalRetentionDays = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = cfg.retentionDays;
+      description = "Independent retention for critical host snapshots; at least retentionDays. Local search still uses retentionDays.";
+    };
     localSearch = {
       enable = lib.mkEnableOption "independently acknowledged local request history";
+      hostSecurity = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Also index allowlisted host authentication, file-audit and lifecycle evidence in the shared search database.";
+      };
       port = lib.mkOption {
         type = lib.types.port;
         default = 9429;
@@ -193,6 +212,32 @@ in
     };
     admin = {
       enable = lib.mkEnableOption "manual security-log archive recovery and retention commands";
+      cacheDir = lib.mkOption {
+        type = lib.types.str;
+        default = "/var/cache/security-log-archive-admin";
+        description = "Private administrative cache, separate from the uploading service's writable staging directory.";
+      };
+      sourceHost = lib.mkOption {
+        type = lib.types.str;
+        default = cfg.sourceHost;
+        description = "Independently administered source; must differ from this host when also collecting.";
+      };
+      repositoryName = lib.mkOption {
+        type = lib.types.strMatching "[A-Za-z0-9_-]+";
+        default = cfg.repositoryName;
+      };
+      repositoryId = lib.mkOption {
+        type = lib.types.nullOr (lib.types.strMatching "[0-9a-f]{64}");
+        default = cfg.repositoryId;
+      };
+      retentionDays = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = cfg.retentionDays;
+      };
+      criticalRetentionDays = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = cfg.criticalRetentionDays;
+      };
       identityFile = lib.mkOption {
         type = lib.types.str;
         default = secretPath "admin-ssh";
@@ -299,7 +344,8 @@ in
     (lib.mkIf (cfg.enable || cfg.admin.enable) {
       assertions = [
         {
-          assertion = cfg.repositoryId != null;
+          assertion =
+            (!cfg.enable || cfg.repositoryId != null) && (!cfg.admin.enable || cfg.admin.repositoryId != null);
           message = "securityLogArchive requires the independently provisioned repositoryId";
         }
         {
@@ -312,6 +358,7 @@ in
             cfg.heartbeatUrlFile
             cfg.admin.identityFile
             cfg.admin.passwordFile
+            cfg.admin.cacheDir
           ];
           message = "securityLogArchive state and credential paths must be absolute";
         }
@@ -328,8 +375,30 @@ in
           message = "securityLogArchive requires distinct upload and administration SSH credentials";
         }
         {
-          assertion = !(cfg.enable && cfg.admin.enable);
-          message = "securityLogArchive upload and administrative credentials must live on separate hosts";
+          assertion =
+            !cfg.admin.enable
+            || (
+              cfg.admin.sourceHost != config.networking.hostName
+              && (!cfg.enable || cfg.admin.repositoryId != cfg.repositoryId)
+            );
+          message = "securityLogArchive cannot administer this host's evidence or the same repository it uploads to";
+        }
+        {
+          assertion =
+            cfg.criticalRetentionDays >= cfg.retentionDays
+            && cfg.admin.criticalRetentionDays >= cfg.admin.retentionDays;
+          message = "securityLogArchive critical retention cannot be shorter than ordinary retention";
+        }
+        {
+          assertion =
+            !cfg.enable
+            || !cfg.admin.enable
+            || (
+              cfg.admin.passwordFile != cfg.passwordFile
+              && cfg.admin.cacheDir != cfg.stagingDir
+              && cfg.admin.cacheDir != "${cfg.stagingDir}/cache"
+            );
+          message = "securityLogArchive simultaneous roles need separate repository password files and administrative cache";
         }
       ];
     })
@@ -354,7 +423,7 @@ in
           };
         };
       };
-      services.journald.storage = "persistent";
+      services.journald.settings.Journal.Storage = "persistent";
       services.prometheus.exporters.node = {
         enabledCollectors = [ "textfile" ];
         extraFlags = [ "--collector.textfile.directory=${metricsDir}" ];
@@ -403,7 +472,7 @@ in
               User = uploader;
               Group = group;
               ExecStart = "${package}/bin/security-log-archive --config ${uploadConfig} upload";
-              TimeoutStartSec = "60s";
+              TimeoutStartSec = "150s";
               ReadWritePaths = [
                 cfg.stateDir
                 cfg.stagingDir

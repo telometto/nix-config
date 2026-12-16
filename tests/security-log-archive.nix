@@ -27,6 +27,100 @@ let
           interval = "1m";
           input_series = [
             {
+              series = "security_log_archive_host_audit_enabled";
+              values = "1+0x15";
+            }
+            {
+              series = "security_log_archive_host_status_timestamp";
+              values = "0+60x15";
+            }
+            {
+              series = "security_log_archive_host_status_status_complete";
+              values = "1+0x15";
+            }
+            {
+              series = "security_log_archive_host_status_kernel_enabled";
+              values = "1+0x15";
+            }
+            {
+              series = "security_log_archive_host_status_active_plugins";
+              values = "1+0x15";
+            }
+            {
+              series = "security_log_archive_host_watches_status_complete";
+              values = "1+0x15";
+            }
+            {
+              series = "security_log_archive_host_watches_timestamp";
+              values = "0+60x15";
+            }
+            {
+              series = "security_log_archive_host_watches_failed";
+              values = "0+0x15";
+            }
+            {
+              series = "security_log_archive_host_status_kernel_lost";
+              values = "1+0x15";
+            }
+          ];
+          alert_rule_test = [
+            {
+              eval_time = "15m";
+              alertname = "security-archive-host-loss";
+              exp_alerts = [ { exp_labels.severity = "critical"; } ];
+            }
+            {
+              eval_time = "15m";
+              alertname = "security-archive-host-status";
+              exp_alerts = [ ];
+            }
+          ];
+        }
+        {
+          interval = "1m";
+          input_series = [
+            {
+              series = "security_log_archive_host_audit_enabled";
+              values = "0+0x15";
+            }
+            {
+              series = "security_log_archive_host_status_timestamp";
+              values = "0+0x15";
+            }
+            {
+              series = "security_log_archive_host_status_status_complete";
+              values = "0+0x15";
+            }
+            {
+              series = "security_log_archive_host_watches_timestamp";
+              values = "0+0x15";
+            }
+            {
+              series = "security_log_archive_host_watches_failed";
+              values = "1+0x15";
+            }
+            {
+              series = "security_log_archive_host_status_kernel_lost";
+              values = "1+0x15";
+            }
+          ];
+          alert_rule_test = [
+            {
+              eval_time = "15m";
+              alertname = "security-archive-host-loss";
+              exp_alerts = [ ];
+            }
+            {
+              eval_time = "15m";
+              alertname = "security-archive-host-status";
+              exp_alerts = [ ];
+            }
+          ];
+        }
+        {
+          interval = "1m";
+          input_series = [
+            {
               series = "security_log_archive_search_enabled";
               values = "0+0x15";
             }

@@ -1,5 +1,10 @@
 # R-02 execution telemetry preparation
 
+The approved [host access audit](host-access-audit.md) uses a separate native
+audit plugin for authentication and targeted file metadata. It reuses this
+package's numeric status reader without enabling execution rules. The execution
+capture opt-in described below remains disabled and independently scoped.
+
 The collector is implemented for review and **disabled on every host**. It has
 not observed this machine or a production host. Enabling it requires a separate
 reviewed host change after the decisions and acceptance below. R-02 remains In

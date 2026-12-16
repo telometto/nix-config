@@ -146,7 +146,7 @@ required manifests, executable backends and the minimum fixed Prometheus version
 |-------------|--------------|-----------------|---------|
 | [microvm-borgbackup.nix](microvm-borgbackup.nix) | `sys.services.microvmBorgbackup` | Host | Facts-only ZFS/MicroVM lifecycle and independent Borg jobs ([contract](../../docs/microvm-borgbackup.md)) |
 | [borgbackup.nix](borgbackup.nix) | `sys.services.borgbackup` | Host + VMs | Deduplicating off-site backup |
-| [security-log-archive.nix](security-log-archive.nix) | `sys.services.securityLogArchive` | Blizzard + Snowfall administration | Disabled append-only security-log archive and independent recovery |
+| [security-log-archive.nix](security-log-archive.nix) | `sys.services.securityLogArchive` | Blizzard + Snowfall | Disabled append-only security-log archive, independent recovery, host/request search and separate critical retention |
 | [ups.nix](ups.nix) | `sys.services.ups` | Host (blizzard) | UPS monitoring (NUT) |
 
 #### System

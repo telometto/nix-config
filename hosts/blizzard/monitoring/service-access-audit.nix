@@ -35,17 +35,20 @@ in
     ];
     grafana = lib.mkIf cfg.localSearch.enable {
       plugins = [ pkgs.grafanaPlugins.victoriametrics-logs-datasource ];
-      provision.datasources = [
-        {
-          name = "Service access logs";
-          uid = "service-access-logs";
-          type = "victoriametrics-logs-datasource";
-          url = "http://127.0.0.1:${toString cfg.localSearch.port}";
-          access = "proxy";
-          isDefault = false;
-        }
-      ];
-      provision.dashboards.service-access-audit = dashboards.custom.service-access-audit;
+      provision = {
+        datasources = [
+          {
+            name = "Service access logs";
+            uid = "service-access-logs";
+            type = "victoriametrics-logs-datasource";
+            url = "http://127.0.0.1:${toString cfg.localSearch.port}";
+            access = "proxy";
+            isDefault = false;
+          }
+        ];
+        dashboards.service-access-audit = dashboards.custom.service-access-audit;
+        dashboards.host-access-audit = lib.mkIf cfg.localSearch.hostSecurity dashboards.custom.host-access-audit;
+      };
     };
   };
   environment.etc."security-log-archive/access-coverage.json".text = builtins.toJSON {

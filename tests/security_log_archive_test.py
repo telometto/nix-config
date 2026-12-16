@@ -645,12 +645,13 @@ class CollectionTests(unittest.TestCase):
             spool, _ = collect_once(entries)
             self.assertEqual(spool.state()["cursor"], "cursor-good")
             self.assertEqual(spool.metric_values()["unparsed_total"], 3)
-            name, _ = spool.pending()[0]
-            payload = spool.read_segment(spool.ready / name)[1]
+            payload = b"".join(
+                spool.read_segment(spool.ready / name)[1] for name, _ in spool.pending()
+            )
             events = [json.loads(line) for line in payload.splitlines()]
             self.assertEqual(
                 [event["source"] for event in events],
-                ["unparsed"] * 3 + ["ssh", "archive"],
+                ["ssh"] + ["unparsed"] * 3 + ["archive"],
             )
             self.assertNotIn(b"SECRET", payload)
             next_entry = {**entries[-1], "__CURSOR": "cursor-after-restart"}

@@ -19,6 +19,7 @@ from pathlib import Path
 import access
 
 from model import (
+    HOST_SOURCES,
     JOURNAL_MATCHES,
     MAX_SEGMENT,
     NAME,
@@ -34,6 +35,7 @@ from model import (
 )
 
 PROFILE = "security-log-archive-v1"
+CRITICAL_TAG = "critical-host-v1"
 YEAR = 365 * 86400
 RESTIC_OPERATIONS = {
     "cat",
@@ -82,6 +84,7 @@ def write_metrics(cfg, spool):
                 f"security_log_archive_{key} {value}\n"
                 for key, value in spool.metric_values().items()
             )
+            data += f"security_log_archive_host_audit_enabled {int(cfg.get('host_audit_enabled', False))}\n"
             atomic_write(cfg["metrics_file"], data.encode(), 0o644)
 
 
@@ -93,6 +96,25 @@ def stop(process):
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+
+
+def seal_tiers(spool, records, cursor, host, now):
+    watermark = {
+        "version": VERSION,
+        "host": host,
+        "source": "archive",
+        "event": "archive_watermark",
+        "id": digest(encoded([host, "watermark", now])),
+        "journal_time_us": str(int(now * 1e6)),
+        "data": {},
+    }
+    # Commit the old cursor with the first tier. A crash between seals replays
+    # those stable IDs instead of skipping the second tier.
+    critical = [r for r in records if r.get("source") in HOST_SOURCES]
+    ordinary = [r for r in records if r.get("source") not in HOST_SOURCES]
+    if critical:
+        spool.append(critical, spool.state().get("cursor"), now)
+    spool.append([*ordinary, watermark], cursor, now)
 
 
 def collect(cfg):
@@ -115,7 +137,7 @@ def collect(cfg):
             "--no-pager",
             "--follow",
             "--no-tail",
-            "--output-fields=__CURSOR,__REALTIME_TIMESTAMP,_BOOT_ID,_UID,_PID,_SYSTEMD_UNIT,SYSLOG_IDENTIFIER,_TRANSPORT,MESSAGE",
+            "--output-fields=__CURSOR,__REALTIME_TIMESTAMP,_BOOT_ID,_UID,_PID,_SYSTEMD_UNIT,_AUDIT_LOGINUID,_AUDIT_SESSION,_SYSTEMD_SESSION,SYSLOG_IDENTIFIER,_TRANSPORT,MESSAGE",
         ]
         if saved:
             args.append("--cursor=" + saved)
@@ -131,16 +153,7 @@ def collect(cfg):
         def seal(last_cursor):
             nonlocal records, length, last_seal
             now = time.time()
-            watermark = {
-                "version": VERSION,
-                "host": cfg["host"],
-                "source": "archive",
-                "event": "archive_watermark",
-                "id": digest(encoded([cfg["host"], "watermark", now])),
-                "journal_time_us": str(int(now * 1e6)),
-                "data": {},
-            }
-            spool.append([*records, watermark], last_cursor, now)
+            seal_tiers(spool, records, last_cursor, cfg["host"], now)
             records, length, last_seal = [], 0, time.monotonic()
             write_metrics(cfg, spool)
 
@@ -315,59 +328,21 @@ def upload(cfg, restic=None):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
-        batches = spool.pending()
-        if not batches:
+        pending = spool.pending()
+        if not pending:
             write_metrics(cfg, spool)
             return
-        staging = root / "batch"
-        if staging.exists():
-            shutil.rmtree(staging)
-        try:
-            manifest = stage_batch(spool, batches, staging, cfg)
-            client = restic or Restic(cfg)
-            client.identity()
-            args = [
-                "backup",
-                "--json",
-                "--host",
-                cfg["host"],
-                "--tag",
-                PROFILE,
-                "--tag",
-                f"event-start:{manifest['event_start']}",
-                "--tag",
-                f"event-end:{manifest['event_end']}",
-            ]
-            parent = spool.state().get("parent_snapshot")
-            if parent:
-                args += ["--parent", parent]
-            else:
-                args += ["--force"]
-            output = client.run(*args, str(staging), timeout=50)
-            summaries = [json.loads(line) for line in output.splitlines()]
-            summary = next(
-                item
-                for item in reversed(summaries)
-                if item.get("message_type") == "summary"
+        # Separate snapshots let critical host evidence outlive ordinary HTTP
+        # history. Legacy mixed segments take the longer, conservative tier.
+        groups = {}
+        for item in pending:
+            critical = item[1].get(
+                "critical_host", cfg.get("critical_retention_days", 365) > 365
             )
-            snapshot = summary["snapshot_id"]
-            snapshots = client.run(
-                "snapshots", "--json", snapshot, json_result=True, timeout=10
-            )
-            if len(snapshots) != 1 or snapshots[0]["id"] != snapshot:
-                raise ArchiveError(ErrorReason.UPLOAD_SNAPSHOT_UNVERIFIED)
-            remote_manifest = client.run(
-                "dump", snapshot, str(staging / "manifest.json"), timeout=10
-            )
-            if json.loads(remote_manifest) != manifest:
-                raise ArchiveError(ErrorReason.UPLOAD_MANIFEST_MISMATCH)
-            spool.acknowledge(batches, snapshot)
-        except Exception:
-            spool.count("upload_failures")
-            write_metrics(cfg, spool)
-            raise
-        finally:
-            shutil.rmtree(staging, ignore_errors=True)
+            groups.setdefault(critical, []).append(item)
+        client = restic or Restic(cfg)
+        for critical, batches in groups.items():
+            upload_batch(cfg, spool, root, batches, client, critical)
         state = spool.state()
         if (
             time.time() - state.get("last_uploaded_watermark", 0) < 300
@@ -384,7 +359,60 @@ def upload(cfg, restic=None):
         write_metrics(cfg, spool)
 
 
-def retention_candidates(snapshots, host, now, days=365):
+def upload_batch(cfg, spool, root, batches, client, critical):
+    staging = root / "batch"
+    if staging.exists():
+        shutil.rmtree(staging)
+    try:
+        manifest = stage_batch(spool, batches, staging, cfg)
+        client.identity()
+        args = [
+            "backup",
+            "--json",
+            "--host",
+            cfg["host"],
+            "--tag",
+            PROFILE,
+            "--tag",
+            f"event-start:{manifest['event_start']}",
+            "--tag",
+            f"event-end:{manifest['event_end']}",
+        ]
+        if critical:
+            args += ["--tag", CRITICAL_TAG]
+        parent = spool.state().get("parent_snapshot")
+        if parent:
+            args += ["--parent", parent]
+        else:
+            args += ["--force"]
+        output = client.run(*args, str(staging), timeout=50)
+        summaries = [json.loads(line) for line in output.splitlines()]
+        summary = next(
+            item
+            for item in reversed(summaries)
+            if item.get("message_type") == "summary"
+        )
+        snapshot = summary["snapshot_id"]
+        snapshots = client.run(
+            "snapshots", "--json", snapshot, json_result=True, timeout=10
+        )
+        if len(snapshots) != 1 or snapshots[0]["id"] != snapshot:
+            raise ArchiveError(ErrorReason.UPLOAD_SNAPSHOT_UNVERIFIED)
+        remote_manifest = client.run(
+            "dump", snapshot, str(staging / "manifest.json"), timeout=10
+        )
+        if json.loads(remote_manifest) != manifest:
+            raise ArchiveError(ErrorReason.UPLOAD_MANIFEST_MISMATCH)
+        spool.acknowledge(batches, snapshot)
+    except Exception:
+        spool.count("upload_failures")
+        write_metrics(cfg, spool)
+        raise
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def retention_candidates(snapshots, host, now, days=365, critical_days=None):
     result = []
     for snapshot in snapshots:
         if snapshot.get("hostname") != host or PROFILE not in snapshot.get("tags", []):
@@ -395,7 +423,12 @@ def retention_candidates(snapshots, host, now, days=365):
         identity = snapshot["id"]
         if not re.fullmatch(r"[0-9a-f]{64}", identity):
             raise ArchiveError(ErrorReason.ARCHIVE_SNAPSHOT_ID_INVALID)
-        if created < now - days * 86400:
+        selected_days = (
+            max(days, critical_days or days)
+            if CRITICAL_TAG in snapshot.get("tags", [])
+            else days
+        )
+        if created < now - selected_days * 86400:
             result.append(identity)
     return sorted(result)
 
@@ -502,6 +535,7 @@ def admin(cfg, args):
     client = Restic(cfg, admin=True)
     client.identity()
     retention_days = cfg.get("retention_days", 365)
+    critical_days = cfg.get("critical_retention_days", retention_days)
     if args.action == "inspect":
         print(client.run("stats", "--mode", "raw-data", "--json").decode())
     elif args.action == "restore":
@@ -514,8 +548,9 @@ def admin(cfg, args):
             "repository_id": cfg["repository_id"],
             "generated_at": now,
             "cutoff": now - retention_days * 86400,
+            "critical_retention_days": critical_days,
             "snapshot_ids": retention_candidates(
-                snapshots, cfg["host"], now, retention_days
+                snapshots, cfg["host"], now, retention_days, critical_days
             ),
         }
         atomic_write(args.plan, encoded(plan) + b"\n", 0o600)
@@ -532,12 +567,17 @@ def admin(cfg, args):
             or plan.get("repository_id") != cfg["repository_id"]
             or not 0 <= now - plan["generated_at"] <= 900
             or plan["cutoff"] > now - retention_days * 86400
+            or plan.get("critical_retention_days", retention_days) < critical_days
         ):
             raise ArchiveError(ErrorReason.RETENTION_PLAN_STALE)
         snapshots = client.run("snapshots", "--json", json_result=True)
         eligible = set(
             retention_candidates(
-                snapshots, cfg["host"], plan["generated_at"], retention_days
+                snapshots,
+                cfg["host"],
+                plan["generated_at"],
+                retention_days,
+                critical_days,
             )
         )
         identities = plan["snapshot_ids"]
@@ -587,7 +627,12 @@ def size(cfg, args):
                 byte_counts[source] = (
                     byte_counts.get(source, 0) + len(encoded(record)) + 1
                 )
-                projected = access.project(record)
+                projected = access.project(
+                    record,
+                    host_security=cfg.get("local_search", {}).get(
+                        "host_security", False
+                    ),
+                )
                 if projected:
                     search_counts[source] = search_counts.get(source, 0) + 1
                     search_bytes[source] = (
@@ -602,7 +647,11 @@ def size(cfg, args):
             {
                 "records": counts,
                 "normalized_bytes": byte_counts,
-                "snapshot_count_per_year": 262800,
+                "snapshot_count_per_year": 525600,
+                "retention_days": cfg.get("retention_days", 365),
+                "critical_retention_days": cfg.get(
+                    "critical_retention_days", cfg.get("retention_days", 365)
+                ),
                 "search_records": search_counts,
                 "search_json_bytes": search_bytes,
             }
@@ -623,6 +672,7 @@ def main():
     export.add_argument("--until", required=True)
     export.add_argument("--target", required=True)
     export.add_argument("--page-size", type=int, default=1000)
+    export.add_argument("--kind", choices=("requests", "host"), default="requests")
     recovery = sub.add_parser("restore")
     recovery.add_argument("--since", required=True)
     recovery.add_argument("--until", required=True)
