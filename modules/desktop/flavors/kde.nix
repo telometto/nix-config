@@ -40,10 +40,10 @@ in
           purple_leaves
         */
         theme = "sddm-astronaut-theme";
-        extraPackages = [
-          pkgs.kdePackages.qtsvg
-          pkgs.kdePackages.qtmultimedia
-          pkgs.kdePackages.qtvirtualkeyboard
+        extraPackages = with pkgs.kdePackages; [
+          qtsvg
+          qtmultimedia
+          qtvirtualkeyboard
         ];
       };
     };
@@ -51,16 +51,19 @@ in
     environment = {
       variables.SSH_ASKPASS_REQUIRE = lib.mkDefault "prefer";
 
-      systemPackages = [
-        pkgs.kdePackages.qtwebengine
-        pkgs.kdePackages.flatpak-kcm
-        pkgs.kdePackages.kaccounts-integration
-        pkgs.kdePackages.kaccounts-providers
-        pkgs.kdePackages.kio-gdrive
-        # Prefer the wrapped D-Bus runtime over an unwrapped signond package.
-        (lib.hiPrio signonRuntime)
-        SDDM_ASTRONAUT
-      ];
+      systemPackages =
+        (with pkgs.kdePackages; [
+          qtwebengine
+          flatpak-kcm
+          kaccounts-integration
+          kaccounts-providers
+          kio-gdrive
+        ])
+        ++ [
+          # Prefer the wrapped D-Bus runtime over an unwrapped signond package.
+          (lib.hiPrio signonRuntime)
+          SDDM_ASTRONAUT
+        ];
 
       plasma6.excludePackages = with pkgs.kdePackages; [ gwenview ];
     };
@@ -89,7 +92,7 @@ in
     # Prefer KDE portal
     # xdg.portal = {
     #   enable = lib.mkDefault true;
-    #   extraPortals = lib.mkForce [ pkgs.xdg-desktop-portal-kde ];
+    #   extraPortals = with pkgs; lib.mkForce [ xdg-desktop-portal-kde ];
     #   xdgOpenUsePortal = lib.mkDefault true;
     #   config.common.default = lib.mkDefault "*";
     # };
