@@ -14,35 +14,35 @@ in
   imports = [ ./zeno-desktop-ssh.nix ];
 
   # User-specific packages for admin on snowfall
-  home.packages = [
-    pkgs.polychromatic # Razer configuration tool
-    pkgs.tuxguitar # Guitar tablature editor and player
-    # pkgs.pgadmin4-desktopmode # PostgreSQL administration tool; TODO: temporarily disabled due to build issues
-    pkgs.vorta # Borg backup GUI
-    pkgs.hugo # static website engine
-    pkgs.signal-desktop
-    # pkgs.logseq # Issues with Electron
-    # pkgs.kdePackages.krdc
-    pkgs.teams-for-linux
-    pkgs.meld
-    # pkgs.rustdesk-flutter
-    pkgs.lmstudio
-    pkgs.podman-desktop
-    pkgs.zola
-    pkgs.rendercv
-    pkgs.uv
-    pkgs.filen-desktop
-    pkgs.filen-cli
-    pkgs.nodejs
-    pkgs.annotation-mono
-    pkgs.jellyfin-desktop
-    pkgs.bubblewrap
-    pkgs.chatgpt
-    pkgs.gh-stack
-    pkgs.ladybird
+  home.packages = with pkgs; [
+    polychromatic # Razer configuration tool
+    tuxguitar # Guitar tablature editor and player
+    # pgadmin4-desktopmode # PostgreSQL administration tool; TODO: temporarily disabled due to build issues
+    vorta # Borg backup GUI
+    hugo # static website engine
+    signal-desktop
+    # logseq # Issues with Electron
+    # kdePackages.krdc
+    teams-for-linux
+    meld
+    # rustdesk-flutter
+    lmstudio
+    podman-desktop
+    zola
+    rendercv
+    uv
+    filen-desktop
+    filen-cli
+    nodejs
+    annotation-mono
+    jellyfin-desktop
+    bubblewrap
+    chatgpt
+    gh-stack
+    ladybird
   ]
   /*
-    ++ (with pkgs.sweethome3d; [
+    ++ (with sweethome3d; [
       application
       furniture-editor
       textures-editor
@@ -120,9 +120,9 @@ in
 
     programs = {
       development = {
-        extraPackages = [
-          pkgs.vscode
-          # pkgs.jetbrains.idea-oss # disabled due to vulnerable package
+        extraPackages = with pkgs; [
+          vscode
+          # jetbrains.idea-oss # disabled due to vulnerable package
         ];
 
         git.lfs = true;
