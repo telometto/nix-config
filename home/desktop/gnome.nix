@@ -86,27 +86,29 @@ in
       cfg.extraConfig
     ];
 
-    home.packages = [
-      pkgs.gnome-tweaks
-      pkgs.wl-clipboard
-
-      # GNOME extensions
-      pkgs.gnomeExtensions.appindicator
-      pkgs.gnomeExtensions.awesome-tiles
-      pkgs.gnomeExtensions.burn-my-windows
-      pkgs.gnomeExtensions.caffeine
-      pkgs.gnomeExtensions.coverflow-alt-tab
-      pkgs.gnomeExtensions.clipboard-indicator
-      pkgs.gnomeExtensions.gsconnect
-      # pkgs.gnomeExtensions.openweather-refined # deprecated
-      pkgs.gnomeExtensions.proton-vpn-button
-      pkgs.gnomeExtensions.status-area-horizontal-spacing
-      pkgs.gnomeExtensions.tailscale-status
-      pkgs.gnomeExtensions.thinkpad-battery-threshold
-      pkgs.gnomeExtensions.tray-icons-reloaded
-      pkgs.gnomeExtensions.user-themes
-    ]
-    ++ cfg.extraExtensions;
+    home.packages =
+      with pkgs;
+      [
+        gnome-tweaks
+        wl-clipboard
+      ]
+      ++ (with gnomeExtensions; [
+        appindicator
+        awesome-tiles
+        burn-my-windows
+        caffeine
+        coverflow-alt-tab
+        clipboard-indicator
+        gsconnect
+        # openweather-refined # deprecated
+        proton-vpn-button
+        status-area-horizontal-spacing
+        tailscale-status
+        thinkpad-battery-threshold
+        tray-icons-reloaded
+        user-themes
+      ])
+      ++ cfg.extraExtensions;
 
     # GTK theme configuration
     gtk = {
