@@ -17,7 +17,7 @@ let
         inherit (config.nixpkgs) config;
       };
     in
-    final: prev:
+    _final: _prev:
     lib.listToAttrs (
       map (pkgName: {
         name = pkgName;
