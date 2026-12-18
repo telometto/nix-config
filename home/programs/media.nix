@@ -47,12 +47,14 @@ in
       # TODO: Declaratively configure
     };
 
-    home.packages = [
-      pkgs.jamesdsp
-      pkgs.spotify
-      pkgs.protonmail-desktop
-      # pkgs.plex-desktop
-    ]
-    ++ cfg.extraPackages;
+    home.packages =
+      with pkgs;
+      [
+        jamesdsp
+        spotify
+        protonmail-desktop
+        # plex-desktop
+      ]
+      ++ cfg.extraPackages;
   };
 }
