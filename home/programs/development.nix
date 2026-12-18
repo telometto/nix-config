@@ -167,10 +167,11 @@ in
     };
 
     home.packages = lib.mkIf cfg.enable (
+      with pkgs;
       [
-        pkgs.nixd
-        pkgs.ansible
-        pkgs.libsecret
+        nixd
+        ansible
+        libsecret
       ]
       ++ cfg.extraPackages
     );
