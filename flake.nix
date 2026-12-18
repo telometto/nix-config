@@ -119,10 +119,22 @@
     }:
     let
       system = "x86_64-linux";
+      inherit (nixpkgs) lib;
+      pkgs = nixpkgs.legacyPackages.${system};
+      hmStable = inputs.hm-stable;
+      sopsModule = inputs.sops-nix.nixosModules.sops;
+      deployLib = inputs.deploy-rs.lib.${system};
+      deploy-rs = inputs.deploy-rs.packages.${system}.deploy-rs;
+
+      configurations = self.nixosConfigurations;
+      inherit (configurations) blizzard kaizer snowfall;
+      matrix = configurations.matrix-synapse-vm;
+      qbittorrentVm = configurations.qbittorrent-vm;
+
       VARS = import nix-secrets.vars.varsFile;
       consts = import ./lib/constants.nix;
-      deployChecks = inputs.deploy-rs.lib.${system}.deployChecks self.deploy;
-      treefmtEval = inputs.treefmt-nix.lib.evalModule nixpkgs.legacyPackages.${system} ./treefmt.nix;
+      deployChecks = deployLib.deployChecks self.deploy;
+      treefmtEval = inputs.treefmt-nix.lib.evalModule pkgs ./treefmt.nix;
       microvmConfigurations = import ./vms/flake-microvms.nix {
         inherit
           inputs
@@ -133,14 +145,14 @@
       };
       mkHost =
         hostname: extraModules:
-        nixpkgs.lib.nixosSystem {
+        lib.nixosSystem {
           inherit system;
           modules = [
             ./system-loader.nix
             ./host-loader.nix
             inputs.disko.nixosModules.disko
-            inputs.hm-stable.nixosModules.home-manager
-            inputs.sops-nix.nixosModules.sops
+            hmStable.nixosModules.home-manager
+            sopsModule
             inputs.lanzaboote.nixosModules.lanzaboote
             inputs.microvm.nixosModules.host
             inputs.quadlet-nix.nixosModules.quadlet
@@ -167,34 +179,28 @@
 
       formatter.${system} = treefmtEval.config.build.wrapper;
       deploy.nodes.blizzard = import ./lib/blizzard-deployment.nix {
-        deployLib = inputs.deploy-rs.lib.${system};
-        configuration = self.nixosConfigurations.blizzard;
+        inherit deployLib;
+        configuration = blizzard;
         hostname = consts.tailscale.hosts.blizzard.ipv4;
         sshUser = VARS.users.zeno.user;
       };
       apps.${system}.deploy = {
         type = "app";
-        program = "${inputs.deploy-rs.packages.${system}.deploy-rs}/bin/deploy";
+        program = "${deploy-rs}/bin/deploy";
       };
       packages.${system} = {
-        deploy-rs = inputs.deploy-rs.packages.${system}.deploy-rs;
-        security-log-archive =
-          nixpkgs.legacyPackages.${system}.callPackage ./packages/security-log-archive
-            { };
-        deployment-record = nixpkgs.legacyPackages.${system}.callPackage ./packages/deployment-record { };
+        inherit deploy-rs;
+        security-log-archive = pkgs.callPackage ./packages/security-log-archive { };
+        deployment-record = pkgs.callPackage ./packages/deployment-record { };
       };
       checks.${system} = {
         inherit (deployChecks) deploy-schema deploy-activate;
         controlled-deployment = import ./tests/controlled-deployment.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit pkgs;
           deployInput = inputs.deploy-rs;
         };
-        deployment-provenance = import ./tests/deployment-provenance.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
-        architecture-inventory = import ./tests/architecture-inventory-check.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        deployment-provenance = import ./tests/deployment-provenance.nix { inherit pkgs; };
+        architecture-inventory = import ./tests/architecture-inventory-check.nix { inherit pkgs; };
 
         microvm-library = import ./tests/microvm-library.nix {
           inherit inputs system;
@@ -208,96 +214,70 @@
 
         codex-mutable-settings = import ./tests/codex-mutable-settings.nix {
           inherit nixpkgs system;
-          homeManager = inputs.hm-stable;
+          homeManager = hmStable;
         };
 
         online-accounts = import ./tests/online-accounts.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-          hmStable = inputs.hm-stable;
+          inherit pkgs hmStable;
         };
 
         google-drive = import ./tests/google-drive.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-          hmStable = inputs.hm-stable;
+          inherit pkgs hmStable;
           sopsModule = inputs.sops-nix.homeManagerModules.sops;
         };
 
         paperless-preparation = import ./tests/paperless-preparation.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-          sopsModule = inputs.sops-nix.nixosModules.sops;
+          inherit pkgs sopsModule;
         };
 
         package-scopes =
           let
             cases = import ./tests/package-scopes.nix {
-              inherit nixpkgs system;
-              hmStable = inputs.hm-stable;
+              inherit nixpkgs system hmStable;
             };
-            failures = nixpkgs.lib.concatLists (
-              nixpkgs.lib.mapAttrsToList (
+            failures = lib.concatLists (
+              lib.mapAttrsToList (
                 group: tests:
-                map (name: "${group}.${name}") (
-                  builtins.attrNames (nixpkgs.lib.filterAttrs (_: passed: !passed) tests)
-                )
+                map (name: "${group}.${name}") (builtins.attrNames (lib.filterAttrs (_: passed: !passed) tests))
               ) cases
             );
           in
-          assert nixpkgs.lib.assertMsg (
+          assert lib.assertMsg (
             failures == [ ]
-          ) "Package scope contracts failed: ${nixpkgs.lib.concatStringsSep ", " failures}";
-          nixpkgs.legacyPackages.${system}.runCommand "package-scopes-tests" { } ''
+          ) "Package scope contracts failed: ${lib.concatStringsSep ", " failures}";
+          pkgs.runCommand "package-scopes-tests" { } ''
             touch "$out"
           '';
 
         beets-import = import ./tests/beets-import.nix {
-          inherit nixpkgs system;
-          hmStable = inputs.hm-stable;
+          inherit nixpkgs system hmStable;
         };
 
-        microvm-borgbackup = import ./tests/microvm-borgbackup.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        microvm-borgbackup = import ./tests/microvm-borgbackup.nix { inherit pkgs; };
 
-        security-log-archive = import ./tests/security-log-archive.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
-        host-access-audit = import ./tests/host-access-audit.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
-        host-access-audit-runtime = import ./tests/host-access-audit-runtime.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        security-log-archive = import ./tests/security-log-archive.nix { inherit pkgs; };
+        host-access-audit = import ./tests/host-access-audit.nix { inherit pkgs; };
+        host-access-audit-runtime = import ./tests/host-access-audit-runtime.nix { inherit pkgs; };
 
         downloader-sandbox = import ./tests/downloader-sandbox.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-          qbittorrentVm = self.nixosConfigurations.qbittorrent-vm;
-          sabnzbdVm = self.nixosConfigurations.sabnzbd-vm;
+          inherit pkgs qbittorrentVm;
+          sabnzbdVm = configurations.sabnzbd-vm;
         };
-        downloader-sandbox-runtime = import ./tests/downloader-sandbox-runtime.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        downloader-sandbox-runtime = import ./tests/downloader-sandbox-runtime.nix { inherit pkgs; };
 
-        host-ingress = import ./tests/host-ingress.nix { pkgs = nixpkgs.legacyPackages.${system}; };
-        host-ingress-runtime = import ./tests/host-ingress-runtime.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        host-ingress = import ./tests/host-ingress.nix { inherit pkgs; };
+        host-ingress-runtime = import ./tests/host-ingress-runtime.nix { inherit pkgs; };
 
-        execution-audit = import ./tests/execution-audit.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        execution-audit = import ./tests/execution-audit.nix { inherit pkgs; };
 
-        execution-audit-runtime = import ./tests/execution-audit-runtime.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        execution-audit-runtime = import ./tests/execution-audit-runtime.nix { inherit pkgs; };
 
-        security-log-archive-runtime = import ./tests/security-log-archive-runtime.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        security-log-archive-runtime = import ./tests/security-log-archive-runtime.nix { inherit pkgs; };
 
         cloudflare-metrics =
-          nixpkgs.legacyPackages.${system}.runCommand "cloudflare-metrics-tests"
+          pkgs.runCommand "cloudflare-metrics-tests"
             {
-              nativeBuildInputs = [ nixpkgs.legacyPackages.${system}.python3 ];
+              nativeBuildInputs = [ pkgs.python3 ];
             }
             ''
               mkdir -p \
@@ -318,179 +298,160 @@
             '';
 
         microvm-publication = import ./tests/microvm-publication.nix {
-          inherit self VARS;
-          inherit (self.nixosConfigurations) blizzard;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit
+            self
+            VARS
+            blizzard
+            pkgs
+            ;
         };
 
         matrix-baseline = import ./tests/matrix-baseline.nix {
-          inherit inputs system VARS;
-          pkgs = nixpkgs.legacyPackages.${system};
-          matrix = self.nixosConfigurations.matrix-synapse-vm;
-          blizzard = self.nixosConfigurations.blizzard;
+          inherit
+            inputs
+            system
+            VARS
+            pkgs
+            matrix
+            blizzard
+            ;
         };
 
-        matrix-whatsapp-lifecycle = import ./tests/matrix-whatsapp-lifecycle.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        matrix-whatsapp-lifecycle = import ./tests/matrix-whatsapp-lifecycle.nix { inherit pkgs; };
 
         matrix-whatsapp-bridge = import ./tests/matrix-whatsapp-bridge.nix {
-          inherit VARS;
-          pkgs = nixpkgs.legacyPackages.${system};
-          matrix = self.nixosConfigurations.matrix-synapse-vm;
-          blizzard = self.nixosConfigurations.blizzard;
+          inherit
+            VARS
+            pkgs
+            matrix
+            blizzard
+            ;
         };
 
         blackbox-observability = import ./tests/blackbox-observability.nix {
-          blizzard = self.nixosConfigurations.blizzard;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit blizzard pkgs;
           publicDomain = VARS.domains.public;
         };
 
         crowdsec-observability = import ./tests/crowdsec-observability.nix {
-          inherit (self.nixosConfigurations) blizzard;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit blizzard pkgs;
         };
 
         crowdsec-http = import ./tests/crowdsec-http.nix {
-          inherit (self.nixosConfigurations) blizzard;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit blizzard pkgs;
         };
 
         victoriametrics = import ./tests/victoriametrics.nix {
-          inherit (self.nixosConfigurations) blizzard snowfall;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit blizzard snowfall pkgs;
         };
 
         microvm-lifecycle = import ./tests/microvm-lifecycle.nix {
-          inherit inputs;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit inputs pkgs;
         };
 
         microvm-network-policy = import ./tests/microvm-network-policy.nix {
-          inherit (nixpkgs) lib;
-          inherit (self.nixosConfigurations) blizzard;
-          wireguardVm = self.nixosConfigurations.wireguard-vm;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit lib blizzard pkgs;
+          wireguardVm = configurations.wireguard-vm;
         };
 
-        jellyfin-firewall = import ./tests/jellyfin-firewall.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        jellyfin-firewall = import ./tests/jellyfin-firewall.nix { inherit pkgs; };
 
         jellyfin-microvm = import ./tests/jellyfin-microvm.nix {
-          inherit (self.nixosConfigurations) blizzard;
-          jellyfinVm = self.nixosConfigurations.jellyfin-vm;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit blizzard pkgs;
+          jellyfinVm = configurations.jellyfin-vm;
         };
 
         libvirt-firmware = import ./tests/libvirt-firmware.nix {
-          inherit (self.nixosConfigurations) snowfall;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit snowfall pkgs;
         };
 
-        kwallet-tpm = import ./tests/kwallet-tpm.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        kwallet-tpm = import ./tests/kwallet-tpm.nix { inherit pkgs; };
 
         rustdesk-config = import ./tests/rustdesk-config.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit pkgs;
           rustdeskPkgs = inputs.nixpkgs-rustdesk.legacyPackages.${system};
         };
 
         sandfly-target = import ./tests/sandfly-target.nix {
-          inherit (self.nixosConfigurations) snowfall blizzard;
-          inherit consts;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit
+            snowfall
+            blizzard
+            consts
+            pkgs
+            ;
         };
 
         sandfly-runtime = import ./tests/sandfly-runtime.nix {
-          inherit consts;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit consts pkgs;
         };
 
-        ollama-bindings = import ./tests/ollama-bindings.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        ollama-bindings = import ./tests/ollama-bindings.nix { inherit pkgs; };
 
         ollama-startup = import ./tests/ollama-startup.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-          hmStable = inputs.hm-stable;
+          inherit pkgs hmStable;
           quadlet = inputs.quadlet-nix;
         };
 
         scrutiny = import ./tests/scrutiny.nix {
-          inherit (self.nixosConfigurations) blizzard;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit blizzard pkgs;
         };
 
         cross-seed = import ./tests/cross-seed.nix {
-          inherit (self.nixosConfigurations) blizzard;
-          crossSeedVm = self.nixosConfigurations.cross-seed-vm;
-          qbittorrentVm = self.nixosConfigurations.qbittorrent-vm;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit blizzard qbittorrentVm pkgs;
+          crossSeedVm = configurations.cross-seed-vm;
         };
 
         seerr = import ./tests/seerr.nix {
-          seerrVm = self.nixosConfigurations.overseerr-vm;
-          pkgs = nixpkgs.legacyPackages.${system};
+          seerrVm = configurations.overseerr-vm;
+          inherit pkgs;
         };
 
-        unpackerr = import ./tests/unpackerr.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        unpackerr = import ./tests/unpackerr.nix { inherit pkgs; };
 
         service-families = import ./tests/service-families.nix {
-          inherit inputs system;
-          configurations = self.nixosConfigurations;
-          inherit (self.nixosConfigurations) blizzard;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit
+            inputs
+            system
+            configurations
+            blizzard
+            pkgs
+            ;
         };
 
         grafana-oidc = import ./tests/grafana-oidc.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-          sopsModule = inputs.sops-nix.nixosModules.sops;
+          inherit pkgs sopsModule;
         };
 
-        grafana-plugins = import ./tests/grafana-plugins.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        grafana-plugins = import ./tests/grafana-plugins.nix { inherit pkgs; };
 
-        identity-oidc = import ./tests/identity-oidc.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        identity-oidc = import ./tests/identity-oidc.nix { inherit pkgs; };
 
         grafana-alerts = import ./tests/grafana-alerts.nix {
-          inherit (self.nixosConfigurations) blizzard;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit blizzard pkgs;
         };
 
-        persistence-recovery-runtime = import ./tests/persistence-recovery-runtime.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        persistence-recovery-runtime = import ./tests/persistence-recovery-runtime.nix { inherit pkgs; };
 
         user-accounts = import ./tests/user-accounts.nix {
-          inherit (self.nixosConfigurations) kaizer snowfall;
-          inherit VARS;
-          pkgs = nixpkgs.legacyPackages.${system};
+          inherit
+            kaizer
+            snowfall
+            VARS
+            pkgs
+            ;
         };
 
-        user-registry = import ./tests/user-registry.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        user-registry = import ./tests/user-registry.nix { inherit pkgs; };
 
-        role-defaults = import ./tests/role-defaults.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-        };
+        role-defaults = import ./tests/role-defaults.nix { inherit pkgs; };
 
         kde-options = import ./tests/kde-options.nix {
-          pkgs = nixpkgs.legacyPackages.${system};
-          hmStable = inputs.hm-stable;
+          inherit pkgs hmStable;
         };
       };
 
-      devShells.${system}.default = nixpkgs.legacyPackages.${system}.mkShell {
-        packages = with nixpkgs.legacyPackages.${system}; [
+      devShells.${system}.default = pkgs.mkShell {
+        packages = with pkgs; [
           nil
           nixfmt
           deadnix
