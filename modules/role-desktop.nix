@@ -10,7 +10,7 @@ let
 in
 {
   config = lib.mkIf cfg.enable {
-    environment.systemPackages = [ pkgs.asdf-vm ];
+    environment.systemPackages = with pkgs; [ asdf-vm ];
 
     sys = {
       home.enable = true;
@@ -20,8 +20,8 @@ in
         plymouth = {
           enable = lib.mkDefault true;
           theme = lib.mkDefault THEME;
-          themePackages = [
-            (pkgs.adi1090x-plymouth-themes.override {
+          themePackages = with pkgs; [
+            (adi1090x-plymouth-themes.override {
               selected_themes = [ THEME ];
             })
           ];
