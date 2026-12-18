@@ -9,6 +9,7 @@ let
   networkDefaults = import ./microvm-network-defaults.nix;
   reg = registry.wireguard;
   qbtIp = registry.qbittorrent.ip;
+  qbtPort = toString consts.ports.network.qbittorrentTorrent;
   inherit (networkDefaults) guestInterface historicalGuestInterfaces;
   legacyGuestInterfaces = lib.filter (
     interface: interface != guestInterface
@@ -16,6 +17,7 @@ let
   guestInterfaceDevice = "sys-subsystem-net-devices-${guestInterface}.device";
   wireguardInterface = "wg0";
   wireguardFwmark = 51820;
+  ipPath = "${pkgs.iproute2}/bin/ip";
   iptablesPath = "${pkgs.iptables}/bin/iptables";
   iptablesRestorePath = "${pkgs.iptables}/bin/iptables-restore";
   homeNetworks = [
@@ -33,13 +35,13 @@ let
       "-D FORWARD -i ${interface} -o ${wireguardInterface} -j ACCEPT"
       "-D FORWARD -i ${wireguardInterface} -o ${interface} -m state --state RELATED,ESTABLISHED -j ACCEPT"
       "-D FORWARD -i ${interface} ! -o ${wireguardInterface} -j REJECT"
-      "-D FORWARD -i ${wireguardInterface} -o ${interface} -p tcp --dport ${toString consts.ports.network.qbittorrentTorrent} -j ACCEPT"
-      "-D FORWARD -i ${wireguardInterface} -o ${interface} -p udp --dport ${toString consts.ports.network.qbittorrentTorrent} -j ACCEPT"
+      "-D FORWARD -i ${wireguardInterface} -o ${interface} -p tcp --dport ${qbtPort} -j ACCEPT"
+      "-D FORWARD -i ${wireguardInterface} -o ${interface} -p udp --dport ${qbtPort} -j ACCEPT"
     ]) legacyGuestInterfaces
     ++ [
       "-D OUTPUT ! -o ${wireguardInterface} -m mark ! --mark ${toString wireguardFwmark} -m addrtype ! --dst-type LOCAL -j REJECT"
-      "-t nat -D PREROUTING -i ${wireguardInterface} -p tcp --dport ${toString consts.ports.network.qbittorrentTorrent} -j DNAT --to-destination ${qbtIp}:${toString consts.ports.network.qbittorrentTorrent}"
-      "-t nat -D PREROUTING -i ${wireguardInterface} -p udp --dport ${toString consts.ports.network.qbittorrentTorrent} -j DNAT --to-destination ${qbtIp}:${toString consts.ports.network.qbittorrentTorrent}"
+      "-t nat -D PREROUTING -i ${wireguardInterface} -p tcp --dport ${qbtPort} -j DNAT --to-destination ${qbtIp}:${qbtPort}"
+      "-t nat -D PREROUTING -i ${wireguardInterface} -p udp --dport ${qbtPort} -j DNAT --to-destination ${qbtIp}:${qbtPort}"
     ]
     ++ map (network: "-D OUTPUT -d ${network} -j ACCEPT") homeNetworks
   );
@@ -60,8 +62,8 @@ let
     -A WG_FORWARD -i ${guestInterface} -o ${wireguardInterface} -j ACCEPT
     -A WG_FORWARD -i ${wireguardInterface} -o ${guestInterface} -m state --state RELATED,ESTABLISHED -j ACCEPT
     -A WG_FORWARD -i ${guestInterface} ! -o ${wireguardInterface} -j REJECT
-    -A WG_FORWARD -i ${wireguardInterface} -o ${guestInterface} -p tcp --dport ${toString consts.ports.network.qbittorrentTorrent} -j ACCEPT
-    -A WG_FORWARD -i ${wireguardInterface} -o ${guestInterface} -p udp --dport ${toString consts.ports.network.qbittorrentTorrent} -j ACCEPT
+    -A WG_FORWARD -i ${wireguardInterface} -o ${guestInterface} -p tcp --dport ${qbtPort} -j ACCEPT
+    -A WG_FORWARD -i ${wireguardInterface} -o ${guestInterface} -p udp --dport ${qbtPort} -j ACCEPT
     -A WG_FORWARD -i ${wireguardInterface} -o ${guestInterface} -j REJECT
     -A WG_FORWARD -j RETURN
     ${homeNetworkFirewallRules}
@@ -74,8 +76,8 @@ let
     *nat
     :WG_PREROUTING - [0:0]
     -F WG_PREROUTING
-    -A WG_PREROUTING -i ${wireguardInterface} -p tcp --dport ${toString consts.ports.network.qbittorrentTorrent} -j DNAT --to-destination ${qbtIp}:${toString consts.ports.network.qbittorrentTorrent}
-    -A WG_PREROUTING -i ${wireguardInterface} -p udp --dport ${toString consts.ports.network.qbittorrentTorrent} -j DNAT --to-destination ${qbtIp}:${toString consts.ports.network.qbittorrentTorrent}
+    -A WG_PREROUTING -i ${wireguardInterface} -p tcp --dport ${qbtPort} -j DNAT --to-destination ${qbtIp}:${qbtPort}
+    -A WG_PREROUTING -i ${wireguardInterface} -p udp --dport ${qbtPort} -j DNAT --to-destination ${qbtIp}:${qbtPort}
     -A WG_PREROUTING -j RETURN
     COMMIT
     EOF
@@ -90,10 +92,10 @@ let
     ${legacyFirewallCleanup}
   '';
   addHomeNetworkRoutes = lib.concatMapStringsSep "\n" (
-    network: "${pkgs.iproute2}/bin/ip route add ${network} via \"$DROUTE\" || true"
+    network: "${ipPath} route add ${network} via \"$DROUTE\" || true"
   ) homeNetworks;
   removeHomeNetworkRoutes = lib.concatMapStringsSep "\n" (
-    network: "${pkgs.iproute2}/bin/ip route del ${network} via \"$DROUTE\" || true"
+    network: "${ipPath} route del ${network} via \"$DROUTE\" || true"
   ) homeNetworks;
 in
 {
@@ -205,12 +207,12 @@ in
     addresses = [ "10.13.128.81/24" ];
     postUp = ''
       set -eu
-      DROUTE=$(${pkgs.iproute2}/bin/ip route | ${pkgs.gnugrep}/bin/grep default | ${pkgs.gawk}/bin/awk '{print $3}')
+      DROUTE=$(${ipPath} route | ${pkgs.gnugrep}/bin/grep default | ${pkgs.gawk}/bin/awk '{print $3}')
       ${addHomeNetworkRoutes}
     '';
     preDown = ''
       set -u
-      DROUTE=$(${pkgs.iproute2}/bin/ip route | ${pkgs.gnugrep}/bin/grep default | ${pkgs.gawk}/bin/awk '{print $3}')
+      DROUTE=$(${ipPath} route | ${pkgs.gnugrep}/bin/grep default | ${pkgs.gawk}/bin/awk '{print $3}')
       ${removeHomeNetworkRoutes}
     '';
     peers = [
