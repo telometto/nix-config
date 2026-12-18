@@ -114,10 +114,10 @@ let
 in
 pkgs.runCommand "codex-mutable-settings-tests"
   {
-    nativeBuildInputs = [
-      pkgs.python3
-      pkgs.bash
-      pkgs.acl
+    nativeBuildInputs = with pkgs; [
+      python3
+      bash
+      acl
     ];
     passthru = { inherit manifest; };
   }
