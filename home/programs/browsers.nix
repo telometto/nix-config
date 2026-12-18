@@ -75,8 +75,6 @@ in
       chromium = lib.mkIf cfg.chromium.enable { enable = lib.mkDefault true; };
     };
 
-    home.packages = [
-      pkgs.brave-origin # temporarily disabled until it gets added to nixpkgs again
-    ];
+    home.packages = with pkgs; [ brave-origin ];
   };
 }
