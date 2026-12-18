@@ -224,6 +224,11 @@ other scopes. No separate package-list enable switch is needed. The former
 `hm.programs.packages.enable` and `additionalPackages` wrapper was removed;
 use `home.packages` directly for additions.
 
+The shared modules keep `hm.desktop.kde.yakuake.enable`,
+`hm.programs.media.protonmail-desktop.enable`, and `hm.programs.gaming.bbe.enable`
+enabled by default. Set these to `false` in a host or user override to omit
+those applications without disabling the rest of the module.
+
 ```nix
 # home/overrides/host/<hostname>.nix: every managed user on this host
 { pkgs, ... }: {
