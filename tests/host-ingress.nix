@@ -112,9 +112,9 @@ assert lib.assertMsg (lib.all (value: value) (
 )) "Host ingress module contracts failed";
 pkgs.runCommand "host-ingress-tests"
   {
-    nativeBuildInputs = [
-      pkgs.python3
-      pkgs.bash
+    nativeBuildInputs = with pkgs; [
+      python3
+      bash
     ];
   }
   ''
