@@ -8,9 +8,11 @@ let
   consts = import ../lib/constants.nix;
   registry = import ../vms/vm-registry.nix { inherit consts; };
   networkDefaults = import ../vms/microvm-network-defaults.nix;
+  sharedBridgeName = networkDefaults.sharedBridge.name;
   wireguardCfg = wireguardVm.config;
-  wireguardFirewallCommands = wireguardCfg.networking.firewall.extraCommands;
-  wireguardFirewallStopCommands = wireguardCfg.networking.firewall.extraStopCommands;
+  wireguardFirewall = wireguardCfg.networking.firewall;
+  wireguardFirewallCommands = wireguardFirewall.extraCommands;
+  wireguardFirewallStopCommands = wireguardFirewall.extraStopCommands;
   wireguardInterface = wireguardCfg.networking.wg-quick.interfaces.wg0;
   wireguardUnit = wireguardCfg.systemd.services.wg-quick-wg0;
   dnsmasqUnit = wireguardCfg.systemd.services.dnsmasq;
@@ -32,14 +34,17 @@ let
     ];
   };
   enforcedCfg = enforced.config;
-  policyService = enforcedCfg.systemd.services."microvm-network-policy";
+  enforcedNetworks = enforcedCfg.systemd.network.networks;
+  enforcedServices = enforcedCfg.systemd.services;
+  enforcedMicrovm = enforcedCfg.sys.virtualisation.microvm;
+  policyService = enforcedServices."microvm-network-policy";
   policyReloadCommands = lib.filter (command: command != "") (
     lib.splitString "\n" policyService.reload
   );
   policyCounterSnapshotCommand = lib.head policyReloadCommands;
   policyCounterSnapshotScript = builtins.readFile policyCounterSnapshotCommand;
   enabledIdentityNames = builtins.attrNames (
-    lib.filterAttrs (_: instance: instance.enable) enforcedCfg.sys.virtualisation.microvm.instances
+    lib.filterAttrs (_: instance: instance.enable) enforcedMicrovm.instances
   );
   policyIdentityNames = lib.filter (name: builtins.hasAttr name registry) enabledIdentityNames;
   policyTapNames = map (
@@ -51,11 +56,11 @@ let
   ) policyIdentityNames;
   dedicatedIdentityNames = lib.filter (name: registry.${name} ? hostBridge) policyIdentityNames;
   policyNetdevNames = [
-    "10-${networkDefaults.sharedBridge.name}"
+    "10-${sharedBridgeName}"
   ]
   ++ map (name: "10-${name}-bridge") dedicatedIdentityNames;
   policyNetworkNames = [
-    "10-${networkDefaults.sharedBridge.name}"
+    "10-${sharedBridgeName}"
     "12-microvm-tap"
   ]
   ++ map (name: "10-${name}-bridge") dedicatedIdentityNames
@@ -77,6 +82,7 @@ let
       }
     ];
   };
+  overriddenVm = vmWithOverrides.config.microvm.vms."matrix-synapse-vm";
   overriddenFlakeReferenceService =
     vmWithOverrides.config.systemd.services."install-microvm-matrix-synapse-vm";
 
@@ -101,14 +107,12 @@ let
   policyNetdevs = lib.filterAttrs (
     name: _: lib.elem name policyNetdevNames
   ) enforcedCfg.systemd.network.netdevs;
-  policyNetworks = lib.filterAttrs (
-    name: _: lib.elem name policyNetworkNames
-  ) enforcedCfg.systemd.network.networks;
+  policyNetworks = lib.filterAttrs (name: _: lib.elem name policyNetworkNames) enforcedNetworks;
 
-  policyText = enforcedCfg.sys.virtualisation.microvm.networkPolicy.renderedRuleset;
+  policyText = enforcedMicrovm.networkPolicy.renderedRuleset;
   auditPolicyText = audited.config.sys.virtualisation.microvm.networkPolicy.renderedRuleset;
   fdbInstallers = map (
-    name: enforcedCfg.systemd.services."microvm-tap-interfaces@${name}-vm".postStart
+    name: enforcedServices."microvm-tap-interfaces@${name}-vm".postStart
   ) policyIdentityNames;
 
   invalidUnknownTarget = blizzard.extendModules {
@@ -237,7 +241,7 @@ let
 in
 assert blizzard.options.sys.virtualisation.microvm.networkPolicy.mode.default == "enforce";
 assert blizzard.config.sys.virtualisation.microvm.networkPolicy.mode == "enforce";
-assert enforcedCfg.sys.virtualisation.microvm.networkPolicy.mode == "enforce";
+assert enforcedMicrovm.networkPolicy.mode == "enforce";
 assert !blizzard.config.networking.nftables.enable;
 assert vmWithDefaults.restartIfChanged;
 assert vmWithDefaults.updateFlake == "github:telometto/nix-config";
@@ -245,9 +249,8 @@ assert flakeReferenceService.unitConfig.ConditionPathExists == "";
 assert lib.hasInfix ''mv -fT -- "$reference_tmp" flake'' flakeReferenceService.script;
 assert lib.elem "microvm@matrix-synapse-vm.service" flakeReferenceService.before;
 assert lib.hasInfix "github:telometto/nix-config" flakeReferenceService.script;
-assert vmWithOverrides.config.microvm.vms."matrix-synapse-vm".restartIfChanged == false;
-assert
-  vmWithOverrides.config.microvm.vms."matrix-synapse-vm".updateFlake == "git+file:///srv/nix-config";
+assert overriddenVm.restartIfChanged == false;
+assert overriddenVm.updateFlake == "git+file:///srv/nix-config";
 assert lib.hasInfix "git+file:///srv/nix-config" overriddenFlakeReferenceService.script;
 assert overriddenFlakeReferenceService.unitConfig.ConditionPathExists == "";
 assert immutableInstaller.unitConfig.ConditionPathExists == "";
@@ -267,7 +270,7 @@ assert lib.hasInfix "counter name lateral_audit" auditPolicyText;
 assert lib.hasInfix ''log prefix "microvm-policy audit: "'' auditPolicyText;
 assert lib.hasInfix "counter name lateral_drops" policyText;
 assert lib.hasInfix
-  ''iifname "${networkDefaults.sharedBridge.name}" oifname "${networkDefaults.sharedBridge.name}" jump deny_routed_lateral''
+  ''iifname "${sharedBridgeName}" oifname "${sharedBridgeName}" jump deny_routed_lateral''
   policyText;
 assert lib.hasInfix ''iifname "vm-prowlarr" oifname "vm-sonarr"'' policyText;
 assert lib.hasInfix "tcp dport { ${toString registry.sonarr.port} }" policyText;
@@ -287,17 +290,16 @@ assert lib.all (
 ) vpnClientNames;
 assert lib.hasInfix ''iifname "vm-*" jump deny_unknown_tap'' policyText;
 assert lib.hasInfix "vm-prowlarr microvm-br0 ${registry.prowlarr.mac}"
-  enforcedCfg.systemd.services."microvm-tap-interfaces@prowlarr-vm".postStart;
+  enforcedServices."microvm-tap-interfaces@prowlarr-vm".postStart;
 assert lib.hasInfix ''comment "prowlarr->sonarr: Synchronize indexers with Sonarr"'' policyText;
-assert !enforcedCfg.systemd.network.networks."11-prowlarr-tap".bridgeConfig.UnicastFlood;
-assert !enforcedCfg.systemd.network.networks."11-prowlarr-tap".bridgeConfig.MulticastFlood;
+assert !enforcedNetworks."11-prowlarr-tap".bridgeConfig.UnicastFlood;
+assert !enforcedNetworks."11-prowlarr-tap".bridgeConfig.MulticastFlood;
 assert lib.elem {
   Address = registry.prowlarr.ip;
   LinkLayerAddress = registry.prowlarr.mac;
-} enforcedCfg.systemd.network.networks."10-${networkDefaults.sharedBridge.name}".neighbors;
+} enforcedNetworks."10-${sharedBridgeName}".neighbors;
 assert lib.all (
-  name:
-  lib.elem "microvm-network-policy.service" enforcedCfg.systemd.services."microvm@${name}-vm".requires
+  name: lib.elem "microvm-network-policy.service" enforcedServices."microvm@${name}-vm".requires
 ) policyIdentityNames;
 assert wireguardCfg.boot.kernel.sysctl."net.netfilter.nf_conntrack_max" or null == 32768;
 assert wireguardCfg.networking.enableIPv6 == false;
@@ -306,8 +308,8 @@ assert wireguardCfg.boot.kernel.sysctl."net.ipv6.conf.default.disable_ipv6" or n
 assert wireguardInterface.extraOptions.FwMark or null == 51820;
 assert !lib.hasInfix "%i" wireguardInterface.postUp;
 assert wireguardCfg.networking.nat.internalInterfaces == [ wireguardGuestInterface ];
-assert lib.elem wireguardGuestInterface wireguardCfg.networking.firewall.trustedInterfaces;
-assert !lib.elem "ens3" wireguardCfg.networking.firewall.trustedInterfaces;
+assert lib.elem wireguardGuestInterface wireguardFirewall.trustedInterfaces;
+assert !lib.elem "ens3" wireguardFirewall.trustedInterfaces;
 assert wireguardCfg.services.dnsmasq.settings.interface == [ wireguardGuestInterface ];
 assert wireguardCfg.systemd.network.wait-online.enable;
 assert
@@ -353,7 +355,7 @@ assert lib.elem wireguardGuestInterfaceDevice firewallUnit.unitConfig.BindsTo;
 assert lib.all (
   clientName:
   let
-    clientUnit = enforcedCfg.systemd.services."microvm@${clientName}-vm";
+    clientUnit = enforcedServices."microvm@${clientName}-vm";
   in
   lib.elem "microvm@wireguard-vm.service" clientUnit.requires
   && lib.elem "microvm@wireguard-vm.service" clientUnit.after
