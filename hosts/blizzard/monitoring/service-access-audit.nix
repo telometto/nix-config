@@ -41,7 +41,7 @@ in
       }
     ];
     grafana = lib.mkIf cfg.localSearch.enable {
-      plugins = [ pkgs.grafanaPlugins.victoriametrics-logs-datasource ];
+      plugins = with pkgs.grafanaPlugins; [ victoriametrics-logs-datasource ];
       provision = {
         datasources = [
           {
