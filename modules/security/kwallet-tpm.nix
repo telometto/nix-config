@@ -6,6 +6,8 @@
 }:
 let
   cfg = config.sys.security.kwalletTpm;
+  inherit (config.services) displayManager;
+  loginKwallet = config.security.pam.services.login.kwallet;
   package = pkgs.callPackage ../../packages/kwallet-tpm {
     allowedUsers = cfg.users;
     systemd = config.systemd.package;
@@ -48,8 +50,8 @@ in
       {
         assertion =
           config.services.desktopManager.plasma6.enable
-          && config.services.displayManager.sddm.enable
-          && config.services.displayManager.autoLogin.enable;
+          && displayManager.sddm.enable
+          && displayManager.autoLogin.enable;
         message = "sys.security.kwalletTpm: requires Plasma 6 and SDDM automatic login.";
       }
       {
@@ -64,7 +66,7 @@ in
         message = "sys.security.kwalletTpm: users must be valid existing local normal users.";
       }
       {
-        assertion = lib.elem config.services.displayManager.autoLogin.user cfg.users;
+        assertion = lib.elem displayManager.autoLogin.user cfg.users;
         message = "sys.security.kwalletTpm: the SDDM automatic-login user must be allowlisted.";
       }
       {
@@ -72,7 +74,7 @@ in
         message = "sys.security.kwalletTpm: PCRs 4 and 7 must remain in the credential policy.";
       }
       {
-        assertion = config.security.pam.services.login.kwallet.enable;
+        assertion = loginKwallet.enable;
         message = "sys.security.kwalletTpm: the inherited login KWallet session hook must be enabled.";
       }
       {
@@ -104,7 +106,7 @@ in
       kwallet-tpm-wallet = {
         order = baseOrder + 20;
         control = "optional";
-        modulePath = "${config.security.pam.services.login.kwallet.package}/lib/security/pam_kwallet5.so";
+        modulePath = "${loginKwallet.package}/lib/security/pam_kwallet5.so";
       };
       kwallet-tpm-clear = {
         order = baseOrder + 30;
