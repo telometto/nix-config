@@ -31,13 +31,13 @@ in
 assert builtins.all (passed: passed) (builtins.attrValues cases);
 pkgs.runCommand "architecture-inventory-tests"
   {
-    nativeBuildInputs = [
-      (pkgs.python3.withPackages (ps: [ ps.pyyaml ]))
-      pkgs.bash
-      pkgs.gitMinimal
-      pkgs.coreutils
-      pkgs.gnused
-      pkgs.gnugrep
+    nativeBuildInputs = with pkgs; [
+      (python3.withPackages (ps: [ ps.pyyaml ]))
+      bash
+      gitMinimal
+      coreutils
+      gnused
+      gnugrep
     ];
     INVENTORY_SOURCE = sources;
     passthru = { inherit cases; };
