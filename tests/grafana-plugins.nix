@@ -11,7 +11,7 @@ let
           system.stateVersion = "26.11";
           sys.services.grafana = {
             enable = true;
-            plugins = [ pkgs.grafanaPlugins.victoriametrics-logs-datasource ];
+            plugins = with pkgs.grafanaPlugins; [ victoriametrics-logs-datasource ];
             provision.datasources = [
               {
                 name = "Prometheus";
@@ -24,12 +24,13 @@ let
         }
       ];
     }).config;
+  pluginsDir = cfg.services.grafana.settings.paths.plugins;
 in
 pkgs.runCommand "grafana-plugin-availability" { nativeBuildInputs = [ pkgs.jq ]; } ''
   # Check the actual plugin directory rendered by the NixOS module. A valid
   # datasource declaration alone cannot make its missing backend available.
   for plugin_id in prometheus victoriametrics-logs-datasource; do
-    plugin_dir="${cfg.services.grafana.settings.paths.plugins}/$plugin_id"
+    plugin_dir="${pluginsDir}/$plugin_id"
     jq -e --arg id "$plugin_id" \
       '.id == $id and .backend == true and (.executable | length > 0)' \
       "$plugin_dir/plugin.json" >/dev/null
@@ -45,7 +46,7 @@ pkgs.runCommand "grafana-plugin-availability" { nativeBuildInputs = [ pkgs.jq ];
 
   # CVE-2026-106472 is fixed in the standalone Prometheus plugin from 13.2.6.
   prometheus_version="$(jq -er '.info.version' \
-    "${cfg.services.grafana.settings.paths.plugins}/prometheus/plugin.json")"
+    "${pluginsDir}/prometheus/plugin.json")"
   test "$(printf '%s\n' 13.2.6 "$prometheus_version" | sort -V | head -n1)" = 13.2.6
   touch "$out"
 ''
