@@ -11,7 +11,7 @@ let
   images = import ../lib/oci-images.nix;
   pinnedImage = lib.types.strMatching (import ../lib/oci-image-reference.nix);
   cfg = config.services.immich-machine-learning-container;
-  containerPort = consts.ports.secondary.immichMachineLearning.containerPort;
+  ports = consts.ports.secondary.immichMachineLearning;
 
   defaultImage =
     images."immich-${pkgs.immich.version}-${cfg.acceleration}"
@@ -23,7 +23,7 @@ in
 
     port = lib.mkOption {
       type = lib.types.port;
-      default = consts.ports.secondary.immichMachineLearning.hostPort;
+      default = ports.hostPort;
       description = "Host port to expose the Immich machine-learning API on.";
     };
 
@@ -89,14 +89,14 @@ in
       containerConfig = {
         image = if cfg.image != null then cfg.image else defaultImage;
         publishPorts = [
-          "${cfg.listenAddress}:${toString cfg.port}:${toString containerPort}"
+          "${cfg.listenAddress}:${toString cfg.port}:${toString ports.containerPort}"
         ];
         volumes = [
           "${cfg.cacheDir}:/cache:U"
         ];
         environments = {
           IMMICH_HOST = "0.0.0.0";
-          IMMICH_PORT = toString containerPort;
+          IMMICH_PORT = toString ports.containerPort;
           MACHINE_LEARNING_CACHE_FOLDER = "/cache";
           MACHINE_LEARNING_MODEL_TTL = cfg.modelTtl;
           HF_HOME = "/cache/huggingface";
