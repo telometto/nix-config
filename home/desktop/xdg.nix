@@ -41,9 +41,9 @@ in
       # mimeApps.enable = true;
     };
 
-    home.packages = [
-      pkgs.xdg-utils
-      pkgs.xdg-user-dirs
+    home.packages = with pkgs; [
+      xdg-utils
+      xdg-user-dirs
     ];
   };
 }
