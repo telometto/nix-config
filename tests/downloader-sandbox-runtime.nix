@@ -129,7 +129,7 @@ fixturePkgs.testers.runNixOSTest {
         preStart = "${pkgs.python3}/bin/python3 -B ${probe} sabnzbd /var/lib/sabnzbd";
       };
     };
-    environment.systemPackages = [ pkgs.curl ];
+    environment.systemPackages = with pkgs; [ curl ];
   };
   testScript = ''
     def wait_for_apis() -> None:
