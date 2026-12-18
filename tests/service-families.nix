@@ -42,6 +42,7 @@ let
         reverseProxy.domain = "${name}.example.test";
       };
       disabled = mkArr name { enable = false; };
+      unit = cfg.systemd.services.${name}.serviceConfig;
       upstreamPort =
         if name == "bazarr" then
           cfg.services.bazarr.settings.general.port
@@ -62,9 +63,9 @@ let
     &&
       cfg.services.traefik.dynamicConfigOptions.http.services.${name}.loadBalancer.servers
       == [ { url = "http://localhost:15000"; } ]
-    && !cfg.systemd.services.${name}.serviceConfig.DynamicUser
-    && cfg.systemd.services.${name}.serviceConfig.UMask == "002"
-    && lib.elem "users" cfg.systemd.services.${name}.serviceConfig.SupplementaryGroups
+    && !unit.DynamicUser
+    && unit.UMask == "002"
+    && lib.elem "users" unit.SupplementaryGroups
     && !disabled.services.${name}.enable
     && !(disabled.systemd.services ? ${name})
     && state.mountPoint == "/var/lib/${name}"
