@@ -7,6 +7,7 @@
 }:
 let
   reg = (import ./vm-registry.nix { inherit consts; }).qbittorrent;
+  torrentPort = consts.ports.network.qbittorrentTorrent;
   mediaStorage = import ./media-storage.nix;
   networkDefaults = import ./microvm-network-defaults.nix;
 in
@@ -33,9 +34,9 @@ in
   networking.firewall = {
     allowedTCPPorts = [
       reg.port
-      consts.ports.network.qbittorrentTorrent
+      torrentPort
     ];
-    allowedUDPPorts = [ consts.ports.network.qbittorrentTorrent ];
+    allowedUDPPorts = [ torrentPort ];
   };
 
   # New downloads use the shared media group; account/state ownership stays private.
@@ -47,7 +48,7 @@ in
   sys.services.qbittorrent = {
     enable = true;
     webPort = reg.port;
-    torrentPort = consts.ports.network.qbittorrentTorrent;
+    inherit torrentPort;
     dataDir = "/var/lib/qbittorrent";
     sandbox.extraReadWritePaths = [ mediaStorage.guestPath ];
     openFirewall = false;
