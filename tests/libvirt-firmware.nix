@@ -1,6 +1,7 @@
 { pkgs, snowfall }:
 let
   cfg = snowfall.config;
+  qemuPackage = cfg.virtualisation.libvirtd.qemu.package;
   descriptors = [
     "50-edk2-i386-secure.json"
     "50-edk2-x86_64-secure.json"
@@ -10,7 +11,7 @@ let
   manifest = pkgs.writeText "libvirt-firmware-manifest.json" (
     builtins.toJSON {
       images = cfg.environment.etc."qemu/firmware-images".source;
-      upstream = "${cfg.virtualisation.libvirtd.qemu.package}/share/qemu/firmware";
+      upstream = "${qemuPackage}/share/qemu/firmware";
       installed = builtins.listToAttrs (
         map (name: {
           inherit name;
@@ -24,7 +25,7 @@ pkgs.runCommand "libvirt-firmware-contract"
   {
     nativeBuildInputs = [
       pkgs.python3
-      cfg.virtualisation.libvirtd.qemu.package
+      qemuPackage
     ];
   }
   ''
