@@ -39,7 +39,7 @@ pkgs.testers.runNixOSTest {
       isNormalUser = true;
       uid = 1000;
     };
-    environment.systemPackages = [ pkgs.python3 ];
+    environment.systemPackages = with pkgs; [ python3 ];
   };
   testScript = ''
     import json
