@@ -90,10 +90,10 @@ in
 assert lib.all (value: value) (builtins.attrValues cases);
 pkgs.runCommand "beets-import-check"
   {
-    nativeBuildInputs = [
+    nativeBuildInputs = with pkgs; [
       package.pythonEnv
-      pkgs.ffmpeg
-      pkgs.coreutils
+      ffmpeg
+      coreutils
     ];
     passthru = { inherit cases package; };
   }
