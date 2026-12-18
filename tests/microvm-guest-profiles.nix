@@ -149,6 +149,12 @@ let
     ];
   inherit (cfgs) actual;
   seerr = cfgs.overseerr;
+  actualUnit = actual.systemd.services.actual.serviceConfig;
+  adguard = cfgs.adguard.services.adguardhome;
+  adguardUnit = cfgs.adguard.systemd.services.adguardhome.serviceConfig;
+  pocketId = cfgs.pocket-id.services.pocket-id;
+  pocketIdUnit = cfgs.pocket-id.systemd.services.pocket-id.serviceConfig;
+  seerrUnit = seerr.systemd.services.seerr.serviceConfig;
   arrMatches =
     name:
     let
@@ -214,28 +220,27 @@ in
     stateMatches "actual" "/var/lib/private/actual" 10240
     && actual.services.actual.settings.dataDir == "/var/lib/actual"
     && actual.services.actual.settings.port == 11051
-    && actual.systemd.services.actual.serviceConfig.DynamicUser
-    && actual.systemd.services.actual.serviceConfig.StateDirectory == "actual";
+    && actualUnit.DynamicUser
+    && actualUnit.StateDirectory == "actual";
   adguardState =
     stateMatches "adguard" "/var/lib/private/AdGuardHome" 10240
-    && cfgs.adguard.services.adguardhome.enable
-    && cfgs.adguard.services.adguardhome.port == 11010
-    && cfgs.adguard.services.adguardhome.mutableSettings
-    && cfgs.adguard.services.adguardhome.settings.dns.bind_hosts == [ "10.100.0.10" ]
-    && cfgs.adguard.systemd.services.adguardhome.serviceConfig.DynamicUser
-    && cfgs.adguard.systemd.services.adguardhome.serviceConfig.StateDirectory == "AdGuardHome";
+    && adguard.enable
+    && adguard.port == 11010
+    && adguard.mutableSettings
+    && adguard.settings.dns.bind_hosts == [ "10.100.0.10" ]
+    && adguardUnit.DynamicUser
+    && adguardUnit.StateDirectory == "AdGuardHome";
   pocketIdState =
     stateMatches "pocket-id" "/var/lib/pocket-id" 2048
-    && cfgs.pocket-id.services.pocket-id.enable
-    && cfgs.pocket-id.services.pocket-id.dataDir == "/var/lib/pocket-id"
-    && cfgs.pocket-id.services.pocket-id.settings.PORT == 11081
-    && cfgs.pocket-id.services.pocket-id.settings.APP_URL == "https://id.example.invalid"
-    &&
-      cfgs.pocket-id.services.pocket-id.settings.DB_CONNECTION_STRING == "/var/lib/pocket-id/pocket-id.db"
-    && cfgs.pocket-id.services.pocket-id.settings.UPLOAD_PATH == "/var/lib/pocket-id/uploads"
-    && cfgs.pocket-id.systemd.services.pocket-id.serviceConfig.User == "pocket-id"
-    && cfgs.pocket-id.systemd.services.pocket-id.serviceConfig.Group == "pocket-id"
-    && cfgs.pocket-id.systemd.services.pocket-id.serviceConfig.WorkingDirectory == "/var/lib/pocket-id";
+    && pocketId.enable
+    && pocketId.dataDir == "/var/lib/pocket-id"
+    && pocketId.settings.PORT == 11081
+    && pocketId.settings.APP_URL == "https://id.example.invalid"
+    && pocketId.settings.DB_CONNECTION_STRING == "/var/lib/pocket-id/pocket-id.db"
+    && pocketId.settings.UPLOAD_PATH == "/var/lib/pocket-id/uploads"
+    && pocketIdUnit.User == "pocket-id"
+    && pocketIdUnit.Group == "pocket-id"
+    && pocketIdUnit.WorkingDirectory == "/var/lib/pocket-id";
   arrStateAndOwnership = lib.all arrMatches arrNames;
   ombiState =
     stateMatches "ombi" "/var/lib/ombi" 10240
@@ -249,7 +254,7 @@ in
     stateMatches "overseerr" "/var/lib/overseerr" 10240
     && seerr.services.seerr.port == 11040
     && seerr.services.seerr.configDir == "/var/lib/overseerr"
-    && !seerr.systemd.services.seerr.serviceConfig.DynamicUser
-    && seerr.systemd.services.seerr.serviceConfig.User == "seerr"
-    && seerr.systemd.services.seerr.serviceConfig.StateDirectory == "overseerr";
+    && !seerrUnit.DynamicUser
+    && seerrUnit.User == "seerr"
+    && seerrUnit.StateDirectory == "overseerr";
 }
