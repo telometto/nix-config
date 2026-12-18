@@ -5,8 +5,10 @@
   ...
 }:
 let
+  inherit (config.services) crowdsec;
+  cscli = "${crowdsec.package}/bin/cscli";
   # Use the upstream base configuration together with its config.yaml.local overrides.
-  crowdsecConfigFile = "${config.services.crowdsec.settings.config.config_paths.config_dir}/config.yaml";
+  crowdsecConfigFile = "${crowdsec.settings.config.config_paths.config_dir}/config.yaml";
 in
 {
   # Allow remote CrowdSec diagnostics without sharing a sudo password.
@@ -14,11 +16,11 @@ in
   security.sudo.extraRules = [
     {
       users = [ "zeno" ];
-      runAs = config.services.crowdsec.user;
+      runAs = crowdsec.user;
       commands =
         map
           (args: {
-            command = "${config.services.crowdsec.package}/bin/cscli -c=${crowdsecConfigFile} ${args}";
+            command = "${cscli} -c=${crowdsecConfigFile} ${args}";
             options = [ "NOPASSWD" ];
           })
           [
@@ -68,25 +70,25 @@ in
   # Hub installation runs as CrowdSec and must be able to create rule links.
   # environment.etc creates the custom config's parent as root on first boot.
   systemd.tmpfiles.rules = [
-    "d /etc/crowdsec/appsec-configs 0750 ${config.services.crowdsec.user} ${config.services.crowdsec.group} -"
-    "d /etc/crowdsec/appsec-rules 0750 ${config.services.crowdsec.user} ${config.services.crowdsec.group} -"
+    "d /etc/crowdsec/appsec-configs 0750 ${crowdsec.user} ${crowdsec.group} -"
+    "d /etc/crowdsec/appsec-rules 0750 ${crowdsec.user} ${crowdsec.group} -"
   ];
 
   systemd.services = {
     # Make journalctl available to the acquisition process.
     # Without this, CrowdSec starts but silently skips the journalctl acquisition
     # (CanRun → exec.LookPath fails → DataSourceUnavailableError → logged and skipped).
-    crowdsec.path = lib.mkForce [ pkgs.systemd ];
+    crowdsec.path = with pkgs; lib.mkForce [ systemd ];
 
     # Refresh the catalogue and report available upgrades, without the upstream
     # timer's automatic rule upgrade and engine reload.
     crowdsec-update-hub.serviceConfig = {
       ExecStart = lib.mkForce [
-        "${config.services.crowdsec.package}/bin/cscli -c=${crowdsecConfigFile} --warning hub update"
+        "${cscli} -c=${crowdsecConfigFile} --warning hub update"
       ];
       ExecStartPost = lib.mkForce [
-        "${config.services.crowdsec.package}/bin/cscli -c=${crowdsecConfigFile} hub upgrade --dry-run"
-        "${pkgs.python3}/bin/python3 ${../../../packages/crowdsec-observability/hub-status.py} ${config.services.crowdsec.package}/bin/cscli ${crowdsecConfigFile}"
+        "${cscli} -c=${crowdsecConfigFile} hub upgrade --dry-run"
+        "${pkgs.python3}/bin/python3 ${../../../packages/crowdsec-observability/hub-status.py} ${cscli} ${crowdsecConfigFile}"
       ];
     };
 
@@ -104,15 +106,15 @@ in
       after = [ "systemd-tmpfiles-setup.service" ];
       serviceConfig = {
         Type = "oneshot";
-        User = config.services.crowdsec.user;
-        Group = config.services.crowdsec.group;
+        User = crowdsec.user;
+        Group = crowdsec.group;
         ExecStart = "${pkgs.python3}/bin/python3 ${../../../packages/crowdsec-observability/contexts.py} /etc/crowdsec/contexts ${
           pkgs.writeText "crowdsec-context-targets.json" (
             builtins.toJSON (
               lib.imap0 (
                 index: context:
                 toString ((pkgs.formats.yaml { }).generate "${toString index}-nixos-generated.yaml" context)
-              ) config.services.crowdsec.settings.contexts
+              ) crowdsec.settings.contexts
             )
           )
         }";
