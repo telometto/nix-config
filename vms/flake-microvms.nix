@@ -49,8 +49,8 @@ let
           inputs
           system
           VARS
+          consts
           ;
-        inherit consts;
         jellyfinSettings = import ./jellyfin-settings.nix;
       };
     in
