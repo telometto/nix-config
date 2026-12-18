@@ -159,9 +159,9 @@ in
     };
 
     environment = {
-      systemPackages = [
-        pkgs.kubectl
-        (pkgs.writeShellScriptBin "actual-pilot-virtctl" ''
+      systemPackages = with pkgs; [
+        kubectl
+        (writeShellScriptBin "actual-pilot-virtctl" ''
           exec ${virtctl}/bin/virtctl --kubeconfig ${kubeconfig} "$@"
         '')
       ];
@@ -246,7 +246,7 @@ in
           after = [ "k3s.service" ];
           requires = [ "k3s.service" ];
           wantedBy = [ "multi-user.target" ];
-          path = [ pkgs.kubectl ];
+          path = with pkgs; [ kubectl ];
           environment.KUBECONFIG = kubeconfig;
           startLimitIntervalSec = 900;
           startLimitBurst = 3;
