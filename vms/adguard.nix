@@ -1,7 +1,5 @@
 {
   lib,
-  config,
-  VARS,
   consts,
   ...
 }:
