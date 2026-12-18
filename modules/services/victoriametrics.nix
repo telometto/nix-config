@@ -10,6 +10,10 @@
 }:
 let
   cfg = config.sys.services.victoriametrics;
+  prometheusEnabled = config.services.prometheus.enable or false;
+  grafanaEnabled = config.sys.services.grafana.enable or false;
+  remoteWrite = cfg.prometheusRemoteWrite;
+  datasource = cfg.grafanaDatasource;
   hasHttpAuth = cfg.httpAuth.username != null;
   credentialGroup = "monitoring-credentials";
 in
@@ -210,99 +214,91 @@ in
     };
 
     # Configure Prometheus remote write to VictoriaMetrics
-    services.prometheus.remoteWrite =
-      lib.mkIf (cfg.prometheusRemoteWrite.enable && config.services.prometheus.enable or false)
-        [
-          (
-            {
-              url = "http://${cfg.localAddress}:${toString cfg.port}${cfg.prometheusRemoteWrite.path}";
+    services.prometheus.remoteWrite = lib.mkIf (remoteWrite.enable && prometheusEnabled) [
+      (
+        {
+          url = "http://${cfg.localAddress}:${toString cfg.port}${remoteWrite.path}";
 
-              queue_config = {
-                capacity = 10000;
-                max_shards = 3;
-                min_shards = 1;
-                max_samples_per_send = 1000;
-                batch_send_deadline = "5s";
-                min_backoff = "30ms";
-                max_backoff = "5s";
-              };
+          queue_config = {
+            capacity = 10000;
+            max_shards = 3;
+            min_shards = 1;
+            max_samples_per_send = 1000;
+            batch_send_deadline = "5s";
+            min_backoff = "30ms";
+            max_backoff = "5s";
+          };
 
-              write_relabel_configs =
-                lib.optionals (cfg.prometheusRemoteWrite.excludedMetricNames != [ ]) [
-                  {
-                    source_labels = [ "__name__" ];
-                    regex = lib.concatStringsSep "|" cfg.prometheusRemoteWrite.excludedMetricNames;
-                    action = "drop";
-                  }
-                ]
-                ++ [
-                  {
-                    source_labels = [ "__address__" ];
-                    target_label = "source_host";
-                    replacement = config.networking.hostName;
-                  }
-                ];
-            }
-            // lib.optionalAttrs hasHttpAuth {
-              basic_auth = {
-                username = cfg.httpAuth.username;
-                password_file = cfg.httpAuth.passwordFile;
-              };
-            }
-          )
-        ];
+          write_relabel_configs =
+            lib.optionals (remoteWrite.excludedMetricNames != [ ]) [
+              {
+                source_labels = [ "__name__" ];
+                regex = lib.concatStringsSep "|" remoteWrite.excludedMetricNames;
+                action = "drop";
+              }
+            ]
+            ++ [
+              {
+                source_labels = [ "__address__" ];
+                target_label = "source_host";
+                replacement = config.networking.hostName;
+              }
+            ];
+        }
+        // lib.optionalAttrs hasHttpAuth {
+          basic_auth = {
+            username = cfg.httpAuth.username;
+            password_file = cfg.httpAuth.passwordFile;
+          };
+        }
+      )
+    ];
 
     # Add VictoriaMetrics as Grafana datasource
     # VictoriaMetrics is 100% compatible with Prometheus datasource type
-    sys.services.grafana.provision.deleteDatasources =
-      lib.mkIf (cfg.grafanaDatasource.enable && config.sys.services.grafana.enable or false)
-        [
-          {
-            inherit (cfg.grafanaDatasource) name;
-            orgId = 1;
-          }
-        ];
+    sys.services.grafana.provision.deleteDatasources = lib.mkIf (datasource.enable && grafanaEnabled) [
+      {
+        inherit (datasource) name;
+        orgId = 1;
+      }
+    ];
 
-    sys.services.grafana.provision.datasources =
-      lib.mkIf (cfg.grafanaDatasource.enable && config.sys.services.grafana.enable or false)
-        [
-          (
-            {
-              inherit (cfg.grafanaDatasource) name isDefault;
-              type = "prometheus"; # VictoriaMetrics is PromQL-compatible
-              access = "proxy";
-              url = "http://${cfg.localAddress}:${toString cfg.port}";
-              editable = false;
-              jsonData = {
-                # VictoriaMetrics supports Prometheus-compatible API
-                httpMethod = "POST";
-                # Enable range queries for better performance
-                manageAlerts = false;
-              };
-            }
-            // lib.optionalAttrs hasHttpAuth {
-              basicAuth = true;
-              basicAuthUser = cfg.httpAuth.username;
-              secureJsonData.basicAuthPassword = "$__file{${cfg.httpAuth.passwordFile}}";
-            }
-            // lib.optionalAttrs (cfg.grafanaDatasource.uid != null) {
-              inherit (cfg.grafanaDatasource) uid;
-            }
-          )
-        ];
+    sys.services.grafana.provision.datasources = lib.mkIf (datasource.enable && grafanaEnabled) [
+      (
+        {
+          inherit (datasource) name isDefault;
+          type = "prometheus"; # VictoriaMetrics is PromQL-compatible
+          access = "proxy";
+          url = "http://${cfg.localAddress}:${toString cfg.port}";
+          editable = false;
+          jsonData = {
+            # VictoriaMetrics supports Prometheus-compatible API
+            httpMethod = "POST";
+            # Enable range queries for better performance
+            manageAlerts = false;
+          };
+        }
+        // lib.optionalAttrs hasHttpAuth {
+          basicAuth = true;
+          basicAuthUser = cfg.httpAuth.username;
+          secureJsonData.basicAuthPassword = "$__file{${cfg.httpAuth.passwordFile}}";
+        }
+        // lib.optionalAttrs (datasource.uid != null) {
+          inherit (datasource) uid;
+        }
+      )
+    ];
 
     # Open firewall if requested
     networking.firewall.allowedTCPPorts = lib.mkIf cfg.openFirewall [ cfg.port ];
 
     users = {
       users = {
-        prometheus.extraGroups = lib.mkIf (hasHttpAuth && (config.services.prometheus.enable or false)) (
+        prometheus.extraGroups = lib.mkIf (hasHttpAuth && prometheusEnabled) (
           lib.mkAfter [ credentialGroup ]
         );
 
-        grafana.extraGroups = lib.mkIf (hasHttpAuth && (config.sys.services.grafana.enable or false)) (
-          lib.mkAfter [ credentialGroup ]
-        );
+        grafana.extraGroups = lib.mkIf (hasHttpAuth && grafanaEnabled) (lib.mkAfter [ credentialGroup ]);
       };
 
       groups.${credentialGroup} = lib.mkIf hasHttpAuth { };
@@ -314,12 +310,12 @@ in
         requires = [ "sops-install-secrets.service" ];
       };
 
-      prometheus = lib.mkIf (hasHttpAuth && (config.services.prometheus.enable or false)) {
+      prometheus = lib.mkIf (hasHttpAuth && prometheusEnabled) {
         after = [ "sops-install-secrets.service" ];
         requires = [ "sops-install-secrets.service" ];
       };
 
-      grafana = lib.mkIf (hasHttpAuth && (config.sys.services.grafana.enable or false)) {
+      grafana = lib.mkIf (hasHttpAuth && grafanaEnabled) {
         after = [ "sops-install-secrets.service" ];
         requires = [ "sops-install-secrets.service" ];
       };
