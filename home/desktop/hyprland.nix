@@ -7,6 +7,7 @@
 }:
 let
   cfg = config.hm.desktop.hyprland;
+  hyprPkgs = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system};
 in
 {
   options.hm.desktop.hyprland = {
@@ -28,7 +29,7 @@ in
   config = lib.mkIf cfg.enable {
     wayland.windowManager.hyprland = {
       enable = lib.mkDefault true;
-      package = lib.mkDefault inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
+      package = lib.mkDefault hyprPkgs.hyprland;
 
       settings = lib.mkMerge [
         {
@@ -59,14 +60,14 @@ in
       ];
     };
 
-    home.packages = [
-      pkgs.grimblast
-      pkgs.waybar
-      pkgs.hyprpaper
-      pkgs.hypridle
-      pkgs.hyprlock
-      pkgs.foot
-      pkgs.wofi
+    home.packages = with pkgs; [
+      grimblast
+      waybar
+      hyprpaper
+      hypridle
+      hyprlock
+      foot
+      wofi
     ];
 
     xdg.mimeApps = {
