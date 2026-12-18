@@ -101,9 +101,7 @@
       enableCache = false;
       killUnconfinedConfinables = lib.mkDefault true;
 
-      packages = [
-        pkgs.apparmor-profiles
-      ];
+      packages = with pkgs; [ apparmor-profiles ];
     };
 
     pam.loginLimits = [
