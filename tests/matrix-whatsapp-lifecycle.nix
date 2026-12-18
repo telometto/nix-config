@@ -1,7 +1,6 @@
 # Public synthetic systemd transaction test. No SOPS input or WhatsApp login.
 { pkgs }:
 let
-  inherit (pkgs) lib;
   realBridge = pkgs.mautrix-whatsapp.override { withGoolm = true; };
   fixtureBridge = pkgs.writeShellScriptBin "mautrix-whatsapp" ''
     set -euo pipefail
@@ -148,9 +147,9 @@ pkgs.testers.runNixOSTest {
             exec ${pkgs.coreutils}/bin/sleep infinity
           '';
         };
-        mautrix-whatsapp.path = lib.mkForce [ pkgs.coreutils ];
+        mautrix-whatsapp.path = with pkgs; lib.mkForce [ coreutils ];
       };
-      environment.systemPackages = [ pkgs.postgresql_17 ];
+      environment.systemPackages = with pkgs; [ postgresql_17 ];
     };
   };
   testScript = ''
