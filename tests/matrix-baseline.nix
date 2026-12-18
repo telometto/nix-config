@@ -7,6 +7,8 @@
 let
   inherit (pkgs) lib;
   vmCfg = matrix.config;
+  masCfg = vmCfg.sys.services.matrix-authentication-service;
+  vmServices = vmCfg.systemd.services;
   hostCfg = blizzard.config;
   traefikLib = import ../lib/traefik.nix { inherit lib; };
   inherit (traefikLib) matrixRoutes;
@@ -59,11 +61,14 @@ let
   );
   expectedFirewallRule = "${pkgs.iptables}/bin/iptables -A nixos-fw -i ${networkDefaults.guestInterface} -p tcp --dport ${toString matrixRegistry.port} -s ${matrixGateway} -j nixos-fw-accept";
   nginxConfig = vmCfg.environment.etc."nginx/nginx.conf".source;
-  synapseService = vmCfg.systemd.services."matrix-synapse";
-  synapseSecretService = vmCfg.systemd.services."matrix-synapse-secret";
-  masService = vmCfg.systemd.services."matrix-authentication-service";
-  masSecretService = vmCfg.systemd.services."mas-secret";
-  masDbInitService = vmCfg.systemd.services."mas-db-init";
+  synapseService = vmServices."matrix-synapse";
+  synapseSecretService = vmServices."matrix-synapse-secret";
+  masService = vmServices."matrix-authentication-service";
+  masSecretService = vmServices."mas-secret";
+  masDbInitService = vmServices."mas-db-init";
+  masUnit = masService.serviceConfig;
+  masSecretUnit = masSecretService.serviceConfig;
+  synapseSecretUnit = synapseSecretService.serviceConfig;
   alternateMasService =
     alternateRuntimeConfig.config.systemd.services."matrix-authentication-service";
   alternateMasSecretService = alternateRuntimeConfig.config.systemd.services."mas-secret";
@@ -133,9 +138,9 @@ assert lib.all (listener: listener.bind_addresses == [ "127.0.0.1" ]) synapseLis
 assert masBaseConfig.http.trusted_proxies == [ "127.0.0.1/32" ];
 assert masWebListener != null;
 assert masInternalListener != null;
-assert vmCfg.sys.services.matrix-authentication-service.openFirewall == false;
-assert vmCfg.sys.services.matrix-authentication-service.bindAddress == "127.0.0.1";
-assert vmCfg.sys.services.matrix-authentication-service.trustedProxies == [ "127.0.0.1/32" ];
+assert masCfg.openFirewall == false;
+assert masCfg.bindAddress == "127.0.0.1";
+assert masCfg.trustedProxies == [ "127.0.0.1/32" ];
 assert vmCfg.sys.services.matrix-synapse.bindAddress == "127.0.0.1";
 assert lib.all (route: route.matches != [ ]) matrixRoutes.routeContracts;
 assert
@@ -163,29 +168,28 @@ assert lib.hasInfix smtpSecret.path masSecretService.script;
 assert hasHelperHardening synapseSecretService;
 assert hasHelperHardening masSecretService;
 assert hasHelperHardening masDbInitService;
-assert lib.elem synapseRegistrationSecret.path synapseSecretService.serviceConfig.ReadOnlyPaths;
-assert lib.elem synapseDelegationSecret.path synapseSecretService.serviceConfig.ReadOnlyPaths;
-assert synapseSecretService.serviceConfig.ReadWritePaths == [ "/run/matrix-synapse-secret" ];
-assert lib.elem "/etc/matrix-authentication-service/config.json"
-  masSecretService.serviceConfig.ReadOnlyPaths;
-assert lib.elem smtpSecret.path masSecretService.serviceConfig.ReadOnlyPaths;
-assert masSecretService.serviceConfig.ReadWritePaths == [ "/run/mas-secret" ];
-assert masService.serviceConfig.AmbientCapabilities == "";
-assert masService.serviceConfig.CapabilityBoundingSet == "";
-assert masService.serviceConfig.NoNewPrivileges;
-assert masService.serviceConfig.PrivateDevices;
-assert masService.serviceConfig.PrivateTmp;
-assert masService.serviceConfig.ProtectSystem == "strict";
-assert masService.serviceConfig.ProtectHome;
-assert masService.serviceConfig.ReadWritePaths == [ "/var/lib/mas" ];
+assert lib.elem synapseRegistrationSecret.path synapseSecretUnit.ReadOnlyPaths;
+assert lib.elem synapseDelegationSecret.path synapseSecretUnit.ReadOnlyPaths;
+assert synapseSecretUnit.ReadWritePaths == [ "/run/matrix-synapse-secret" ];
+assert lib.elem "/etc/matrix-authentication-service/config.json" masSecretUnit.ReadOnlyPaths;
+assert lib.elem smtpSecret.path masSecretUnit.ReadOnlyPaths;
+assert masSecretUnit.ReadWritePaths == [ "/run/mas-secret" ];
+assert masUnit.AmbientCapabilities == "";
+assert masUnit.CapabilityBoundingSet == "";
+assert masUnit.NoNewPrivileges;
+assert masUnit.PrivateDevices;
+assert masUnit.PrivateTmp;
+assert masUnit.ProtectSystem == "strict";
+assert masUnit.ProtectHome;
+assert masUnit.ReadWritePaths == [ "/var/lib/mas" ];
 assert
-  masService.serviceConfig.RestrictAddressFamilies == [
+  masUnit.RestrictAddressFamilies == [
     "AF_UNIX"
     "AF_INET"
     "AF_INET6"
   ];
-assert masService.serviceConfig.SystemCallArchitectures == "native";
-assert lib.elem "/run/mas-secret" masService.serviceConfig.ReadOnlyPaths;
+assert masUnit.SystemCallArchitectures == "native";
+assert lib.elem "/run/mas-secret" masUnit.ReadOnlyPaths;
 assert masWebListener.binds == [ { address = "127.0.0.1:8081"; } ];
 assert
   masInternalListener.binds == [
@@ -194,11 +198,8 @@ assert
       port = 8082;
     }
   ];
-assert
-  vmCfg.sys.services.matrix-authentication-service.settings.account.password_registration_enabled
-  == false;
-assert
-  vmCfg.sys.services.matrix-authentication-service.settings.account.password_recovery_enabled == true;
+assert masCfg.settings.account.password_registration_enabled == false;
+assert masCfg.settings.account.password_recovery_enabled == true;
 assert vmCfg.services.matrix-synapse.settings.enable_registration == false;
 assert !(builtins.hasAttr "/_synapse/client/rendezvous" nginxLocations);
 assert lib.hasInfix "add_header Access-Control-Allow-Origin *"
@@ -224,11 +225,11 @@ assert lib.elem "sops-install-secrets.service" masSecretService.requires;
 pkgs.runCommand "matrix-baseline-tests"
   {
     inherit nginxConfig routeProbeCommands wellKnownProbeCommands;
-    nativeBuildInputs = [
-      pkgs.curl
-      pkgs.gnugrep
-      pkgs.nginx
-      pkgs.python3
+    nativeBuildInputs = with pkgs; [
+      curl
+      gnugrep
+      nginx
+      python3
     ];
   }
   ''
