@@ -1,4 +1,9 @@
-{ lib, pkgs, ... }:
+{
+  lib,
+  config,
+  pkgs,
+  ...
+}:
 let
   base = with pkgs; [
     bash-completion
@@ -17,15 +22,17 @@ let
     jq
   ];
 
-  networking = with pkgs; [
-    cloudflared
-    realmd
-    nettools
-    wget
-    wireguard-tools
-    bridge-utils
-    nixos-firewall-tool
-  ];
+  networking =
+    with pkgs;
+    lib.optional (config.networking.hostName != "kaizer") cloudflared
+    ++ [
+      realmd
+      nettools
+      wget
+      wireguard-tools
+      bridge-utils
+      nixos-firewall-tool
+    ];
 
   system = with pkgs; [
     lm_sensors
