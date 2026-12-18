@@ -6,6 +6,7 @@
 }:
 let
   cfg = config.sys.services.grafana;
+  prometheus = config.sys.services.prometheus or { };
   prometheusPlugin = pkgs.callPackage ../../packages/grafana-prometheus { };
   traefikLib = import ../../lib/traefik.nix { inherit lib; };
   hasDefaultDatasource = lib.any (
@@ -227,7 +228,7 @@ in
         datasources.settings = {
           apiVersion = 1;
           deleteDatasources =
-            lib.optionals (config.sys.services.prometheus.enable or false) [
+            lib.optionals (prometheus.enable or false) [
               {
                 name = "Prometheus";
                 orgId = 1;
@@ -235,12 +236,12 @@ in
             ]
             ++ cfg.provision.deleteDatasources;
           datasources =
-            lib.optionals (config.sys.services.prometheus.enable or false) [
+            lib.optionals (prometheus.enable or false) [
               {
                 name = "Prometheus";
                 uid = "prometheus";
                 type = "prometheus";
-                url = "http://${config.sys.services.prometheus.listenAddress}:${toString config.sys.services.prometheus.port}";
+                url = "http://${prometheus.listenAddress}:${toString prometheus.port}";
                 isDefault = !hasDefaultDatasource;
                 editable = false;
               }
