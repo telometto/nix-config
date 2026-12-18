@@ -14,8 +14,8 @@ let
   ports = consts.ports.secondary.immichMachineLearning;
 
   defaultImage =
-    images."immich-${pkgs.immich.version}-${cfg.acceleration}"
-      or (throw "No reviewed Immich ML digest for ${pkgs.immich.version}/${cfg.acceleration}; add a manifest pin or set a digest-qualified image override.");
+    images."immich-${cfg.serverVersion}-${cfg.acceleration}"
+      or (throw "No reviewed Immich ML digest for ${cfg.serverVersion}/${cfg.acceleration}; add a manifest pin or set a digest-qualified image override.");
 in
 {
   options.services.immich-machine-learning-container = {
@@ -39,10 +39,16 @@ in
       description = "Path for persistent Immich machine-learning model cache.";
     };
 
+    serverVersion = lib.mkOption {
+      type = lib.types.str;
+      default = pkgs.immich.version;
+      description = "Immich server version used to select the matching machine-learning image.";
+    };
+
     image = lib.mkOption {
       type = lib.types.nullOr pinnedImage;
       default = null;
-      description = "Container image to use. Defaults to a reviewed digest for the current nixpkgs Immich version and acceleration backend. Overrides must be fully qualified and digest qualified.";
+      description = "Container image to use. Defaults to a reviewed digest for the server version and acceleration backend. Overrides must be fully qualified and digest qualified.";
     };
 
     acceleration = lib.mkOption {
