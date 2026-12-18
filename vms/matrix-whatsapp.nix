@@ -6,7 +6,10 @@
   ...
 }:
 let
-  matrixWhatsappEnabled = config.services.mautrix-whatsapp.enable;
+  whatsapp = config.services.mautrix-whatsapp;
+  psql = "${config.services.postgresql.package}/bin/psql";
+  inherit (config.sops) placeholder;
+  matrixWhatsappEnabled = whatsapp.enable;
   matrixWhatsappDataDir = "/var/lib/mautrix-whatsapp";
   matrixWhatsappRegistrationGroup = "matrix-whatsapp-registration";
   matrixWhatsappRegistrationDirectory = "/run/matrix-whatsapp-registration";
@@ -32,9 +35,9 @@ let
     "fe80::/10"
   ];
   matrixWhatsappSettingsFormat = pkgs.formats.json { };
-  matrixWhatsappSettings = config.services.mautrix-whatsapp.settings // {
-    bridge = config.services.mautrix-whatsapp.settings.bridge // {
-      permissions = lib.removeAttrs config.services.mautrix-whatsapp.settings.bridge.permissions [ "*" ];
+  matrixWhatsappSettings = whatsapp.settings // {
+    bridge = whatsapp.settings.bridge // {
+      permissions = lib.removeAttrs whatsapp.settings.bridge.permissions [ "*" ];
     };
   };
   matrixWhatsappSettingsUnsubstituted = matrixWhatsappSettingsFormat.generate "mautrix-whatsapp-config-unsubstituted.json" matrixWhatsappSettings;
@@ -68,15 +71,15 @@ in
 {
   assertions = lib.optionals matrixWhatsappEnabled [
     {
-      assertion = config.services.mautrix-whatsapp.settings.appservice.hostname == "127.0.0.1";
+      assertion = whatsapp.settings.appservice.hostname == "127.0.0.1";
       message = "Mautrix-WhatsApp must bind its appservice listener to the Matrix VM loopback address";
     }
     {
-      assertion = config.services.mautrix-whatsapp.settings.appservice.port == 29318;
+      assertion = whatsapp.settings.appservice.port == 29318;
       message = "Mautrix-WhatsApp must use the reserved loopback appservice port 29318";
     }
     {
-      assertion = !(config.services.mautrix-whatsapp.settings.appservice ? public_address);
+      assertion = !(whatsapp.settings.appservice ? public_address);
       message = "Mautrix-WhatsApp must not publish an appservice public_address";
     }
   ];
@@ -145,25 +148,15 @@ in
         group = "mautrix-whatsapp";
         mode = "0400";
         content = ''
-          MAUTRIX_WHATSAPP_APPSERVICE_AS_TOKEN=${
-            config.sops.placeholder."matrix-whatsapp/appservice_as_token"
-          }
-          MAUTRIX_WHATSAPP_APPSERVICE_HS_TOKEN=${
-            config.sops.placeholder."matrix-whatsapp/appservice_hs_token"
-          }
+          MAUTRIX_WHATSAPP_APPSERVICE_AS_TOKEN=${placeholder."matrix-whatsapp/appservice_as_token"}
+          MAUTRIX_WHATSAPP_APPSERVICE_HS_TOKEN=${placeholder."matrix-whatsapp/appservice_hs_token"}
           MAUTRIX_WHATSAPP_PROVISIONING_SHARED_SECRET=${
-            config.sops.placeholder."matrix-whatsapp/provisioning_shared_secret"
+            placeholder."matrix-whatsapp/provisioning_shared_secret"
           }
-          MAUTRIX_WHATSAPP_ENCRYPTION_PICKLE_KEY=${
-            config.sops.placeholder."matrix-whatsapp/encryption_pickle_key"
-          }
-          MAUTRIX_WHATSAPP_PUBLIC_MEDIA_SIGNING_KEY=${
-            config.sops.placeholder."matrix-whatsapp/public_media_signing_key"
-          }
-          MAUTRIX_WHATSAPP_DIRECT_MEDIA_SERVER_KEY=${
-            config.sops.placeholder."matrix-whatsapp/direct_media_server_key"
-          }
-          PGPASSWORD=${config.sops.placeholder."matrix-whatsapp/database_password"}
+          MAUTRIX_WHATSAPP_ENCRYPTION_PICKLE_KEY=${placeholder."matrix-whatsapp/encryption_pickle_key"}
+          MAUTRIX_WHATSAPP_PUBLIC_MEDIA_SIGNING_KEY=${placeholder."matrix-whatsapp/public_media_signing_key"}
+          MAUTRIX_WHATSAPP_DIRECT_MEDIA_SERVER_KEY=${placeholder."matrix-whatsapp/direct_media_server_key"}
+          PGPASSWORD=${placeholder."matrix-whatsapp/database_password"}
         '';
       };
     };
@@ -305,7 +298,7 @@ in
         ];
         restartTriggers = [
           matrixWhatsappSettingsUnsubstituted
-          config.services.mautrix-whatsapp.package
+          whatsapp.package
         ];
         serviceConfig = {
           Type = "oneshot";
@@ -339,7 +332,7 @@ in
           set -euo pipefail
           bridgeDatabasePassword="$(${pkgs.coreutils}/bin/cat ${lib.escapeShellArg matrixWhatsappDatabasePasswordPath})"
           test -n "$bridgeDatabasePassword"
-          roleExists="$(${config.services.postgresql.package}/bin/psql \
+          roleExists="$(${psql} \
             --no-psqlrc \
             --set=ON_ERROR_STOP=1 \
             --tuples-only \
@@ -347,13 +340,13 @@ in
             -c \
             "SELECT 1 FROM pg_roles WHERE rolname='mautrix-whatsapp'")"
           if [ "$roleExists" != "1" ]; then
-            ${config.services.postgresql.package}/bin/psql \
+            ${psql} \
               --no-psqlrc \
               --set=ON_ERROR_STOP=1 \
               -c \
               'CREATE ROLE "mautrix-whatsapp" WITH LOGIN'
           fi
-          databaseExists="$(${config.services.postgresql.package}/bin/psql \
+          databaseExists="$(${psql} \
             --no-psqlrc \
             --set=ON_ERROR_STOP=1 \
             --tuples-only \
@@ -361,14 +354,14 @@ in
             -c \
             "SELECT 1 FROM pg_database WHERE datname='mautrix-whatsapp'")"
           if [ "$databaseExists" != "1" ]; then
-            ${config.services.postgresql.package}/bin/psql \
+            ${psql} \
               --no-psqlrc \
               --set=ON_ERROR_STOP=1 \
               -c \
               "CREATE DATABASE \"mautrix-whatsapp\" WITH OWNER \"mautrix-whatsapp\" TEMPLATE template0 LC_COLLATE = 'C' LC_CTYPE = 'C'"
           fi
           BRIDGE_DATABASE_PASSWORD="$bridgeDatabasePassword" \
-          ${config.services.postgresql.package}/bin/psql \
+          ${psql} \
               --no-psqlrc \
               --set=ON_ERROR_STOP=1 <<'EOF'
           \getenv bridge_password BRIDGE_DATABASE_PASSWORD
@@ -393,10 +386,10 @@ in
           "mautrix-whatsapp.service"
         ];
         partOf = [ matrixWhatsappStackTarget ];
-        path = [
-          pkgs.envsubst
-          pkgs.yq
-          pkgs.coreutils
+        path = with pkgs; [
+          envsubst
+          yq
+          coreutils
         ];
         serviceConfig = secretGeneratorHardening // {
           Type = "oneshot";
@@ -456,7 +449,7 @@ in
             -o "$generationDirectory/config.rendered.yaml" \
             -i ${lib.escapeShellArg matrixWhatsappSettingsUnsubstituted}
 
-          ${config.services.mautrix-whatsapp.package}/bin/mautrix-whatsapp \
+          ${whatsapp.package}/bin/mautrix-whatsapp \
             --generate-registration \
             --config="$generationDirectory/config.rendered.yaml" \
             --registration="$generationDirectory/whatsapp-registration.yaml"
@@ -511,9 +504,9 @@ in
         wantedBy = lib.mkForce [ ];
         # The locked mautrix module supplies ffmpeg-headless; LottieConverter
         # is added for animated sticker conversion.
-        path = [
-          pkgs.ffmpeg-headless
-          pkgs.lottieconverter
+        path = with pkgs; [
+          ffmpeg-headless
+          lottieconverter
         ];
         # The upstream preStart can generate a registration after Synapse has
         # already started. This gate owns registration generation instead and
@@ -532,7 +525,7 @@ in
           CPUWeight = 50;
           TasksMax = 256;
           ExecStart = lib.mkForce ''
-            ${config.services.mautrix-whatsapp.package}/bin/mautrix-whatsapp \
+            ${whatsapp.package}/bin/mautrix-whatsapp \
               --config=${lib.escapeShellArg matrixWhatsappSettingsFile} \
               --registration=${lib.escapeShellArg matrixWhatsappRegistrationFile}
           '';
