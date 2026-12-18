@@ -26,9 +26,12 @@ let
     };
   off = (make false).config;
   on = (make true).config;
-  settings = builtins.fromJSON (
-    builtins.unsafeDiscardStringContext on.environment.etc."k3s-actual-pilot/config.json".text
-  );
+  pilotRules = on.sys.virtualisation.actualPilot.firewallRules;
+  pilotConfig = on.environment.etc."k3s-actual-pilot/config.json";
+  bootstrapService = on.systemd.services.actual-pilot-bootstrap;
+  firewallService = on.systemd.services.actual-pilot-firewall;
+  k3sService = on.systemd.services.k3s;
+  settings = builtins.fromJSON (builtins.unsafeDiscardStringContext pilotConfig.text);
 in
 assert !off.services.k3s.enable;
 assert !(off.systemd.services ? actual-pilot-bootstrap);
@@ -68,22 +71,21 @@ assert on.services.traefik.enable == off.services.traefik.enable;
 assert
   on.systemd.services."microvm@production-probe".serviceConfig
   == off.systemd.services."microvm@production-probe".serviceConfig;
-assert
-  on.systemd.services.actual-pilot-bootstrap.environment.KUBECONFIG == settings."write-kubeconfig";
-assert on.systemd.services.actual-pilot-bootstrap.serviceConfig.TimeoutStartSec != "infinity";
-assert lib.elem "actual-pilot-firewall.service" on.systemd.services.k3s.requires;
-assert lib.elem "actual-pilot-firewall.service" on.systemd.services.k3s.after;
-assert lib.elem "firewall.service" on.systemd.services.actual-pilot-firewall.after;
-assert lib.hasInfix "actual_pilot_preflight.py" on.systemd.services.k3s.preStart;
-assert on.systemd.services.k3s.unitConfig.RequiresMountsFor == [ "/flash/enc/vms" ];
-assert lib.hasInfix "priority -90" on.sys.virtualisation.actualPilot.firewallRules;
-assert lib.hasInfix "fib daddr type local" on.sys.virtualisation.actualPilot.firewallRules;
-assert !(on.systemd.services.actual-pilot-firewall.serviceConfig ? ExecStop);
+assert bootstrapService.environment.KUBECONFIG == settings."write-kubeconfig";
+assert bootstrapService.serviceConfig.TimeoutStartSec != "infinity";
+assert lib.elem "actual-pilot-firewall.service" k3sService.requires;
+assert lib.elem "actual-pilot-firewall.service" k3sService.after;
+assert lib.elem "firewall.service" firewallService.after;
+assert lib.hasInfix "actual_pilot_preflight.py" k3sService.preStart;
+assert k3sService.unitConfig.RequiresMountsFor == [ "/flash/enc/vms" ];
+assert lib.hasInfix "priority -90" pilotRules;
+assert lib.hasInfix "fib daddr type local" pilotRules;
+assert !(firewallService.serviceConfig ? ExecStop);
 {
   passed = true;
   checks = 41;
-  configFile = on.environment.etc."k3s-actual-pilot/config.json".source;
-  bootstrap = on.systemd.services.actual-pilot-bootstrap.serviceConfig.ExecStart;
-  k3sExecStart = on.systemd.services.k3s.serviceConfig.ExecStart;
-  firewallRules = pkgs.writeText "actual-pilot-control-test.nft" on.sys.virtualisation.actualPilot.firewallRules;
+  configFile = pilotConfig.source;
+  bootstrap = bootstrapService.serviceConfig.ExecStart;
+  k3sExecStart = k3sService.serviceConfig.ExecStart;
+  firewallRules = pkgs.writeText "actual-pilot-control-test.nft" pilotRules;
 }

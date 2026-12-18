@@ -135,9 +135,9 @@ let
     !(trySetting role name value).success;
   desktop = make "desktop" { };
   extra = make "desktop" {
-    environment.systemPackages = [ pkgs.hello ];
+    environment.systemPackages = with pkgs; [ hello ];
     sys = {
-      boot.plymouth.themePackages = [ pkgs.hello ];
+      boot.plymouth.themePackages = with pkgs; [ hello ];
       overlays = {
         custom = [ (_final: _prev: { }) ];
         fromInputs.nixpkgs-unstable = [ "role-defaults-fixture" ];

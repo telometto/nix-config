@@ -6,6 +6,8 @@
 }:
 let
   cfg = config.sys.services.matrix-synapse;
+  localDatabase = cfg.database.createLocally;
+  psql = "${config.services.postgresql.package}/bin/psql";
   traefikLib = import ../../lib/traefik.nix { inherit lib; };
 in
 {
@@ -172,7 +174,7 @@ in
 
   config = lib.mkIf cfg.enable {
     services = {
-      postgresql = lib.mkIf cfg.database.createLocally {
+      postgresql = lib.mkIf localDatabase {
         enable = true;
 
         initialScript = pkgs.writeText "synapse-init.sql" ''
@@ -240,7 +242,7 @@ in
             # Allow VMs to override this when they handle well-known via Nginx
             serve_server_wellknown = lib.mkDefault true;
           }
-          (lib.optionalAttrs cfg.database.createLocally {
+          (lib.optionalAttrs localDatabase {
             database = {
               name = "psycopg2";
               args = {
@@ -311,7 +313,7 @@ in
           };
         };
 
-        matrix-synapse-vacuum = lib.mkIf (cfg.vacuumTimer.enable && cfg.database.createLocally) {
+        matrix-synapse-vacuum = lib.mkIf (cfg.vacuumTimer.enable && localDatabase) {
           description = "Run VACUUM ANALYZE on the Synapse DB periodically";
           wantedBy = [ "timers.target" ];
           timerConfig = {
@@ -321,7 +323,7 @@ in
           };
         };
 
-        matrix-synapse-db-size = lib.mkIf (cfg.dbSizeLogger.enable && cfg.database.createLocally) {
+        matrix-synapse-db-size = lib.mkIf (cfg.dbSizeLogger.enable && localDatabase) {
           description = "Log Synapse DB size to the journal periodically";
           wantedBy = [ "timers.target" ];
           timerConfig = {
@@ -352,7 +354,7 @@ in
           '';
         };
 
-        matrix-synapse-vacuum = lib.mkIf (cfg.vacuumTimer.enable && cfg.database.createLocally) {
+        matrix-synapse-vacuum = lib.mkIf (cfg.vacuumTimer.enable && localDatabase) {
           description = "VACUUM ANALYZE the Synapse PostgreSQL database";
           after = [
             "matrix-synapse.service"
@@ -364,7 +366,7 @@ in
             User = "matrix-synapse";
           };
           script = ''
-            ${config.services.postgresql.package}/bin/psql \
+            ${psql} \
               --no-psqlrc \
               --set=ON_ERROR_STOP=1 \
               -h /run/postgresql \
@@ -373,7 +375,7 @@ in
           '';
         };
 
-        matrix-synapse-db-size = lib.mkIf (cfg.dbSizeLogger.enable && cfg.database.createLocally) {
+        matrix-synapse-db-size = lib.mkIf (cfg.dbSizeLogger.enable && localDatabase) {
           description = "Log Synapse PostgreSQL database size to the journal";
           after = [ "postgresql.service" ];
           requires = [ "postgresql.service" ];
@@ -382,7 +384,7 @@ in
             User = "matrix-synapse";
           };
           script = ''
-            ${config.services.postgresql.package}/bin/psql \
+            ${psql} \
               --no-psqlrc \
               --set=ON_ERROR_STOP=1 \
               -h /run/postgresql \
@@ -392,7 +394,7 @@ in
           '';
         };
 
-        matrix-synapse-pg-tuning = lib.mkIf cfg.database.createLocally {
+        matrix-synapse-pg-tuning = lib.mkIf localDatabase {
           description = "Apply per-table autovacuum settings for Synapse hot tables";
           wantedBy = [ "multi-user.target" ];
           after = [
@@ -406,7 +408,7 @@ in
             User = "matrix-synapse";
           };
           script = ''
-            ${config.services.postgresql.package}/bin/psql \
+            ${psql} \
               --no-psqlrc \
               --set=ON_ERROR_STOP=1 \
               -h /run/postgresql \
@@ -435,15 +437,15 @@ in
         message = "sys.services.matrix-synapse.extraConfigFiles must contain at least one secrets file when authDelegation is enabled";
       }
       {
-        assertion = !cfg.autoCompressor.enable || cfg.database.createLocally;
+        assertion = !cfg.autoCompressor.enable || localDatabase;
         message = "sys.services.matrix-synapse.autoCompressor requires database.createLocally = true (local PostgreSQL)";
       }
       {
-        assertion = !cfg.vacuumTimer.enable || cfg.database.createLocally;
+        assertion = !cfg.vacuumTimer.enable || localDatabase;
         message = "sys.services.matrix-synapse.vacuumTimer requires database.createLocally = true";
       }
       {
-        assertion = !cfg.dbSizeLogger.enable || cfg.database.createLocally;
+        assertion = !cfg.dbSizeLogger.enable || localDatabase;
         message = "sys.services.matrix-synapse.dbSizeLogger requires database.createLocally = true";
       }
       (traefikLib.mkCfTunnelAssertion {

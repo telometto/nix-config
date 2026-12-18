@@ -278,7 +278,7 @@ in
         entryPoints = route.entryPoints or [ "web" ];
         middlewares = route.middlewares or defaultMiddlewares;
       };
-      genService = name: route: {
+      genService = _: route: {
         loadBalancer.servers = [ { inherit (route) url; } ];
       };
     in

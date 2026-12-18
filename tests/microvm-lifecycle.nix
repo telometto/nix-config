@@ -50,7 +50,7 @@ let
               "systemd-logind.service"
             ];
             serviceConfig.Restart = "always";
-            path = [ pkgs.coreutils ];
+            path = with pkgs; [ coreutils ];
             script = ''
               while true; do
                 printf '%s %s %s\n' "$(cat /etc/generation)" \
@@ -66,6 +66,8 @@ let
     };
   first = mkGuest "first";
   second = mkGuest "second";
+  firstSystem = first.config.system.build.toplevel;
+  secondSystem = second.config.system.build.toplevel;
   mkFlake = guest: {
     outPath = pkgs.writeTextDir "fixture" (toString guest.config.system.build.toplevel);
     nixosConfigurations.probe-vm = guest;
@@ -98,7 +100,7 @@ pkgs.testers.runNixOSTest {
   nodes.machine = { config, ... }: {
     imports = [ inputs.microvm.nixosModules.host ];
     virtualisation.memorySize = 2048;
-    environment.systemPackages = [ pkgs.python3 ];
+    environment.systemPackages = with pkgs; [ python3 ];
     microvm = {
       host.enable = true;
       vms.probe-vm = {
@@ -172,7 +174,7 @@ pkgs.testers.runNixOSTest {
         assert machine.succeed(f"stat -c '%U:%G:%a' {state}/flake").strip() == "microvm:kvm:644"
 
     with subtest("fresh installation boots the declared generation"):
-        report("first", "${first.config.system.build.toplevel}")
+        report("first", "${firstSystem}")
         current("${runner first}")
         booted("${runner first}")
         reference(source_a)
@@ -180,7 +182,7 @@ pkgs.testers.runNixOSTest {
     with subtest("existing VM advances runner and running configuration"):
         switch("second")
         current("${runner second}")
-        report("second", "${second.config.system.build.toplevel}")
+        report("second", "${secondSystem}")
         booted("${runner second}")
         reference(source_a)
 
@@ -199,27 +201,27 @@ pkgs.testers.runNixOSTest {
         machine.fail("test -e /tmp/reader-error")
         assert int(machine.succeed("cat /tmp/reader-count")) > 0
         machine.succeed(f"test -z \"$(find {state} -name '.flake.*' -print)\"")
-        report("second", "${second.config.system.build.toplevel}")
+        report("second", "${secondSystem}")
 
     with subtest("restart opt-out installs runner but retains running guest"):
         machine.succeed(f"{base}/bin/switch-to-configuration test", timeout=300)
-        before = report("first", "${first.config.system.build.toplevel}")
+        before = report("first", "${firstSystem}")
         booted("${runner first}")
         pid = machine.succeed("systemctl show microvm@probe-vm.service -p MainPID --value")
         switch("no-restart")
         assert machine.succeed("systemctl show microvm@probe-vm.service -p MainPID --value") == pid
         booted("${runner first}")
         current("${runner second}")
-        assert report("first", "${first.config.system.build.toplevel}") == before
+        assert report("first", "${firstSystem}") == before
         machine.succeed("systemctl restart microvm@probe-vm.service")
-        report("second", "${second.config.system.build.toplevel}")
+        report("second", "${secondSystem}")
         booted("${runner second}")
         # Exercise the runner-selection/restart boundary used by microvm -Ru
         # without fetching a remote flake from the network-isolated test VM.
         machine.succeed(f"ln -sTf '${runner first}' {state}/current")
         machine.succeed("systemctl restart microvm@probe-vm.service")
         current("${runner first}")
-        report("first", "${first.config.system.build.toplevel}")
+        report("first", "${firstSystem}")
         booted("${runner first}")
   '';
 }

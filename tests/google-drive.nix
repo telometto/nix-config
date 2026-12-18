@@ -38,6 +38,8 @@ let
       ];
     }).config;
   enabled = make { hm.accounts.googleDrive.enable = true; };
+  providerSecret = enabled.sops.secrets.${key};
+  sopsService = enabled.systemd.user.services.sops-nix;
   gpg = make {
     hm.accounts.googleDrive.enable = true;
     sops.gnupg.home = "/tmp/google-drive-fixture/.gnupg";
@@ -134,18 +136,17 @@ let
     && files.${sessionLink}.source == files."systemd/user/sops-nix.service".source;
   cases = {
     enabledEvaluates = lib.all (entry: entry.assertion) enabled.assertions;
-    secretKey = enabled.sops.secrets.${key}.key == key;
-    privateMode = enabled.sops.secrets.${key}.mode == "0400";
+    secretKey = providerSecret.key == key;
+    privateMode = providerSecret.mode == "0400";
     providerSearchPath =
-      enabled.sops.secrets.${key}.path
-      == "/tmp/google-drive-fixture/.local/share/accounts/providers/google.provider";
+      providerSecret.path == "/tmp/google-drive-fixture/.local/share/accounts/providers/google.provider";
     customPathAndKey =
       custom.sops.secrets."custom/google/provider".path
       == "/tmp/drive-custom-data/accounts/providers/google.provider";
     ageProviderPrecedesGraphicalSession = preSessionDependency enabled;
     ageProviderRetainsDefaultTarget =
-      lib.elem "default.target" enabled.systemd.user.services.sops-nix.Unit.Before
-      && lib.elem "default.target" enabled.systemd.user.services.sops-nix.Install.WantedBy
+      lib.elem "default.target" sopsService.Unit.Before
+      && lib.elem "default.target" sopsService.Install.WantedBy
       && builtins.hasAttr "systemd/user/default.target.wants/sops-nix.service" enabled.xdg.configFile;
     gpgProviderPrecedesGraphicalSession =
       lib.all (entry: entry.assertion) gpg.assertions && preSessionDependency gpg;

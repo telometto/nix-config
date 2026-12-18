@@ -1,11 +1,11 @@
 { pkgs, ... }:
 {
-  environment.systemPackages = [
-    pkgs.btrfs-progs
-    pkgs.baobab
-    pkgs.proton-vpn
-    pkgs.deja-dup
-    pkgs.peazip
-    pkgs.mat2
+  environment.systemPackages = with pkgs; [
+    btrfs-progs
+    baobab
+    proton-vpn
+    deja-dup
+    peazip
+    mat2
   ];
 }

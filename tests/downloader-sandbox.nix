@@ -5,8 +5,9 @@
 }:
 let
   inherit (pkgs) lib;
+  inherit (pkgs.stdenv.hostPlatform) system;
   fixturePkgs = import pkgs.path {
-    system = pkgs.stdenv.hostPlatform.system;
+    inherit system;
     # The actual SABnzbd guest already permits its redistributable unrar.
     config.allowUnfreePredicate = pkg: lib.getName pkg == "unrar";
   };
@@ -14,7 +15,7 @@ let
     enabled:
     (import (pkgs.path + "/nixos/lib/eval-config.nix") {
       pkgs = fixturePkgs;
-      system = pkgs.stdenv.hostPlatform.system;
+      inherit system;
       specialArgs.consts = import ../lib/constants.nix;
       modules = [
         ../modules/services/qbittorrent.nix
@@ -44,6 +45,8 @@ let
     && unit.RestrictNamespaces
     && unit.RestrictSUIDSGID;
   units = name: cfg.systemd.services.${name}.serviceConfig;
+  qbittorrentUnit = qbittorrentVm.config.systemd.services.qbittorrent.serviceConfig;
+  sabnzbdUnit = sabnzbdVm.config.systemd.services.sabnzbd.serviceConfig;
   cases = {
     bothCustomUnitsHardened = lib.all (name: hardened (units name)) [
       "qbittorrent"
@@ -88,11 +91,11 @@ let
     suppliedGuestContract =
       qbittorrentVm == null
       || (
-        hardened qbittorrentVm.config.systemd.services.qbittorrent.serviceConfig
-        && hardened sabnzbdVm.config.systemd.services.sabnzbd.serviceConfig
-        && qbittorrentVm.config.systemd.services.qbittorrent.serviceConfig.Group == "users"
-        && lib.elem "/data" qbittorrentVm.config.systemd.services.qbittorrent.serviceConfig.ReadWritePaths
-        && lib.elem "/data" sabnzbdVm.config.systemd.services.sabnzbd.serviceConfig.ReadWritePaths
+        hardened qbittorrentUnit
+        && hardened sabnzbdUnit
+        && qbittorrentUnit.Group == "users"
+        && lib.elem "/data" qbittorrentUnit.ReadWritePaths
+        && lib.elem "/data" sabnzbdUnit.ReadWritePaths
         &&
           lib.all
             (vm: lib.all (share: share.source != "/nix/store" || share.readOnly) vm.config.microvm.shares)

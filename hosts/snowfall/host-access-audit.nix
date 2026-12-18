@@ -25,7 +25,7 @@ in
       }
     ];
     grafana = {
-      plugins = [ pkgs.grafanaPlugins.victoriametrics-logs-datasource ];
+      plugins = with pkgs.grafanaPlugins; [ victoriametrics-logs-datasource ];
       provision.datasources = [
         {
           name = "Service access logs";

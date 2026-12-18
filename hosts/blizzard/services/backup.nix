@@ -6,23 +6,26 @@
   ...
 }:
 let
-  immichReg = (import ../../../vms/vm-registry.nix { inherit consts; }).immich;
+  inherit (config.sys.secrets) borgKeyFile pushoverApiTokenFile pushoverUserKeyFile;
+  microvm = config.sys.virtualisation.microvm or { };
+  registry = import ../../../vms/vm-registry.nix { inherit consts; };
+  immichReg = registry.immich;
   immichStorage = import ../../../vms/immich-storage.nix;
   immichBackupVolumes = immichStorage.backupVolumes;
   immichVmName = "${immichReg.name}-vm";
-  immichVmEnabled = config.sys.virtualisation.microvm.instances.${immichReg.name}.enable or false;
-  microvmStateDir = config.sys.virtualisation.microvm.stateDir;
+  immichVmEnabled = microvm.instances.${immichReg.name}.enable or false;
+  microvmStateDir = microvm.stateDir;
   microvmStateDataset = lib.removePrefix "/" microvmStateDir;
   immichSnapshot = "${immichReg.name}-rsyncnet";
   immichBackupNames = map (volume: volume.name) immichBackupVolumes;
   immichBackupImages = map (volume: volume.image) immichBackupVolumes;
 
-  matrixReg = (import ../../../vms/vm-registry.nix { inherit consts; })."matrix-synapse";
+  matrixReg = registry."matrix-synapse";
   matrixStorage = import ../../../vms/matrix-storage.nix;
   matrixBackupVolumes = matrixStorage.backupVolumes;
   matrixOptionalBackupVolumes = matrixStorage.optionalBackupVolumes;
   matrixVmName = "${matrixReg.name}-vm";
-  matrixVmEnabled = config.sys.virtualisation.microvm.instances.${matrixReg.name}.enable or false;
+  matrixVmEnabled = microvm.instances.${matrixReg.name}.enable or false;
   matrixSnapshot = "${matrixReg.name}-rsyncnet";
   matrixBackupNames = map (volume: volume.name) matrixBackupVolumes;
   matrixBackupImages = map (volume: volume.image) matrixBackupVolumes;
@@ -86,7 +89,7 @@ in
         message = "Matrix backup storage contract must include the /persist volume";
       }
       {
-        assertion = matrixBackupPassphrase.path != config.sys.secrets.borgKeyFile;
+        assertion = matrixBackupPassphrase.path != borgKeyFile;
         message = "Matrix backup must use a passphrase separate from the Immich Borg backup";
       }
     ];
@@ -106,7 +109,7 @@ in
         archiveBaseName = "blizzard-immich";
         sshKeyFile = rsyncNetKey;
         knownHostsFile = rsyncNetKnownHosts;
-        passphraseFile = config.sys.secrets.borgKeyFile;
+        passphraseFile = borgKeyFile;
         # Preserve the existing Immich credential check; Matrix is stricter.
         strictPassphrasePermissions = false;
         failureUnit = if pushoverEnabled then "immich-backup-failure-notify.service" else null;
@@ -144,8 +147,8 @@ in
           --show-error \
           --max-time 30 \
           --retry 2 \
-          --form "token=<${config.sys.secrets.pushoverApiTokenFile}" \
-          --form "user=<${config.sys.secrets.pushoverUserKeyFile}" \
+          --form "token=<${pushoverApiTokenFile}" \
+          --form "user=<${pushoverUserKeyFile}" \
           --form-string "title=Immich backup failed" \
           --form-string "message=borgbackup-job-immich-rsyncnet.service failed on blizzard. Inspect its journal before the next scheduled run." \
           https://api.pushover.net/1/messages.json
@@ -159,8 +162,8 @@ in
         ProtectHome = true;
         ProtectSystem = "strict";
         ReadOnlyPaths = [
-          config.sys.secrets.pushoverApiTokenFile
-          config.sys.secrets.pushoverUserKeyFile
+          pushoverApiTokenFile
+          pushoverUserKeyFile
         ];
         RestrictAddressFamilies = [
           "AF_UNIX"
@@ -182,8 +185,8 @@ in
           --show-error \
           --max-time 30 \
           --retry 2 \
-          --form "token=<${config.sys.secrets.pushoverApiTokenFile}" \
-          --form "user=<${config.sys.secrets.pushoverUserKeyFile}" \
+          --form "token=<${pushoverApiTokenFile}" \
+          --form "user=<${pushoverUserKeyFile}" \
           --form-string "title=Matrix backup failed" \
           --form-string "message=borgbackup-job-matrix-rsyncnet.service failed on blizzard. Inspect its journal before the next scheduled run." \
           https://api.pushover.net/1/messages.json
@@ -197,8 +200,8 @@ in
         ProtectHome = true;
         ProtectSystem = "strict";
         ReadOnlyPaths = [
-          config.sys.secrets.pushoverApiTokenFile
-          config.sys.secrets.pushoverUserKeyFile
+          pushoverApiTokenFile
+          pushoverUserKeyFile
         ];
         RestrictAddressFamilies = [
           "AF_UNIX"

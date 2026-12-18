@@ -10,7 +10,7 @@
   makeWrapper,
 }:
 let
-  qt = kdePackages;
+  inherit (kdePackages) signond;
   oauth2 = stdenv.mkDerivation {
     pname = "signon-plugin-oauth2";
     version = "0.25-unstable-2023-10-15";
@@ -21,13 +21,13 @@ let
       rev = "fab698862466994a8fdc9aa335c87b4f05430ce6";
       hash = "sha256-KCBLaqQdBkb6KfVKMmFSLOiXx3rUiEmK41Bc3mi86Ls=";
     };
-    nativeBuildInputs = [
-      qt.qmake
+    nativeBuildInputs = with kdePackages; [
+      qmake
       pkg-config
     ];
-    buildInputs = [
-      qt.qtbase
-      qt.signond
+    buildInputs = with kdePackages; [
+      qtbase
+      signond
     ];
     qmakeFlags = [
       "PREFIX=${placeholder "out"}"
@@ -52,19 +52,19 @@ let
       rev = "eef943f0edf3beee8ecb85d4a9dae3656002fc24";
       hash = "sha256-L37nypdrfg3ZGZE4uGtFoJlzNbFgTVgA36zCgzvzk6E=";
     };
-    nativeBuildInputs = [
-      qt.qmake
+    nativeBuildInputs = with kdePackages; [
+      qmake
       pkg-config
-      qt.wrapQtAppsHook
+      wrapQtAppsHook
     ];
-    buildInputs = [
-      qt.qtbase
-      qt.qtwebengine
-      qt.qtdeclarative
-      qt.accounts-qt
+    buildInputs = with kdePackages; [
+      qtbase
+      qtwebengine
+      qtdeclarative
+      accounts-qt
       libnotify
       libproxy
-      qt.signond
+      signond
     ];
     qmakeFlags = [
       "src/signon-ui.pro"
@@ -89,15 +89,15 @@ let
   plugins = symlinkJoin {
     name = "signon-authentication-plugins";
     paths = [
-      "${qt.signond}/lib/signon"
+      "${signond}/lib/signon"
       "${oauth2}/lib/signon"
     ];
   };
 in
 symlinkJoin {
-  name = "signond-with-oauth2-${qt.signond.version}";
+  name = "signond-with-oauth2-${signond.version}";
   paths = [
-    qt.signond
+    signond
     oauth2
     ui
   ];
@@ -110,12 +110,12 @@ symlinkJoin {
     done
     service=share/dbus-1/services/com.google.code.AccountsSSO.SingleSignOn.service
     rm "$out/$service"
-    substitute ${qt.signond}/$service "$out/$service" \
-      --replace-fail ${qt.signond}/bin/signond "$out/bin/signond"
+    substitute ${signond}/$service "$out/$service" \
+      --replace-fail ${signond}/bin/signond "$out/bin/signond"
   '';
   passthru = {
     inherit oauth2 ui plugins;
-    unwrapped = qt.signond;
+    unwrapped = signond;
   };
   meta = {
     description = "SignOn runtime with the Qt6 OAuth2 plugin and authentication UI";

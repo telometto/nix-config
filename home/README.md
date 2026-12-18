@@ -193,6 +193,59 @@ Set native Home Manager options directly in the appropriate role, host or user
 override instead. There is no automatic mapping from the old attribute set.
 `hm.desktop.kde.extraPackages` continues to add packages when KDE is enabled.
 
+#### Kaizer desktop shortcuts
+
+Before the first switch, inspect the three shortcuts as the affected KDE
+user on Kaizer. **Move aside each verified direct KDE link to a package
+launcher in the Nix store, even if it matches the current profile.**
+The incoming profile can contain a different launcher. Home Manager skips
+symlinks when making backups, so a conflict can stop the entire activation.
+
+```bash
+for name in brave-origin steam vesktop; do
+  link="$HOME/Desktop/$name.desktop"
+  [[ -L "$link" ]] || continue
+  printf '%s -> %s\n' "$link" "$(readlink -- "$link")"
+done
+```
+
+Check the immediate target shown above. Leave links into
+`*-home-manager-files/`, unrelated entries and existing backups alone.
+Investigate unreadable or unfamiliar targets before switching.
+
+**Home Manager can replace a dangling link without a backup.** If a
+launcher has been garbage-collected, the link can still hold its original
+target path. Stop until you have preserved each unmanaged dangling link
+or explicitly decided to let Home Manager replace it.
+
+Run this Bash example once per confirmed direct KDE shortcut, setting
+`name` to `brave-origin`, `steam` or `vesktop`. By default it moves only
+links to readable files. Set `preserve_dangling=yes` in the example only
+after confirming that the selected link points to a missing launcher.
+
+```bash
+name=vesktop
+preserve_dangling=no
+link="$HOME/Desktop/$name.desktop"
+if [[ -L "$link" ]] &&
+  [[ ( -f "$link" && -r "$link" ) || ( ! -e "$link" && $preserve_dangling == yes ) ]] &&
+  target=$(readlink -- "$link") &&
+  [[ $target != /nix/store/*-home-manager-files/* ]] &&
+  [[ $target =~ ^/nix/store/[^/]+/share/applications/"$name.desktop"$ ]]; then
+  mv -T --update=none-fail -- "$link" "$link.pre-hm"
+else
+  printf 'Left %s unchanged. Check its target before switching.\n' "$link" >&2
+fi
+```
+
+If the backup name is taken, choose another and retry. Before switching,
+verify that `readlink -- "$link.pre-hm"` (using the chosen backup name)
+prints the original target exactly and that the original path is free.
+A preserved dangling link still points to the missing file.
+
+After activation, open all three shortcuts and repeat after the next profile
+switch. Keep the backups until the launchers have been verified.
+
 ### Override System
 
 #### Package Placement
@@ -223,6 +276,11 @@ Each file adds to the corresponding native list; it does not replace the
 other scopes. No separate package-list enable switch is needed. The former
 `hm.programs.packages.enable` and `additionalPackages` wrapper was removed;
 use `home.packages` directly for additions.
+
+The shared modules keep `hm.desktop.kde.yakuake.enable`,
+`hm.programs.media.protonmail-desktop.enable`, and `hm.programs.gaming.bbe.enable`
+enabled by default. Set these to `false` in a host or user override to omit
+those applications without disabling the rest of the module.
 
 ```nix
 # home/overrides/host/<hostname>.nix: every managed user on this host

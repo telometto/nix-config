@@ -16,6 +16,7 @@ let
     kde: extra:
     hm.homeManagerConfiguration {
       inherit pkgs;
+      extraSpecialArgs.osConfig = { };
       modules = [
         ../home/desktop/kde.nix
         {
@@ -43,15 +44,60 @@ let
     make
       {
         enable = true;
-        extraPackages = [ pkgs.hello ];
+        extraPackages = with pkgs; [ hello ];
       }
       {
         home.sessionVariables.KDE_OPTIONS_FIXTURE = "native";
         xdg.configFile."kde-options-fixture".text = "Native Home Manager setting";
       };
-  disabledAdditional = make { extraPackages = [ pkgs.hello ]; } { };
+  disabledAdditional = make { extraPackages = with pkgs; [ hello ]; } { };
   has =
     name: evaluation: lib.any (package: lib.getName package == name) evaluation.config.home.packages;
+
+  desktop =
+    extra:
+    make { enable = lib.mkDefault true; } {
+      imports = [
+        ../home/programs/browsers.nix
+        ../home/programs/gaming.nix
+        ../home/programs/media.nix
+        ../home/overrides/role/desktop.nix
+        extra
+      ];
+      hm.programs = {
+        gaming.enable = lib.mkDefault true;
+        media.enable = lib.mkDefault true;
+      };
+    };
+  defaults = desktop { };
+  kaizer = desktop ../home/overrides/host/kaizer.nix;
+  parentsOff = desktop {
+    hm = {
+      desktop.kde.enable = false;
+      programs = {
+        gaming.enable = false;
+        media.enable = false;
+      };
+    };
+  };
+  optionalApps = [
+    "yakuake"
+    "bbe"
+    "protonmail-desktop"
+  ];
+  siblings = [
+    "kate"
+    "discover-overlay"
+    "spotify"
+  ];
+  packageNames =
+    evaluation: builtins.sort builtins.lessThan (map lib.getName evaluation.config.home.packages);
+  removesOnly =
+    name: settings: packageNames (desktop settings) == lib.remove name (packageNames defaults);
+  ghosttyFiles =
+    evaluation:
+    lib.filter (lib.hasInfix "ghostty") (builtins.attrNames evaluation.config.xdg.configFile);
+
   # Inspect the actual module's assertion text before Home Manager turns failed
   # assertions into an exception. The cases below also exercise that exception
   # through the real Home Manager entry point.
@@ -75,6 +121,34 @@ let
       ];
     }).config.assertions;
   cases = {
+    desktopIncludesDefaultApps = lib.all (name: has name defaults) (optionalApps ++ siblings);
+    yakuakeOptOut = removesOnly "yakuake" { hm.desktop.kde.yakuake.enable = false; };
+    bbeOptOut = removesOnly "bbe" { hm.programs.gaming.bbe.enable = false; };
+    protonMailOptOut = removesOnly "protonmail-desktop" {
+      hm.programs.media.protonmail-desktop.enable = false;
+    };
+    disabledParentsOmitApps = lib.all (name: !(has name parentsOff)) (optionalApps ++ siblings);
+    kaizerOmitsSelectedApps = lib.all (name: !(has name kaizer)) (
+      optionalApps
+      ++ [
+        "ghostty"
+        "meld"
+        "rendercv"
+      ]
+    );
+    kaizerKeepsSiblingApps = lib.all (name: has name kaizer) (
+      siblings
+      ++ [
+        "variety"
+        "polychromatic"
+      ]
+    );
+    kaizerDisablesDesktopGhostty =
+      defaults.config.programs.ghostty.enable
+      && has "ghostty" defaults
+      && ghosttyFiles defaults != [ ]
+      && !kaizer.config.programs.ghostty.enable
+      && ghosttyFiles kaizer == [ ];
     enabledWithoutLegacyOptionEvaluates = accepts enabled;
     disabledWithoutLegacyOptionEvaluates = accepts disabled;
     extraPackagesStillAdd = has "kate" additional && has "hello" additional;

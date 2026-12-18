@@ -11,11 +11,11 @@ let
   images = import ../lib/oci-images.nix;
   pinnedImage = lib.types.strMatching (import ../lib/oci-image-reference.nix);
   cfg = config.services.immich-machine-learning-container;
-  containerPort = consts.ports.secondary.immichMachineLearning.containerPort;
+  ports = consts.ports.secondary.immichMachineLearning;
 
   defaultImage =
-    images."immich-${pkgs.immich.version}-${cfg.acceleration}"
-      or (throw "No reviewed Immich ML digest for ${pkgs.immich.version}/${cfg.acceleration}; add a manifest pin or set a digest-qualified image override.");
+    images."immich-${cfg.serverVersion}-${cfg.acceleration}"
+      or (throw "No reviewed Immich ML digest for ${cfg.serverVersion}/${cfg.acceleration}; add a manifest pin or set a digest-qualified image override.");
 in
 {
   options.services.immich-machine-learning-container = {
@@ -23,7 +23,7 @@ in
 
     port = lib.mkOption {
       type = lib.types.port;
-      default = consts.ports.secondary.immichMachineLearning.hostPort;
+      default = ports.hostPort;
       description = "Host port to expose the Immich machine-learning API on.";
     };
 
@@ -39,10 +39,16 @@ in
       description = "Path for persistent Immich machine-learning model cache.";
     };
 
+    serverVersion = lib.mkOption {
+      type = lib.types.str;
+      default = pkgs.immich.version;
+      description = "Immich server version used to select the matching machine-learning image.";
+    };
+
     image = lib.mkOption {
       type = lib.types.nullOr pinnedImage;
       default = null;
-      description = "Container image to use. Defaults to a reviewed digest for the current nixpkgs Immich version and acceleration backend. Overrides must be fully qualified and digest qualified.";
+      description = "Container image to use. Defaults to a reviewed digest for the server version and acceleration backend. Overrides must be fully qualified and digest qualified.";
     };
 
     acceleration = lib.mkOption {
@@ -89,14 +95,14 @@ in
       containerConfig = {
         image = if cfg.image != null then cfg.image else defaultImage;
         publishPorts = [
-          "${cfg.listenAddress}:${toString cfg.port}:${toString containerPort}"
+          "${cfg.listenAddress}:${toString cfg.port}:${toString ports.containerPort}"
         ];
         volumes = [
           "${cfg.cacheDir}:/cache:U"
         ];
         environments = {
           IMMICH_HOST = "0.0.0.0";
-          IMMICH_PORT = toString containerPort;
+          IMMICH_PORT = toString ports.containerPort;
           MACHINE_LEARNING_CACHE_FOLDER = "/cache";
           MACHINE_LEARNING_MODEL_TTL = cfg.modelTtl;
           HF_HOME = "/cache/huggingface";

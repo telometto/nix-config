@@ -8,6 +8,7 @@
 }:
 let
   reg = (import ./vm-registry.nix { inherit consts; }).brave;
+  httpsPort = consts.ports.secondary.braveHttps;
   mediaStorage = import ./media-storage.nix;
   networkDefaults = import ./microvm-network-defaults.nix;
 in
@@ -53,7 +54,7 @@ in
 
   networking.firewall.allowedTCPPorts = [
     reg.port
-    consts.ports.secondary.braveHttps
+    httpsPort
   ];
 
   systemd = {
@@ -94,7 +95,7 @@ in
 
         dataDir = "/var/lib/brave";
         httpPort = reg.port;
-        httpsPort = consts.ports.secondary.braveHttps;
+        inherit httpsPort;
         networkMode = "bridge";
         timeZone = "Europe/Oslo";
         title = "Brave";

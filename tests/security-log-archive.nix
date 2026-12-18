@@ -307,13 +307,13 @@ in
 assert builtins.deepSeq accessContracts.cases true;
 pkgs.runCommand "security-log-archive-tests"
   {
-    nativeBuildInputs = [
-      pkgs.python3
-      pkgs.restic
-      pkgs.rclone
-      pkgs.prometheus.cli
-      pkgs.victorialogs
-      pkgs.nodejs
+    nativeBuildInputs = with pkgs; [
+      python3
+      restic
+      rclone
+      prometheus.cli
+      victorialogs
+      nodejs
     ];
   }
   ''

@@ -69,6 +69,20 @@
     "resolvedAt": "2026-12-05",
     "mediaType": "application/vnd.oci.image.index.v1+json"
   },
+  "immich-3.4.3-cpu": {
+    "repository": "ghcr.io/immich-app/immich-machine-learning",
+    "tag": "v3.4.3",
+    "digest": "sha256:a8a8c972335745250e80b45d4bbaa5f011c3d66f17729f4ecb0ce9147d07525d",
+    "resolvedAt": "2026-12-18",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
+  "immich-3.4.3-cuda": {
+    "repository": "ghcr.io/immich-app/immich-machine-learning",
+    "tag": "v3.4.3-cuda",
+    "digest": "sha256:e4b1e10e9b93e00f54f352d993af68902eae5284577736e64e72606e2c749165",
+    "resolvedAt": "2026-12-18",
+    "mediaType": "application/vnd.oci.image.index.v1+json"
+  },
   "libretranslate": {
     "repository": "docker.io/libretranslate/libretranslate",
     "tag": "latest",

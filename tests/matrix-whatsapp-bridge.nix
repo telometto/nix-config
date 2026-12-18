@@ -23,20 +23,25 @@ let
   };
   disabledVmCfg = matrixWithoutBridge.config;
   vmCfg = matrixWithBridge.config;
+  vmServices = vmCfg.systemd.services;
+  postgresBin = "${vmCfg.services.postgresql.package}/bin";
   hostCfg = blizzard.config;
   bridge = vmCfg.services.mautrix-whatsapp;
+  mautrixBin = "${bridge.package}/bin/mautrix-whatsapp";
   bridgeSettings = bridge.settings;
-  bridgeService = vmCfg.systemd.services."mautrix-whatsapp";
-  dbInitService = vmCfg.systemd.services."mautrix-whatsapp-db-init";
-  registrationService = vmCfg.systemd.services."mautrix-whatsapp-registration";
-  reconcileService = vmCfg.systemd.services."mautrix-whatsapp-stack-reconcile";
+  bridgeService = vmServices."mautrix-whatsapp";
+  dbInitService = vmServices."mautrix-whatsapp-db-init";
+  registrationService = vmServices."mautrix-whatsapp-registration";
+  reconcileService = vmServices."mautrix-whatsapp-stack-reconcile";
+  bridgeUnit = bridgeService.serviceConfig;
+  registrationUnit = registrationService.serviceConfig;
   bridgeRuntimeSettingsFile = lib.findFirst (
     path: lib.hasInfix "mautrix-whatsapp-config-unsubstituted.json" (toString path)
   ) null reconcileService.restartTriggers;
   bridgeRuntimeSettings = builtins.fromJSON (builtins.readFile bridgeRuntimeSettingsFile);
-  postgresqlService = vmCfg.systemd.services.postgresql;
+  postgresqlService = vmServices.postgresql;
   stackTarget = vmCfg.systemd.targets."mautrix-whatsapp-stack";
-  synapseService = vmCfg.systemd.services."matrix-synapse";
+  synapseService = vmServices."matrix-synapse";
   bridgeVolume = lib.findFirst (
     volume: volume.mountPoint == "/var/lib/mautrix-whatsapp"
   ) null vmCfg.microvm.volumes;
@@ -56,6 +61,8 @@ let
   matrixFirewallAllow = vmCfg.networking.firewall.extraCommands;
   registrationTestDataDir = "/tmp/matrix-whatsapp-bridge-test-data";
   registrationTestRuntimeDir = "/tmp/matrix-whatsapp-bridge-test-runtime";
+  testRegistrationFile = "${registrationTestRuntimeDir}/current/whatsapp-registration.yaml";
+  testConfigFile = "${registrationTestRuntimeDir}/current/config.yaml";
   fakeSystemctlInactive = pkgs.writeShellScriptBin "systemctl" ''
     exit 3
   '';
@@ -85,7 +92,7 @@ let
     lib.replaceStrings
       [
         "${pkgs.systemd}/bin/systemctl"
-        "${bridge.package}/bin/mautrix-whatsapp"
+        mautrixBin
         "/var/lib/mautrix-whatsapp"
         "/run/matrix-whatsapp-registration"
       ]
@@ -97,13 +104,13 @@ let
       ]
       registrationService.script;
   registrationInactiveScript = pkgs.writeText "matrix-whatsapp-registration-inactive.sh" (
-    registrationScriptFor fakeSystemctlInactive "${bridge.package}/bin/mautrix-whatsapp"
+    registrationScriptFor fakeSystemctlInactive mautrixBin
   );
   registrationSynapseActiveScript = pkgs.writeText "matrix-whatsapp-registration-synapse-active.sh" (
-    registrationScriptFor fakeSystemctlSynapseActive "${bridge.package}/bin/mautrix-whatsapp"
+    registrationScriptFor fakeSystemctlSynapseActive mautrixBin
   );
   registrationBridgeActiveScript = pkgs.writeText "matrix-whatsapp-registration-bridge-active.sh" (
-    registrationScriptFor fakeSystemctlBridgeActive "${bridge.package}/bin/mautrix-whatsapp"
+    registrationScriptFor fakeSystemctlBridgeActive mautrixBin
   );
   registrationFailureScript = pkgs.writeText "matrix-whatsapp-registration-generator-failure.sh" (
     registrationScriptFor fakeSystemctlInactive "${fakeMautrixFailure}/bin/mautrix-whatsapp"
@@ -113,7 +120,7 @@ let
   );
   registrationYqFailureScript = pkgs.writeText "matrix-whatsapp-registration-yq-failure.sh" (
     lib.replaceStrings [ "${pkgs.yq}/bin/yq" ] [ "${fakeYqFailure}/bin/yq" ] (
-      registrationScriptFor fakeSystemctlInactive "${bridge.package}/bin/mautrix-whatsapp"
+      registrationScriptFor fakeSystemctlInactive mautrixBin
     )
   );
   scriptSyntaxCheck = pkgs.runCommand "matrix-whatsapp-bridge-script-syntax" { } ''
@@ -134,7 +141,7 @@ let
     rm -rf ${dbInitTestDataDir}
     mkdir -p ${dbInitTestSocketDir}
     printf 'postgres-password\n' > ${dbInitTestSuperuserPasswordFile}
-    ${vmCfg.services.postgresql.package}/bin/initdb \
+    ${postgresBin}/initdb \
       --no-sync \
       --auth-host=scram-sha-256 \
       --auth-local=scram-sha-256 \
@@ -146,12 +153,12 @@ let
     export PGUSER=postgres
     export PGDATABASE=postgres
     export PGPASSWORD=postgres-password
-    ${vmCfg.services.postgresql.package}/bin/pg_ctl \
+    ${postgresBin}/pg_ctl \
       -D ${dbInitTestDataDir}/postgres-data \
       -o "-k $PGHOST -p $PGPORT" \
       -w start >/dev/null
     cleanup() {
-      ${vmCfg.services.postgresql.package}/bin/pg_ctl \
+      ${postgresBin}/pg_ctl \
         -D ${dbInitTestDataDir}/postgres-data \
         -m immediate \
         stop >/dev/null 2>&1 || true
@@ -160,8 +167,8 @@ let
 
     printf 'test-password\n' > ${dbInitTestPasswordFile}
     ${pkgs.bash}/bin/bash ${dbInitTestScript}
-    test "$(${vmCfg.services.postgresql.package}/bin/psql --no-psqlrc --tuples-only --no-align -c "SELECT 1 FROM pg_roles WHERE rolname='mautrix-whatsapp'")" = 1
-    test "$(${vmCfg.services.postgresql.package}/bin/psql --no-psqlrc --tuples-only --no-align -c "SELECT 1 FROM pg_database WHERE datname='mautrix-whatsapp'")" = 1
+    test "$(${postgresBin}/psql --no-psqlrc --tuples-only --no-align -c "SELECT 1 FROM pg_roles WHERE rolname='mautrix-whatsapp'")" = 1
+    test "$(${postgresBin}/psql --no-psqlrc --tuples-only --no-align -c "SELECT 1 FROM pg_database WHERE datname='mautrix-whatsapp'")" = 1
     test "$(PGPASSWORD=test-password ${vmCfg.services.postgresql.package}/bin/psql --no-psqlrc -h 127.0.0.1 -p "$PGPORT" -U mautrix-whatsapp -d mautrix-whatsapp --tuples-only --no-align -c 'SELECT 1')" = 1
 
     printf 'rotated-password\n' > ${dbInitTestPasswordFile}
@@ -187,24 +194,24 @@ let
 
     ${pkgs.bash}/bin/bash ${registrationInactiveScript}
     test -L ${registrationTestRuntimeDir}/current
-    test -s ${registrationTestRuntimeDir}/current/whatsapp-registration.yaml
-    test -s ${registrationTestRuntimeDir}/current/config.yaml
-    test "$(${pkgs.coreutils}/bin/stat -c %a ${registrationTestRuntimeDir}/current/whatsapp-registration.yaml)" = 640
-    test "$(${pkgs.coreutils}/bin/stat -c %a ${registrationTestRuntimeDir}/current/config.yaml)" = 600
+    test -s ${testRegistrationFile}
+    test -s ${testConfigFile}
+    test "$(${pkgs.coreutils}/bin/stat -c %a ${testRegistrationFile})" = 640
+    test "$(${pkgs.coreutils}/bin/stat -c %a ${testConfigFile})" = 600
     test ! -e ${registrationTestDataDir}/config.yaml
     ${pkgs.gnugrep}/bin/grep -qF 'test-provisioning-secret' ${registrationTestRuntimeDir}/current/config.yaml
     ${pkgs.gnugrep}/bin/grep -qF 'test-pickle-key' ${registrationTestRuntimeDir}/current/config.yaml
     ${pkgs.gnugrep}/bin/grep -qF 'test-media-signing-key' ${registrationTestRuntimeDir}/current/config.yaml
     ${pkgs.gnugrep}/bin/grep -qF 'test-media-server-key' ${registrationTestRuntimeDir}/current/config.yaml
-    generatedAsToken="$(${pkgs.yq}/bin/yq -r '.as_token' ${registrationTestRuntimeDir}/current/whatsapp-registration.yaml)"
-    generatedHsToken="$(${pkgs.yq}/bin/yq -r '.hs_token' ${registrationTestRuntimeDir}/current/whatsapp-registration.yaml)"
+    generatedAsToken="$(${pkgs.yq}/bin/yq -r '.as_token' ${testRegistrationFile})"
+    generatedHsToken="$(${pkgs.yq}/bin/yq -r '.hs_token' ${testRegistrationFile})"
     test -n "$generatedAsToken"
     test -n "$generatedHsToken"
     test "$generatedAsToken" != test-as-token
     test "$generatedHsToken" != test-hs-token
     test "$generatedAsToken" != "$generatedHsToken"
-    test "$(${pkgs.yq}/bin/yq -r '.appservice.as_token' ${registrationTestRuntimeDir}/current/config.yaml)" = "$generatedAsToken"
-    test "$(${pkgs.yq}/bin/yq -r '.appservice.hs_token' ${registrationTestRuntimeDir}/current/config.yaml)" = "$generatedHsToken"
+    test "$(${pkgs.yq}/bin/yq -r '.appservice.as_token' ${testConfigFile})" = "$generatedAsToken"
+    test "$(${pkgs.yq}/bin/yq -r '.appservice.hs_token' ${testConfigFile})" = "$generatedHsToken"
 
     rm -f ${registrationTestRuntimeDir}/current
     mkdir -p ${registrationTestRuntimeDir}/.generation-existing
@@ -220,37 +227,37 @@ let
       echo "registration replacement was not blocked while the bridge was active" >&2
       exit 1
     fi
-    ${pkgs.gnugrep}/bin/grep -q '^existing-config$' ${registrationTestRuntimeDir}/current/config.yaml
-    ${pkgs.gnugrep}/bin/grep -q '^existing-registration$' ${registrationTestRuntimeDir}/current/whatsapp-registration.yaml
+    ${pkgs.gnugrep}/bin/grep -q '^existing-config$' ${testConfigFile}
+    ${pkgs.gnugrep}/bin/grep -q '^existing-registration$' ${testRegistrationFile}
 
     if ${pkgs.bash}/bin/bash ${registrationFailureScript}; then
       echo "registration generator failure was not propagated" >&2
       exit 1
     fi
-    ${pkgs.gnugrep}/bin/grep -q '^existing-config$' ${registrationTestRuntimeDir}/current/config.yaml
-    ${pkgs.gnugrep}/bin/grep -q '^existing-registration$' ${registrationTestRuntimeDir}/current/whatsapp-registration.yaml
+    ${pkgs.gnugrep}/bin/grep -q '^existing-config$' ${testConfigFile}
+    ${pkgs.gnugrep}/bin/grep -q '^existing-registration$' ${testRegistrationFile}
 
     if ${pkgs.bash}/bin/bash ${registrationMissingOutputScript}; then
       echo "registration replacement succeeded without a generated registration" >&2
       exit 1
     fi
-    ${pkgs.gnugrep}/bin/grep -q '^existing-config$' ${registrationTestRuntimeDir}/current/config.yaml
-    ${pkgs.gnugrep}/bin/grep -q '^existing-registration$' ${registrationTestRuntimeDir}/current/whatsapp-registration.yaml
+    ${pkgs.gnugrep}/bin/grep -q '^existing-config$' ${testConfigFile}
+    ${pkgs.gnugrep}/bin/grep -q '^existing-registration$' ${testRegistrationFile}
 
     if ${pkgs.bash}/bin/bash ${registrationYqFailureScript}; then
       echo "registration replacement succeeded after yq failed" >&2
       exit 1
     fi
-    ${pkgs.gnugrep}/bin/grep -q '^existing-config$' ${registrationTestRuntimeDir}/current/config.yaml
-    ${pkgs.gnugrep}/bin/grep -q '^existing-registration$' ${registrationTestRuntimeDir}/current/whatsapp-registration.yaml
+    ${pkgs.gnugrep}/bin/grep -q '^existing-config$' ${testConfigFile}
+    ${pkgs.gnugrep}/bin/grep -q '^existing-registration$' ${testRegistrationFile}
 
     unset MAUTRIX_WHATSAPP_PROVISIONING_SHARED_SECRET
     if ${pkgs.bash}/bin/bash ${registrationInactiveScript}; then
       echo "missing bridge secret was not rejected" >&2
       exit 1
     fi
-    ${pkgs.gnugrep}/bin/grep -q '^existing-config$' ${registrationTestRuntimeDir}/current/config.yaml
-    ${pkgs.gnugrep}/bin/grep -q '^existing-registration$' ${registrationTestRuntimeDir}/current/whatsapp-registration.yaml
+    ${pkgs.gnugrep}/bin/grep -q '^existing-config$' ${testConfigFile}
+    ${pkgs.gnugrep}/bin/grep -q '^existing-registration$' ${testRegistrationFile}
     touch "$out"
   '';
   bridgeSecrets = [
@@ -354,12 +361,12 @@ assert vmCfg.systemd.network.links."10-microvm-primary".linkConfig.Name == "micr
 assert builtins.hasAttr bridgeRegistrationGroup vmCfg.users.groups;
 assert lib.elem bridgeRegistrationGroup synapseService.serviceConfig.SupplementaryGroups;
 assert !(lib.elem "mautrix-whatsapp" synapseService.serviceConfig.SupplementaryGroups);
-assert registrationService.serviceConfig.Type == "oneshot";
-assert registrationService.serviceConfig.User == "mautrix-whatsapp";
-assert registrationService.serviceConfig.Group == bridgeRegistrationGroup;
-assert registrationService.serviceConfig.EnvironmentFile == bridgeEnvironment.path;
-assert registrationService.serviceConfig.RuntimeDirectory == "matrix-whatsapp-registration";
-assert registrationService.serviceConfig.RuntimeDirectoryMode == "0750";
+assert registrationUnit.Type == "oneshot";
+assert registrationUnit.User == "mautrix-whatsapp";
+assert registrationUnit.Group == bridgeRegistrationGroup;
+assert registrationUnit.EnvironmentFile == bridgeEnvironment.path;
+assert registrationUnit.RuntimeDirectory == "matrix-whatsapp-registration";
+assert registrationUnit.RuntimeDirectoryMode == "0750";
 assert lib.elem "matrix-synapse.service" registrationService.before;
 assert lib.elem "mautrix-whatsapp.service" registrationService.before;
 assert lib.elem "mautrix-whatsapp-db-init.service" registrationService.requires;
@@ -387,10 +394,9 @@ assert lib.hasInfix "SET password_encryption = 'scram-sha-256'" dbInitService.sc
 assert lib.hasInfix "\\getenv bridge_password BRIDGE_DATABASE_PASSWORD" dbInitService.script;
 assert
   !(lib.hasInfix (builtins.unsafeDiscardStringContext "${pkgs.gnugrep}/bin/grep") dbInitService.script);
-assert lib.hasInfix "/run/matrix-whatsapp-registration/current/config.yaml"
-  bridgeService.serviceConfig.ExecStart;
+assert lib.hasInfix "/run/matrix-whatsapp-registration/current/config.yaml" bridgeUnit.ExecStart;
 assert lib.hasInfix "/run/matrix-whatsapp-registration/current/whatsapp-registration.yaml"
-  bridgeService.serviceConfig.ExecStart;
+  bridgeUnit.ExecStart;
 assert lib.elem "mautrix-whatsapp-db-init.service" bridgeService.requires;
 assert lib.elem "mautrix-whatsapp-registration.service" bridgeService.requires;
 assert lib.elem "mautrix-whatsapp-registration.service" bridgeService.after;
@@ -398,18 +404,18 @@ assert lib.elem "matrix-synapse.service" bridgeService.requires;
 assert lib.elem "matrix-synapse.service" bridgeService.after;
 assert bridgeService.partOf == [ "mautrix-whatsapp-stack.target" ];
 assert bridgeService.wantedBy == [ ];
-assert bridgeService.serviceConfig.User == "mautrix-whatsapp";
-assert bridgeService.serviceConfig.PrivateUsers == true;
-assert !(lib.elem "AF_UNIX" bridgeService.serviceConfig.RestrictAddressFamilies);
-assert lib.elem "AF_INET" bridgeService.serviceConfig.RestrictAddressFamilies;
-assert lib.elem "AF_INET6" bridgeService.serviceConfig.RestrictAddressFamilies;
-assert lib.elem "10.0.0.0/8" bridgeService.serviceConfig.IPAddressDeny;
-assert lib.elem "192.168.0.0/16" bridgeService.serviceConfig.IPAddressDeny;
-assert lib.elem "fc00::/7" bridgeService.serviceConfig.IPAddressDeny;
-assert bridgeService.serviceConfig.StateDirectoryMode == "0700";
-assert bridgeService.serviceConfig.MemoryHigh == "512M";
-assert bridgeService.serviceConfig.MemoryMax == "1G";
-assert bridgeService.serviceConfig.TasksMax == 256;
+assert bridgeUnit.User == "mautrix-whatsapp";
+assert bridgeUnit.PrivateUsers == true;
+assert !(lib.elem "AF_UNIX" bridgeUnit.RestrictAddressFamilies);
+assert lib.elem "AF_INET" bridgeUnit.RestrictAddressFamilies;
+assert lib.elem "AF_INET6" bridgeUnit.RestrictAddressFamilies;
+assert lib.elem "10.0.0.0/8" bridgeUnit.IPAddressDeny;
+assert lib.elem "192.168.0.0/16" bridgeUnit.IPAddressDeny;
+assert lib.elem "fc00::/7" bridgeUnit.IPAddressDeny;
+assert bridgeUnit.StateDirectoryMode == "0700";
+assert bridgeUnit.MemoryHigh == "512M";
+assert bridgeUnit.MemoryMax == "1G";
+assert bridgeUnit.TasksMax == 256;
 assert lib.elem pkgs.ffmpeg-headless bridgeService.path;
 assert lib.elem pkgs.lottieconverter bridgeService.path;
 assert lib.all (unit: lib.elem unit stackTarget.requires) [

@@ -11,22 +11,13 @@ let
     imports = [ ../modules/core/overlays.nix ];
 
     sys.overlays.fromInputs = {
-      nixpkgs-unstable = [
-        "qbittorrent-nox" # TODO: temporary; until 5.3.1 gets into stable
-        #     "firefly-iii"
-        #     "firefly-iii-data-importer"
-        #     "pocket-id"
-        #     "seerr"
-        #     "jellyfin"
-        #     "jellyfin-web"
-        #     "jellyfin-ffmpeg"
-      ];
+      # nixpkgs-unstable = [ "qbittorrent-nox" ];
 
-      #   nixpkgs-master = [
-      #     "immich"
-      #     "immich-cli"
-      #     "immich-machine-learning"
-      #   ];
+      nixpkgs-unstable-small = [
+        "immich"
+        "immich-cli"
+        "immich-ml"
+      ];
     };
   };
 
@@ -49,8 +40,8 @@ let
           inputs
           system
           VARS
+          consts
           ;
-        inherit consts;
         jellyfinSettings = import ./jellyfin-settings.nix;
       };
     in

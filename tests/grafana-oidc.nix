@@ -80,6 +80,10 @@ let
   ];
   disabled = evaluate { enable = true; };
   off = evaluate { enable = false; };
+  blizzardSettings = blizzard.services.grafana.settings;
+  blizzardUnit = blizzard.systemd.services.grafana;
+  snowfallUnit = snowfall.systemd.services.grafana;
+  subpathServer = subpath.services.grafana.settings.server;
   oauth = cfg: cfg.services.grafana.settings."auth.generic_oauth";
   cases = {
     insecureEndpointRejected = rejected (changed {
@@ -104,7 +108,7 @@ let
     disabledServiceHasNoUnit = !(off.systemd.services ? grafana);
     independentClients = (oauth blizzard).client_id != (oauth snowfall).client_id;
     independentRoots =
-      blizzard.services.grafana.settings.server.root_url == "https://blizzard.example.test/"
+      blizzardSettings.server.root_url == "https://blizzard.example.test/"
       && snowfall.services.grafana.settings.server.root_url == "https://snowfall.example.test/";
     explicitAdmission =
       (oauth blizzard).allowed_groups == "oidc-grafana-blizzard"
@@ -122,8 +126,8 @@ let
           snowfall
         ];
     validSubpath =
-      subpath.services.grafana.settings.server.root_url == "https://subpath.example.test/grafana/"
-      && subpath.services.grafana.settings.server.serve_from_sub_path
+      subpathServer.root_url == "https://subpath.example.test/grafana/"
+      && subpathServer.serve_from_sub_path
       && !(lib.any (
         a: !a.assertion && lib.hasPrefix "Grafana OIDC rootUrl" a.message
       ) subpath.assertions);
@@ -131,27 +135,27 @@ let
       !snowfall.sops.useSystemdActivation
       && snowfall.system.activationScripts.setupSecrets.text != ""
       && !(snowfall.systemd.services ? sops-install-secrets)
-      && !(lib.elem "sops-install-secrets.service" snowfall.systemd.services.grafana.requires)
-      && !(lib.elem "sops-install-secrets.service" snowfall.systemd.services.grafana.after);
+      && !(lib.elem "sops-install-secrets.service" snowfallUnit.requires)
+      && !(lib.elem "sops-install-secrets.service" snowfallUnit.after);
     systemdProducerOrdering =
       blizzard.sops.useSystemdActivation
       && blizzard.systemd.services ? sops-install-secrets
-      && lib.elem "sops-install-secrets.service" blizzard.systemd.services.grafana.requires
-      && lib.elem "sops-install-secrets.service" blizzard.systemd.services.grafana.after;
+      && lib.elem "sops-install-secrets.service" blizzardUnit.requires
+      && lib.elem "sops-install-secrets.service" blizzardUnit.after;
     missingSystemdProducerRejected = lib.any (
       a: !a.assertion && lib.hasPrefix "Grafana OIDC with SOPS systemd activation" a.message
     ) missingProducer.assertions;
     rolesStayLocal =
       (oauth blizzard).skip_org_role_sync && !(oauth blizzard).allow_assign_grafana_admin;
     coexistence =
-      !blizzard.services.grafana.settings.auth.disable_login_form
-      && blizzard.services.grafana.settings."auth.basic".enabled
+      !blizzardSettings.auth.disable_login_form
+      && blizzardSettings."auth.basic".enabled
       && !(oauth blizzard).auto_login;
-    emailLookupDisabled = !blizzard.services.grafana.settings.auth.oauth_allow_insecure_email_lookup;
+    emailLookupDisabled = !blizzardSettings.auth.oauth_allow_insecure_email_lookup;
     transportAndPkce = (oauth blizzard).use_pkce && !(oauth blizzard).tls_skip_verify_insecure;
     runtimeSecretOnly =
       (oauth blizzard).client_secret == "$__file{/run/credentials/grafana.service/oidc-client-secret}"
-      && lib.elem "oidc-client-secret:/run/synthetic/grafana-blizzard-client-secret" blizzard.systemd.services.grafana.serviceConfig.LoadCredential;
+      && lib.elem "oidc-client-secret:/run/synthetic/grafana-blizzard-client-secret" blizzardUnit.serviceConfig.LoadCredential;
   };
   failedCases = lib.attrNames (lib.filterAttrs (_: passed: !passed) cases);
 in

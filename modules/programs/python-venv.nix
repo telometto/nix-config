@@ -37,17 +37,19 @@ in
       }
     ];
 
-    environment.systemPackages = [
-      (pkgs.writeShellScriptBin "python" ''
-        export LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH
-        exec ${cfg.pythonPackage}/bin/python "$@"
-      '')
+    environment.systemPackages =
+      with pkgs;
+      [
+        (writeShellScriptBin "python" ''
+          export LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH
+          exec ${cfg.pythonPackage}/bin/python "$@"
+        '')
 
-      (pkgs.writeShellScriptBin "python3" ''
-        export LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH
-        exec ${cfg.pythonPackage}/bin/python3 "$@"
-      '')
-    ]
-    ++ cfg.extraPythonPackages;
+        (writeShellScriptBin "python3" ''
+          export LD_LIBRARY_PATH=$NIX_LD_LIBRARY_PATH
+          exec ${cfg.pythonPackage}/bin/python3 "$@"
+        '')
+      ]
+      ++ cfg.extraPythonPackages;
   };
 }

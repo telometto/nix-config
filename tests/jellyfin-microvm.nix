@@ -41,6 +41,7 @@ let
       ];
     }).config;
   readyHost = readyHostFor readySettings;
+  relaySocket = readyHost.systemd.sockets.jellyfin-vps-relay;
   readyGuest =
     (jellyfinVm.extendModules {
       specialArgs.jellyfinSettings = readySettings;
@@ -146,9 +147,9 @@ assert !readyHost.services.jellyfin.enable;
 assert builtins.isString readyHost.system.build.toplevel.drvPath;
 assert builtins.isString readyGuest.system.build.toplevel.drvPath;
 assert !(lib.any (share: share.mountPoint == "/mnt/host-jellyfin") readyGuest.microvm.shares);
-assert readyHost.systemd.sockets.jellyfin-vps-relay.listenStreams == [ "100.85.254.99:8096" ];
-assert readyHost.systemd.sockets.jellyfin-vps-relay.socketConfig.FreeBind;
-assert !(readyHost.systemd.sockets.jellyfin-vps-relay.socketConfig ? BindToDevice);
+assert relaySocket.listenStreams == [ "100.85.254.99:8096" ];
+assert relaySocket.socketConfig.FreeBind;
+assert !(relaySocket.socketConfig ? BindToDevice);
 assert lib.hasSuffix "10.100.0.72:8096"
   readyHost.systemd.services.jellyfin-vps-relay.serviceConfig.ExecStart;
 assert lib.hasInfix "-s 100.99.88.77/32" readyHost.networking.firewall.extraCommands;

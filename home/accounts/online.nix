@@ -272,6 +272,6 @@ in
     };
 
     services.protonmail-bridge.enable = cfg.protonBridge.enable;
-    home.packages = lib.optional cfg.protonBridge.enable pkgs.protonmail-bridge-gui;
+    home.packages = with pkgs; lib.optional cfg.protonBridge.enable protonmail-bridge-gui;
   };
 }

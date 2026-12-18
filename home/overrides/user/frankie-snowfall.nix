@@ -3,7 +3,7 @@
 { pkgs, ... }:
 {
   # User-specific packages for frankie on snowfall
-  home.packages = [
-    pkgs.polychromatic # Razer configuration tool
+  home.packages = with pkgs; [
+    polychromatic # Razer configuration tool
   ];
 }

@@ -25,11 +25,11 @@ let
   defaults = make { enable = true; };
   configured = make {
     enable = true;
-    extraPackages = [ pkgs.hello ];
+    extraPackages = with pkgs; [ hello ];
     zellij.enable = false;
   };
   disabled = make {
-    extraPackages = [ pkgs.hello ];
+    extraPackages = with pkgs; [ hello ];
   };
   hasHello = cfg: lib.any (package: lib.getName package == "hello") cfg.home.packages;
 in

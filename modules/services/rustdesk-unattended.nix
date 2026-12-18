@@ -31,7 +31,7 @@ in
         "network.target"
         "systemd-user-sessions.service"
       ];
-      path = [ pkgs.gawk ];
+      path = with pkgs; [ gawk ];
       environment = {
         PULSE_LATENCY_MSEC = "60";
         PIPEWIRE_LATENCY = "1024/48000";

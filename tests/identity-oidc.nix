@@ -77,11 +77,11 @@ let
     };
   };
   cfg = evaluate enabledSettings;
+  giteaSettings = cfg.services.gitea.settings;
   disabled = evaluate { };
   mas = cfg.systemd.services.matrix-authentication-service;
-  base = builtins.fromJSON (
-    builtins.readFile cfg.environment.etc."matrix-authentication-service/config.json".source
-  );
+  masConfigFile = cfg.environment.etc."matrix-authentication-service/config.json".source;
+  base = builtins.fromJSON (builtins.readFile masConfigFile);
   disabledBase = builtins.fromJSON (
     builtins.readFile disabled.environment.etc."matrix-authentication-service/config.json".source
   );
@@ -118,14 +118,13 @@ let
   });
   cases = {
     giteaDisabledByDefault = !(disabled.services.gitea.settings ? oauth2_client);
-    giteaAuthenticatedLinking = cfg.services.gitea.settings.oauth2_client.ACCOUNT_LINKING == "login";
-    giteaAutoRegistration = cfg.services.gitea.settings.oauth2_client.ENABLE_AUTO_REGISTRATION;
-    giteaNoExtraRegistrationPassword =
-      !cfg.services.gitea.settings.service.REQUIRE_EXTERNAL_REGISTRATION_PASSWORD;
+    giteaAuthenticatedLinking = giteaSettings.oauth2_client.ACCOUNT_LINKING == "login";
+    giteaAutoRegistration = giteaSettings.oauth2_client.ENABLE_AUTO_REGISTRATION;
+    giteaNoExtraRegistrationPassword = !giteaSettings.service.REQUIRE_EXTERNAL_REGISTRATION_PASSWORD;
     giteaRecoveryCoexistence =
-      cfg.services.gitea.settings.service.ENABLE_PASSWORD_SIGNIN_FORM
-      && cfg.services.gitea.settings.service.ENABLE_BASIC_AUTHENTICATION
-      && cfg.services.gitea.settings.service.ENABLE_PASSKEY_AUTHENTICATION;
+      giteaSettings.service.ENABLE_PASSWORD_SIGNIN_FORM
+      && giteaSettings.service.ENABLE_BASIC_AUTHENTICATION
+      && giteaSettings.service.ENABLE_PASSKEY_AUTHENTICATION;
     masDisabledByDefault =
       !(disabledBase ? upstream_oauth2)
       &&
@@ -187,9 +186,9 @@ assert lib.assertMsg (
 ) "Gitea/MAS OIDC preparation contracts failed: ${lib.concatStringsSep ", " failedCases}";
 pkgs.runCommand "identity-oidc-tests"
   {
-    nativeBuildInputs = [
-      pkgs.matrix-authentication-service
-      (pkgs.python3.withPackages (p: [ p.pyyaml ]))
+    nativeBuildInputs = with pkgs; [
+      matrix-authentication-service
+      (python3.withPackages (p: [ p.pyyaml ]))
     ];
     SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
     passthru = { inherit cases; };
@@ -198,7 +197,7 @@ pkgs.runCommand "identity-oidc-tests"
     # The real parser checks synthetic configuration without starting MAS,
     # connecting to a database/provider, or modifying application state.
     mas-cli config generate > generated.yaml
-    python3 -B - ${cfg.environment.etc."matrix-authentication-service/config.json".source} <<'PY'
+    python3 -B - ${masConfigFile} <<'PY'
     import json
     import pathlib
     import sys

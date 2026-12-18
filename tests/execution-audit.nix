@@ -69,9 +69,9 @@ assert lib.assertMsg (lib.all (passed: passed) (
 )) "Execution audit module contracts failed";
 pkgs.runCommand "execution-audit-tests"
   {
-    nativeBuildInputs = [
-      pkgs.python3
-      (pkgs.callPackage ../packages/execution-audit { })
+    nativeBuildInputs = with pkgs; [
+      python3
+      (callPackage ../packages/execution-audit { })
     ];
     passthru = { inherit cases; };
   }

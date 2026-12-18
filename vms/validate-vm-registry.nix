@@ -4,6 +4,7 @@ registry:
 let
   ipv4 = import ./ipv4.nix;
   networkDefaults = import ./microvm-network-defaults.nix;
+  inherit (networkDefaults) sharedBridge;
   unique =
     values:
     builtins.foldl' (
@@ -68,19 +69,18 @@ let
     entry: !builtins.isString entry.hostBridge || entry.hostBridge == ""
   ) dedicatedEntries;
   reservedHostBridges = builtins.filter (
-    entry: entry.hostBridge == networkDefaults.sharedBridge.name
+    entry: entry.hostBridge == sharedBridge.name
   ) dedicatedEntries;
   duplicateHostBridges = duplicateValues (map (entry: entry.hostBridge) dedicatedEntries);
   networkInterval = entry: ipv4.networkInterval entry.ip (prefixFor entry);
   networksOverlap = left: right: left.first <= right.last && right.first <= left.last;
-  sharedNetwork = ipv4.networkInterval networkDefaults.sharedBridge.address networkDefaults.sharedBridge.prefixLength;
+  sharedNetwork = ipv4.networkInterval sharedBridge.address sharedBridge.prefixLength;
   invalidSharedNetworks = builtins.filter (
     entry:
     prefixIsValid entry
     && ipv4.parse (entry.ip or null) != null
     && (
-      prefixFor entry != networkDefaults.sharedBridge.prefixLength
-      || (networkInterval entry).first != sharedNetwork.first
+      prefixFor entry != sharedBridge.prefixLength || (networkInterval entry).first != sharedNetwork.first
     )
   ) sharedEntries;
   sharedNetworkOverlaps = builtins.concatLists (
@@ -88,7 +88,7 @@ let
       entry:
       if networksOverlap (networkInterval entry) sharedNetwork then
         [
-          "${entryName entry} (${entry.hostBridge}) overlaps shared network ${networkDefaults.sharedBridge.network}"
+          "${entryName entry} (${entry.hostBridge}) overlaps shared network ${sharedBridge.network}"
         ]
       else
         [ ]
@@ -148,7 +148,7 @@ else if unusableGateways != [ ] then
 else if identicalIpGateways != [ ] then
   fail "${firstName identicalIpGateways}.ip and gateway must be different addresses"
 else if invalidSharedNetworks != [ ] then
-  fail "${firstName invalidSharedNetworks} must use shared network ${networkDefaults.sharedBridge.network} unless hostBridge is set"
+  fail "${firstName invalidSharedNetworks} must use shared network ${sharedBridge.network} unless hostBridge is set"
 else if invalidTapIds != [ ] then
   fail "${firstName invalidTapIds} has an empty or non-string effective tap ID"
 else if duplicateTapIds != [ ] then
@@ -156,10 +156,10 @@ else if duplicateTapIds != [ ] then
 else if invalidHostBridges != [ ] then
   fail "${firstName invalidHostBridges}.hostBridge must be a non-empty string"
 else if reservedHostBridges != [ ] then
-  fail "${firstName reservedHostBridges}.hostBridge must not reuse shared bridge ${networkDefaults.sharedBridge.name}"
+  fail "${firstName reservedHostBridges}.hostBridge must not reuse shared bridge ${sharedBridge.name}"
 else if duplicateHostBridges != [ ] then
   fail "dedicated hostBridge names must be unique; duplicate(s): ${builtins.concatStringsSep ", " duplicateHostBridges}"
 else if overlappingNetworks != [ ] then
-  fail "dedicated hostBridge networks must not overlap another dedicated network or ${networkDefaults.sharedBridge.network}: ${builtins.concatStringsSep ", " overlappingNetworks}"
+  fail "dedicated hostBridge networks must not overlap another dedicated network or ${sharedBridge.network}: ${builtins.concatStringsSep ", " overlappingNetworks}"
 else
   registry

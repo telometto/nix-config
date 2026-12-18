@@ -9,6 +9,9 @@
 let
   bouncerSource = import ../../../packages/crowdsec-bouncer { inherit pkgs; };
   traefikLib = import ../../../lib/traefik.nix { inherit lib; };
+  inherit (traefikLib) mkSecurityHeaders;
+  pluginsDir = "${config.services.traefik.dataDir}/plugins-local";
+  bouncerPluginDir = "${pluginsDir}/src/github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin";
   vmInstances = config.sys.virtualisation.microvm.instances;
   hostRoutes = {
     lingarr = {
@@ -148,18 +151,18 @@ in
             };
           };
 
-          security-headers = traefikLib.mkSecurityHeaders { };
+          security-headers = mkSecurityHeaders { };
 
           # Legacy app shells such as Grafana and the Arr family still need
           # inline/eval script allowances and WebSocket connections. Keep this
           # scoped to those routes instead of relaxing the shared default.
-          app-compat-headers = traefikLib.mkSecurityHeaders {
+          app-compat-headers = mkSecurityHeaders {
             csp = traefikLib.compatibilityCsp;
           };
 
           # Lingarr currently needs inline/eval script allowances and
           # WebSocket connections; keep this exception route-scoped.
-          lingarr-headers = traefikLib.mkSecurityHeaders {
+          lingarr-headers = mkSecurityHeaders {
             csp = traefikLib.compatibilityCsp;
           };
 
@@ -170,13 +173,13 @@ in
           # CSP with a matching nonce; the other shared headers,
           # X-Forwarded-Proto, and CrowdSec remain enforced by
           # gitea-compatible.
-          gitea-headers = traefikLib.mkSecurityHeaders {
+          gitea-headers = mkSecurityHeaders {
             csp = null;
           };
 
           gitea-xfp-https.headers.customRequestHeaders.X-Forwarded-Proto = "https";
 
-          immich-headers = traefikLib.mkSecurityHeaders {
+          immich-headers = mkSecurityHeaders {
             # Immich 2.7+ serves its packaged Helmet policy when
             # IMMICH_HELMET_FILE=true in vms/immich.nix. Avoid injecting a
             # second, incompatible proxy policy; re-check the response header
@@ -185,7 +188,7 @@ in
             requestHeaders.X-Forwarded-Proto = "https";
           };
 
-          sabnzbd-headers = traefikLib.mkSecurityHeaders {
+          sabnzbd-headers = mkSecurityHeaders {
             # SABnzbd's web UI uses inline/dynamic frontend assets. Keep the
             # no-CSP exception scoped to this route.
             csp = null;
@@ -194,12 +197,12 @@ in
 
           # Django CSRF requires the Referer header, which "no-referrer" strips.
           # See: https://github.com/paperless-ngx/paperless-ngx/discussions/5684
-          csrf-safe-headers = traefikLib.mkSecurityHeaders {
+          csrf-safe-headers = mkSecurityHeaders {
             referrerPolicy = "same-origin";
             requestHeaders.X-Forwarded-Proto = "https";
           };
 
-          firefly-headers = traefikLib.mkSecurityHeaders {
+          firefly-headers = mkSecurityHeaders {
             referrerPolicy = "strict-origin-when-cross-origin";
             requestHeaders = {
               X-Forwarded-Port = "443";
@@ -207,19 +210,19 @@ in
             };
           };
 
-          firefox-headers = traefikLib.mkSecurityHeaders {
+          firefox-headers = mkSecurityHeaders {
             # Browser-in-browser UIs use nested frames and dynamic client code.
             xFrameOptions = null;
             csp = null;
           };
 
-          trigger-headers = traefikLib.mkSecurityHeaders {
+          trigger-headers = mkSecurityHeaders {
             # Trigger.dev's app shell currently needs a service-specific CSP
             # review; keep no-CSP scoped to the Trigger route only.
             csp = null;
           };
 
-          pocket-id-headers = traefikLib.mkSecurityHeaders {
+          pocket-id-headers = mkSecurityHeaders {
             # Pocket ID is the public WebAuthn/OIDC authority. Do not inject a
             # CSP that can interfere with its UI, and never allow framing.
             xFrameOptions = "DENY";
@@ -230,7 +233,7 @@ in
           # Matrix needs relaxed headers for federated clients and well-known
           # discovery. CORS is kept on the explicit Matrix discovery responses
           # in the guest Nginx route, not injected across the hostname.
-          matrix-headers = traefikLib.mkSecurityHeaders {
+          matrix-headers = mkSecurityHeaders {
             xFrameOptions = "DENY";
             xssProtection = "0";
             referrerPolicy = "strict-origin-when-cross-origin";
@@ -240,7 +243,7 @@ in
 
           # Plex-adjacent services need Plex OAuth/referrer compatibility; keep
           # this separate from the default security headers.
-          plex-headers = traefikLib.mkSecurityHeaders {
+          plex-headers = mkSecurityHeaders {
             referrerPolicy = "no-referrer-when-downgrade";
             csp = plexCsp;
           };
@@ -281,11 +284,11 @@ in
       # Declare every parent so tmpfiles also repairs directories created by
       # older rules. Root-owned children below the traefik-owned dataDir cause
       # tmpfiles to reject the path as an unsafe ownership transition.
-      "d ${config.services.traefik.dataDir}/plugins-local 0755 traefik traefik -"
-      "d ${config.services.traefik.dataDir}/plugins-local/src 0755 traefik traefik -"
-      "d ${config.services.traefik.dataDir}/plugins-local/src/github.com 0755 traefik traefik -"
-      "d ${config.services.traefik.dataDir}/plugins-local/src/github.com/maxlerebourg 0755 traefik traefik -"
-      "L+ ${config.services.traefik.dataDir}/plugins-local/src/github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin - - - - ${bouncerSource}"
+      "d ${pluginsDir} 0755 traefik traefik -"
+      "d ${pluginsDir}/src 0755 traefik traefik -"
+      "d ${pluginsDir}/src/github.com 0755 traefik traefik -"
+      "d ${pluginsDir}/src/github.com/maxlerebourg 0755 traefik traefik -"
+      "L+ ${bouncerPluginDir} - - - - ${bouncerSource}"
     ];
 
     services.traefik = {
@@ -301,7 +304,7 @@ in
         ExecStartPre = [
           # Fail service startup clearly if plugin installation is incomplete,
           # instead of starting Traefik with all protected routers broken.
-          "${pkgs.coreutils}/bin/test -r ${config.services.traefik.dataDir}/plugins-local/src/github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin/.traefik.yml"
+          "${pkgs.coreutils}/bin/test -r ${bouncerPluginDir}/.traefik.yml"
           "+${pkgs.writeShellScript "copy-bouncer-key" ''
             set -euo pipefail
             install -m 0444 ${config.sys.secrets.crowdsecTraefikBouncerTokenFile} /run/traefik/crowdsec-bouncer-key

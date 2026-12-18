@@ -9,6 +9,7 @@ let
   flavor = config.sys.desktop.flavor or "none";
   is = v: flavor == v;
   haveHypr = inputs ? hyprland;
+  hyprPkgs = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system};
 in
 {
   config = lib.mkIf (is "hyprland") (
@@ -35,12 +36,9 @@ in
       }
 
       (lib.mkIf haveHypr {
-        programs.hyprland.package = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
-        programs.hyprland.portalPackage =
-          inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.xdg-desktop-portal-hyprland;
-        xdg.portal.extraPortals = lib.mkForce [
-          inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.xdg-desktop-portal-hyprland
-        ];
+        programs.hyprland.package = hyprPkgs.hyprland;
+        programs.hyprland.portalPackage = hyprPkgs.xdg-desktop-portal-hyprland;
+        xdg.portal.extraPortals = lib.mkForce [ hyprPkgs.xdg-desktop-portal-hyprland ];
       })
     ]
   );

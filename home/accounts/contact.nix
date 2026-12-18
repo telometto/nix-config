@@ -116,7 +116,7 @@ in
       basePath = lib.mkDefault cfg.basePath;
 
       accounts = lib.mapAttrs (
-        name: acct:
+        _: acct:
         lib.recursiveUpdate acct.extraConfig (
           { }
           // lib.optionalAttrs (acct.local != { }) { inherit (acct) local; }

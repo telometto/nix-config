@@ -5,6 +5,7 @@
 }:
 let
   cfg = config.sys.services.scrutiny or { };
+  tokenEnvironmentFile = config.sys.secrets.scrutinyTokenEnvironmentFile;
   traefikLib = import ../../lib/traefik.nix { inherit lib; };
 in
 {
@@ -70,8 +71,8 @@ in
     systemd.services.scrutiny = {
       after = [ "sops-install-secrets.service" ];
       requires = [ "sops-install-secrets.service" ];
-      serviceConfig = lib.mkIf (config.sys.secrets.scrutinyTokenEnvironmentFile != null) {
-        EnvironmentFile = [ config.sys.secrets.scrutinyTokenEnvironmentFile ];
+      serviceConfig = lib.mkIf (tokenEnvironmentFile != null) {
+        EnvironmentFile = [ tokenEnvironmentFile ];
       };
     };
 
@@ -83,7 +84,7 @@ in
 
     assertions = [
       {
-        assertion = config.sys.secrets.scrutinyTokenEnvironmentFile != null;
+        assertion = tokenEnvironmentFile != null;
         message = "sys.services.scrutiny requires sys.secrets.scrutinyTokenEnvironmentFile.";
       }
       (traefikLib.mkCfTunnelAssertion {

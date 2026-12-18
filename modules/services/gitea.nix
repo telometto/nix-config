@@ -6,15 +6,17 @@
 }:
 let
   cfg = config.sys.services.gitea;
+  inherit (cfg.lfs) s3Backend;
+  lfsJwtSecretFile = config.sys.secrets.giteaLfsJwtSecretFile;
   traefikLib = import ../../lib/traefik.nix { inherit lib; };
 
   useS3Creds =
     cfg.lfs.enable
-    && cfg.lfs.s3Backend.enable
-    && cfg.lfs.s3Backend.accessKeyFile != null
-    && cfg.lfs.s3Backend.secretAccessKeyFile != null;
+    && s3Backend.enable
+    && s3Backend.accessKeyFile != null
+    && s3Backend.secretAccessKeyFile != null;
 
-  useLfsJwt = cfg.lfs.enable && config.sys.secrets.giteaLfsJwtSecretFile != null;
+  useLfsJwt = cfg.lfs.enable && lfsJwtSecretFile != null;
 
   envFile = "/run/gitea/lfs-secrets.env";
 
@@ -25,12 +27,12 @@ let
     : > "${envFile}"
 
     ${lib.optionalString useS3Creds ''
-      echo "GITEA__LFS__MINIO_ACCESS_KEY_ID=$(cat "${cfg.lfs.s3Backend.accessKeyFile}")" >> "${envFile}"
-      echo "GITEA__LFS__MINIO_SECRET_ACCESS_KEY=$(cat "${cfg.lfs.s3Backend.secretAccessKeyFile}")" >> "${envFile}"
+      echo "GITEA__LFS__MINIO_ACCESS_KEY_ID=$(cat "${s3Backend.accessKeyFile}")" >> "${envFile}"
+      echo "GITEA__LFS__MINIO_SECRET_ACCESS_KEY=$(cat "${s3Backend.secretAccessKeyFile}")" >> "${envFile}"
     ''}
 
     ${lib.optionalString useLfsJwt ''
-      echo "GITEA__SECURITY__LFS_JWT_SECRET=$(cat "${config.sys.secrets.giteaLfsJwtSecretFile}")" >> "${envFile}"
+      echo "GITEA__SECURITY__LFS_JWT_SECRET=$(cat "${lfsJwtSecretFile}")" >> "${envFile}"
     ''}
 
     chmod 0400 "${envFile}"
@@ -235,18 +237,18 @@ in
 
           session.COOKIE_SECURE = lib.mkDefault true;
         }
-        (lib.mkIf (cfg.lfs.enable && cfg.lfs.s3Backend.enable) {
+        (lib.mkIf (cfg.lfs.enable && s3Backend.enable) {
           lfs = {
             STORAGE_TYPE = "minio";
-            MINIO_ENDPOINT = cfg.lfs.s3Backend.endpoint;
-            MINIO_BUCKET = cfg.lfs.s3Backend.bucket;
-            MINIO_USE_SSL = cfg.lfs.s3Backend.useSSL;
-            SERVE_DIRECT = cfg.lfs.s3Backend.serveDirect;
+            MINIO_ENDPOINT = s3Backend.endpoint;
+            MINIO_BUCKET = s3Backend.bucket;
+            MINIO_USE_SSL = s3Backend.useSSL;
+            SERVE_DIRECT = s3Backend.serveDirect;
             # SeaweedFS requires path-style bucket lookup
             MINIO_BUCKET_LOOKUP_TYPE = "path";
             MINIO_EXTERNAL_ENDPOINT = lib.mkIf (
-              cfg.lfs.s3Backend.serveDirect && cfg.lfs.s3Backend.externalEndpoint != null
-            ) cfg.lfs.s3Backend.externalEndpoint;
+              s3Backend.serveDirect && s3Backend.externalEndpoint != null
+            ) s3Backend.externalEndpoint;
           };
         })
         (lib.recursiveUpdate cfg.settings (
@@ -305,24 +307,23 @@ in
         inherit cfg;
       })
       {
-        assertion = !cfg.lfs.s3Backend.enable || cfg.lfs.s3Backend.endpoint != null;
+        assertion = !s3Backend.enable || s3Backend.endpoint != null;
         message = "sys.services.gitea.lfs.s3Backend.endpoint must be set when s3Backend.enable is true";
       }
       {
-        assertion = !cfg.lfs.s3Backend.enable || cfg.lfs.enable;
+        assertion = !s3Backend.enable || cfg.lfs.enable;
         message = "sys.services.gitea.lfs.enable must be true when s3Backend.enable is true";
       }
       {
         assertion =
-          !cfg.lfs.s3Backend.enable
-          || (cfg.lfs.s3Backend.accessKeyFile != null && cfg.lfs.s3Backend.secretAccessKeyFile != null);
+          !s3Backend.enable || (s3Backend.accessKeyFile != null && s3Backend.secretAccessKeyFile != null);
         message = "sys.services.gitea.lfs.s3Backend.accessKeyFile and secretAccessKeyFile must be set when s3Backend.enable is true";
       }
     ];
 
-    warnings = lib.optional cfg.lfs.s3Backend.enable ''
-      Gitea LFS S3 backend is enabled. LFS storage is now on SeaweedFS at ${cfg.lfs.s3Backend.endpoint}
-      bucket: ${cfg.lfs.s3Backend.bucket}
+    warnings = lib.optional s3Backend.enable ''
+      Gitea LFS S3 backend is enabled. LFS storage is now on SeaweedFS at ${s3Backend.endpoint}
+      bucket: ${s3Backend.bucket}
     '';
   };
 }

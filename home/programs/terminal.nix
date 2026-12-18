@@ -114,7 +114,6 @@ in
         enable = lib.mkDefault true;
         # Atuin already owns Ctrl-R; keep fzf's other shell bindings.
         historyWidget.command = lib.mkIf config.programs.atuin.enable (lib.mkDefault "");
-        tmux.enableShellIntegration = lib.mkDefault true;
       };
 
       micro = {
@@ -130,12 +129,6 @@ in
       };
 
       ssh.enable = lib.mkDefault true;
-
-      tmux = {
-        enable = lib.mkDefault true;
-        clock24 = lib.mkDefault true;
-        mouse = lib.mkDefault false;
-      };
 
       zellij = {
         enable = lib.mkDefault cfg.zellij.enable;

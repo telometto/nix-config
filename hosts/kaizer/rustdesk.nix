@@ -7,6 +7,7 @@
   ...
 }:
 let
+  rustdeskPkgs = inputs.nixpkgs-rustdesk.legacyPackages.${pkgs.stdenv.hostPlatform.system};
   server = "blizzard.${consts.tailscale.suffix}";
   configureServer = pkgs.writers.writePython3 "rustdesk-blizzard-config" { } (
     builtins.readFile ./rustdesk-server-config.py
@@ -15,11 +16,9 @@ in
 {
   sys.services.rustdeskUnattended = {
     enable = true;
-    package =
-      inputs.nixpkgs-rustdesk.legacyPackages.${pkgs.stdenv.hostPlatform.system}.rustdesk-flutter-unattended-wayland.overrideAttrs
-        (previous: {
-          patches = (previous.patches or [ ]) ++ [ ./rustdesk-managed-settings.patch ];
-        });
+    package = rustdeskPkgs.rustdesk-flutter-unattended-wayland.overrideAttrs (previous: {
+      patches = (previous.patches or [ ]) ++ [ ./rustdesk-managed-settings.patch ];
+    });
   };
 
   # All client processes read the same runtime layer, including a fresh SDDM

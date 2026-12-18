@@ -1,6 +1,7 @@
 { lib, config, ... }:
 let
   cfg = config.sys.services.cross-seed;
+  settingsFile = config.sys.secrets.crossSeedSettingsFile;
 in
 {
   options.sys.services.cross-seed = {
@@ -28,7 +29,7 @@ in
   config = lib.mkIf cfg.enable {
     assertions = [
       {
-        assertion = config.sys.secrets.crossSeedSettingsFile != null;
+        assertion = settingsFile != null;
         message = "sys.services.cross-seed requires sys.secrets.crossSeedSettingsFile (private JSON settings).";
       }
     ];
@@ -37,7 +38,7 @@ in
       enable = true;
       configDir = cfg.dataDir;
       useGenConfigDefaults = true;
-      settingsFile = config.sys.secrets.crossSeedSettingsFile;
+      inherit settingsFile;
       settings = {
         host = "127.0.0.1";
         inherit (cfg) port;

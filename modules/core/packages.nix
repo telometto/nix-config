@@ -1,69 +1,76 @@
-{ lib, pkgs, ... }:
+{
+  lib,
+  config,
+  pkgs,
+  ...
+}:
 let
-  base = [
-    pkgs.bash-completion
-    pkgs.zsh-autocomplete
-    pkgs.blesh
-    pkgs.coreutils-full
-    pkgs.util-linux
-    pkgs.curl
-    pkgs.eza
-    pkgs.p7zip
-    pkgs.xclip
-    pkgs.lsof
-    pkgs.envsubst
-    pkgs.tree
-    pkgs.ffmpeg
-    pkgs.jq
+  base = with pkgs; [
+    bash-completion
+    zsh-autocomplete
+    blesh
+    coreutils-full
+    util-linux
+    curl
+    eza
+    p7zip
+    xclip
+    lsof
+    envsubst
+    tree
+    ffmpeg
+    jq
   ];
 
-  networking = [
-    pkgs.cloudflared
-    pkgs.realmd
-    pkgs.nettools
-    pkgs.wget
-    pkgs.wireguard-tools
-    pkgs.bridge-utils
-    pkgs.nixos-firewall-tool
+  networking =
+    with pkgs;
+    lib.optional (config.networking.hostName != "kaizer") cloudflared
+    ++ [
+      realmd
+      nettools
+      wget
+      wireguard-tools
+      bridge-utils
+      nixos-firewall-tool
+    ];
+
+  system = with pkgs; [
+    lm_sensors
+    kexec-tools
+    linuxHeaders
+    rng-tools
+    smartmontools
+    rsync
+    vulkan-tools
+    pciutils
   ];
 
-  system = [
-    pkgs.lm_sensors
-    pkgs.kexec-tools
-    pkgs.linuxHeaders
-    pkgs.rng-tools
-    pkgs.smartmontools
-    pkgs.rsync
-    pkgs.vulkan-tools
-    pkgs.pciutils
+  development = with pkgs; [
+    git # required for the system to be able to perform autoupdates
+    automake
+    clang
+    cmake
+    autoconf
+    pipx
   ];
 
-  development = [
-    pkgs.git # required for the system to be able to perform autoupdates
-    pkgs.automake
-    pkgs.clang
-    pkgs.cmake
-    pkgs.autoconf
-    pkgs.pipx
+  storage = with pkgs; [
+    libnfs
+    nfs-utils
+    fuse3
+    usbutils
+    udiskie
+    udisks
   ];
 
-  storage = [
-    pkgs.libnfs
-    pkgs.nfs-utils
-    pkgs.fuse3
-    pkgs.usbutils
-    pkgs.udiskie
-    pkgs.udisks
+  containers = with pkgs; [
+    podman-compose
+    podman-tui
   ];
 
-  containers = [
-    pkgs.podman-compose
-    pkgs.podman-tui
-  ];
-
-  security = [
-    pkgs.sbctl
-    pkgs.tpm2-tools
+  security = with pkgs; [
+    sbctl
+    tpm2-tools
   ];
 in
 {
@@ -81,22 +88,26 @@ in
     enableDefaultPackages = true;
     fontDir.enable = true;
 
-    packages = [
-      pkgs.google-fonts
-      pkgs.ibm-plex
-      pkgs.meslo-lgs-nf
-      pkgs.nerd-fonts.ubuntu
-      pkgs.nerd-fonts.inconsolata
-      pkgs.nerd-fonts.mononoki
-      pkgs.nerd-fonts.fira-code
-      pkgs.nerd-fonts.tinos
-
-      pkgs.noto-fonts
-      pkgs.noto-fonts-color-emoji
-
-      pkgs.noto-fonts-cjk-sans
-      pkgs.noto-fonts-cjk-serif
-    ];
+    packages =
+      with pkgs;
+      [
+        google-fonts
+        ibm-plex
+        meslo-lgs-nf
+      ]
+      ++ (with nerd-fonts; [
+        ubuntu
+        inconsolata
+        mononoki
+        fira-code
+        tinos
+      ])
+      ++ [
+        noto-fonts
+        noto-fonts-color-emoji
+        noto-fonts-cjk-sans
+        noto-fonts-cjk-serif
+      ];
   };
 
   nixpkgs.config.allowUnfree = lib.mkDefault true;

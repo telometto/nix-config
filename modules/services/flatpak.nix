@@ -32,7 +32,7 @@ in
     systemd.services.flatpak-repo = lib.mkMerge [
       {
         wantedBy = [ "multi-user.target" ];
-        path = [ pkgs.flatpak ];
+        path = with pkgs; [ flatpak ];
         script = ''
           flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak remote-add --if-not-exists gnome-nightly https://nightly.gnome.org/gnome-nightly.flatpakrepo

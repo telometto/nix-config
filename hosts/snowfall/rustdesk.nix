@@ -1,8 +1,10 @@
 { inputs, pkgs, ... }:
+let
+  rustdeskPkgs = inputs.nixpkgs-rustdesk.legacyPackages.${pkgs.stdenv.hostPlatform.system};
+in
 {
   sys.services.rustdeskUnattended = {
     enable = true;
-    package =
-      inputs.nixpkgs-rustdesk.legacyPackages.${pkgs.stdenv.hostPlatform.system}.rustdesk-flutter-unattended-wayland;
+    package = rustdeskPkgs.rustdesk-flutter-unattended-wayland;
   };
 }

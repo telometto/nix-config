@@ -9,7 +9,8 @@ let
   cfg = config.sys.virtualisation.microvm;
   registry = import ../../vms/vm-registry.nix { inherit consts; };
   networkDefaults = import ../../vms/microvm-network-defaults.nix;
-  sharedBridgeName = networkDefaults.sharedBridge.name;
+  inherit (networkDefaults) sharedBridge;
+  sharedBridgeName = sharedBridge.name;
   sharedBridgeNetworkUnit = "10-${sharedBridgeName}";
   mkVmName = name: "${name}-vm";
 
@@ -168,21 +169,20 @@ let
     };
 
   enabledInstances = lib.filterAttrs (_: instance: instance.enable) cfg.instances;
-  publicationPolicies = config.services.traefik.publicationPolicyMiddlewares // {
+  inherit (cfg.publication) canonicalDomain;
+  policyMiddlewares = config.services.traefik.publicationPolicyMiddlewares;
+  publicationPolicies = policyMiddlewares // {
     strict = [ "security-headers" ];
   };
-  strictPolicyOverridden = builtins.hasAttr "strict" config.services.traefik.publicationPolicyMiddlewares;
+  strictPolicyOverridden = builtins.hasAttr "strict" policyMiddlewares;
   requestedPublications = lib.filterAttrs (_: instance: instance.publication.enable) cfg.instances;
   requestedPublicationNames = builtins.attrNames requestedPublications;
   canonicalDomainLabels =
-    if cfg.publication.canonicalDomain == null then
-      [ ]
-    else
-      lib.splitString "." cfg.publication.canonicalDomain;
+    if canonicalDomain == null then [ ] else lib.splitString "." canonicalDomain;
   canonicalDomainValid =
-    cfg.publication.canonicalDomain == null
+    canonicalDomain == null
     || (
-      builtins.stringLength cfg.publication.canonicalDomain <= 253
+      builtins.stringLength canonicalDomain <= 253
       && builtins.length canonicalDomainLabels >= 2
       && lib.all (
         label: builtins.match "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" label != null
@@ -231,11 +231,10 @@ let
     && instance.publication.hostname != null
     && builtins.hasAttr instance.publication.policy publicationPolicies
     && builtins.hasAttr name registry
-    && cfg.publication.canonicalDomain != null
+    && canonicalDomain != null
   ) requestedPublications;
-  publicationHostnames = lib.mapAttrsToList (
-    _: instance: "${instance.publication.hostname}.${cfg.publication.canonicalDomain}"
-  ) enabledPublications;
+  publicationHostname = instance: "${instance.publication.hostname}.${canonicalDomain}";
+  publicationHostnames = map publicationHostname (builtins.attrValues enabledPublications);
   duplicatePublicationHostnames = duplicateValues publicationHostnames;
   publicationDisabledTargets = builtins.attrNames (
     lib.filterAttrs (_: instance: instance.publication.enable && !instance.enable) cfg.instances
@@ -249,13 +248,13 @@ let
 
   publicationIngress = builtins.listToAttrs (
     lib.mapAttrsToList (_: instance: {
-      name = "${instance.publication.hostname}.${cfg.publication.canonicalDomain}";
+      name = publicationHostname instance;
       value = "http://localhost:80";
     }) enabledPublications
   );
 
   publicationRouters = lib.mapAttrs (name: instance: {
-    rule = "Host(`${instance.publication.hostname}.${cfg.publication.canonicalDomain}`)";
+    rule = "Host(`${publicationHostname instance}`)";
     service = name;
     entryPoints = [ "web" ];
     middlewares = publicationPolicies.${instance.publication.policy} ++ [ "crowdsec" ];
@@ -810,7 +809,7 @@ in
         message = "sys.virtualisation.microvm.instances enables publication for disabled VMs: ${formatList publicationDisabledTargets}";
       }
       {
-        assertion = requestedPublicationNames == [ ] || cfg.publication.canonicalDomain != null;
+        assertion = requestedPublicationNames == [ ] || canonicalDomain != null;
         message = "sys.virtualisation.microvm.publication.canonicalDomain must be set when publications are enabled";
       }
       {
@@ -921,7 +920,7 @@ in
 
     environment = {
       etc."microvm-network-policy/ruleset.nft".source = policyRuleset;
-      systemPackages = [ pkgs.nftables ];
+      systemPackages = with pkgs; [ nftables ];
     };
 
     systemd = {
@@ -940,7 +939,7 @@ in
             matchConfig.Name = sharedBridgeName;
             networkConfig = {
               Address = [
-                "${networkDefaults.sharedBridge.address}/${toString networkDefaults.sharedBridge.prefixLength}"
+                "${sharedBridge.address}/${toString sharedBridge.prefixLength}"
               ];
               LinkLocalAddressing = "no";
             };
@@ -1019,8 +1018,7 @@ in
       // isolatedFirewallInterfaces;
     };
 
-    sys.services.cloudflared.ingress = lib.mkIf (config.sys.services.cloudflared.enable or false
-    ) publicationIngress;
+    sys.services.cloudflared.ingress = lib.mkIf cloudflaredEnabled publicationIngress;
 
     services.traefik.dynamic.files.microvm-publications.settings.http = {
       routers = publicationRouters;

@@ -169,9 +169,9 @@ assert native.services.paperless.environmentFile == null;
 assert !(native.systemd.services ? paperless-secret-environment);
 pkgs.runCommand "paperless-preparation-tests"
   {
-    nativeBuildInputs = [
-      pkgs.python3
-      pkgs.bash
+    nativeBuildInputs = with pkgs; [
+      python3
+      bash
     ];
   }
   ''

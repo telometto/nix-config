@@ -6,12 +6,14 @@
 }:
 let
   cfg = config.sys.services.prometheusExporters;
+  prometheusEnabled = config.sys.services.prometheus.enable or false;
+  nvidiaPackage = config.hardware.nvidia.package;
 in
 {
   options.sys.services.prometheusExporters = {
     node = {
       enable = lib.mkEnableOption "Prometheus Node Exporter" // {
-        default = config.sys.services.prometheus.enable or false;
+        default = prometheusEnabled;
       };
 
       port = lib.mkOption {
@@ -110,9 +112,7 @@ in
 
   config = lib.mkMerge [
     {
-      sys.services.prometheusExporters.node.enable = lib.mkDefault (
-        config.sys.services.prometheus.enable or false
-      );
+      sys.services.prometheusExporters.node.enable = lib.mkDefault prometheusEnabled;
     }
 
     (lib.mkIf cfg.node.enable {
@@ -150,7 +150,7 @@ in
     (lib.mkIf cfg.nvidia.enable {
       assertions = [
         {
-          assertion = config.hardware.nvidia.package != null;
+          assertion = nvidiaPackage != null;
           message = "NVIDIA GPU exporter requires NVIDIA drivers to be configured (hardware.nvidia.package)";
         }
       ];
@@ -169,7 +169,7 @@ in
           User = "root";
         };
         # Ensure nvidia-smi is available in PATH
-        path = [ config.hardware.nvidia.package.bin or config.hardware.nvidia.package ];
+        path = [ nvidiaPackage.bin or nvidiaPackage ];
       };
 
       networking.firewall.allowedTCPPorts = lib.mkIf cfg.nvidia.openFirewall [ cfg.nvidia.port ];

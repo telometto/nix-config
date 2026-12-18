@@ -79,9 +79,9 @@ assert lib.all (subnet: !acceptsLanSubnet subnet) [
 ];
 pkgs.runCommand "jellyfin-firewall-tests"
   {
-    nativeBuildInputs = [
-      pkgs.python3
-      pkgs.bash
+    nativeBuildInputs = with pkgs; [
+      python3
+      bash
     ];
   }
   ''

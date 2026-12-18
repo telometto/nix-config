@@ -189,7 +189,7 @@ in
       maildirBasePath = lib.mkDefault cfg.maildirBasePath;
 
       accounts = lib.mapAttrs (
-        name: acct:
+        _: acct:
         lib.recursiveUpdate acct.extraConfig (
           {
             inherit (acct)

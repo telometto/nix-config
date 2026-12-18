@@ -1,6 +1,7 @@
 { lib, config, ... }:
 let
   cfg = config.sys.services.prometheus;
+  exporters = config.sys.services.prometheusExporters or { };
 
   addSourceHostRelabel =
     scrapeConfig:
@@ -113,25 +114,25 @@ in
       };
 
       scrapeConfigs = map addSourceHostRelabel (
-        lib.optionals (config.sys.services.prometheusExporters.node.enable or false) [
+        lib.optionals (exporters.node.enable or false) [
           {
             job_name = "node";
             static_configs = [
               {
                 targets = [
-                  "localhost:${toString config.sys.services.prometheusExporters.node.port}"
+                  "localhost:${toString exporters.node.port}"
                 ];
               }
             ];
           }
         ]
-        ++ lib.optionals (config.sys.services.prometheusExporters.nvidia.enable or false) [
+        ++ lib.optionals (exporters.nvidia.enable or false) [
           {
             job_name = "nvidia-gpu";
             static_configs = [
               {
                 targets = [
-                  "localhost:${toString config.sys.services.prometheusExporters.nvidia.port}"
+                  "localhost:${toString exporters.nvidia.port}"
                 ];
               }
             ];

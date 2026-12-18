@@ -68,11 +68,13 @@ assert pkgs.lib.assertMsg (builtins.all (passed: passed) (
 pkgs.runCommand "deployment-provenance-tests"
   {
     nativeBuildInputs = [
-      (pkgs.python3.withPackages (p: [
-        p.jsonschema
-        p.rfc3339-validator
-        p.pyyaml
-      ]))
+      (pkgs.python3.withPackages (
+        p: with p; [
+          jsonschema
+          rfc3339-validator
+          pyyaml
+        ]
+      ))
     ];
   }
   ''

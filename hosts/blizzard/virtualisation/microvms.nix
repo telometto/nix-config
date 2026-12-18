@@ -9,6 +9,7 @@
 }:
 let
   reg = import ../../../vms/vm-registry.nix { inherit consts; };
+  immichMachineLearningPort = consts.ports.secondary.immichMachineLearning.hostPort;
   defaultUpdateFlake = "github:telometto/nix-config";
 
   mkPortForward =
@@ -324,7 +325,7 @@ in
   boot.kernelParams = lib.optionals jellyfinSettings.gpuPassthrough.enable [ "intel_iommu=on" ];
 
   networking.firewall.interfaces."microvm-br0".allowedTCPPorts = [
-    consts.ports.secondary.immichMachineLearning.hostPort
+    immichMachineLearningPort
   ];
 
   systemd.services.immich-ml-proxy = {

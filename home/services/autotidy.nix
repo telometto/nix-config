@@ -7,6 +7,7 @@
 }:
 let
   cfg = config.hm.services.autotidy;
+  autotidyPkgs = inputs.autotidy.packages.${pkgs.stdenv.hostPlatform.system};
   yamlFormat = pkgs.formats.yaml { };
   configFile = yamlFormat.generate "autotidy-config.yaml" cfg.settings;
 in
@@ -35,7 +36,7 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = inputs.autotidy.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      inherit (autotidyPkgs) default;
       defaultText = lib.literalExpression "inputs.autotidy.packages.\${pkgs.stdenv.hostPlatform.system}.default";
       description = "The autotidy package to use.";
     };

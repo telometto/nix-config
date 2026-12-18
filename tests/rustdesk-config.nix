@@ -1,14 +1,14 @@
 { pkgs, rustdeskPkgs }:
 let
+  inherit (pkgs.stdenv.hostPlatform) system;
   inherit (pkgs) lib;
   evaluate =
     enabled:
     import (pkgs.path + "/nixos/lib/eval-config.nix") {
-      inherit pkgs;
-      system = pkgs.stdenv.hostPlatform.system;
+      inherit pkgs system;
       specialArgs = {
         consts.tailscale.suffix = "example.invalid";
-        inputs.nixpkgs-rustdesk.legacyPackages.${pkgs.stdenv.hostPlatform.system} = rustdeskPkgs;
+        inputs.nixpkgs-rustdesk.legacyPackages.${system} = rustdeskPkgs;
       };
       # Deliberately omit Home Manager and private inputs.
       modules = [
@@ -40,11 +40,11 @@ assert lib.elem "drm-wake" package.cargoBuildFeatures;
 assert unit.serviceConfig.ExecStart == "${lib.getExe package} --service";
 pkgs.runCommand "rustdesk-managed-settings-tests"
   {
-    nativeBuildInputs = [
-      pkgs.python3
-      pkgs.rustc
-      pkgs.patch
-      pkgs.stdenv.cc
+    nativeBuildInputs = with pkgs; [
+      python3
+      rustc
+      patch
+      stdenv.cc
     ];
   }
   ''

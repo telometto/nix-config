@@ -6,6 +6,8 @@
 }:
 let
   cfg = config.sys.services.trigger;
+  inherit (cfg.auth) whitelistedEmailsFile;
+  registryPasswordFileArg = lib.escapeShellArg cfg.secrets.registryPasswordFile;
   pins = import ../../lib/oci-images.nix;
   pin =
     name:
@@ -522,11 +524,11 @@ in
         message = "sys.services.trigger: smtp.fromEmail must be set when smtp.enable = true";
       }
       {
-        assertion = cfg.auth.whitelistedEmailsFile != "";
+        assertion = whitelistedEmailsFile != "";
         message = "sys.services.trigger: auth.whitelistedEmailsFile must not be an empty string";
       }
       {
-        assertion = cfg.auth.allowAllEmails || cfg.auth.whitelistedEmailsFile != null;
+        assertion = cfg.auth.allowAllEmails || whitelistedEmailsFile != null;
         message = "sys.services.trigger: auth.whitelistedEmailsFile must be set unless auth.allowAllEmails = true";
       }
     ];
@@ -554,9 +556,9 @@ in
           requires = [ "sops-install-secrets.service" ];
           before = [ "trigger-compose.service" ];
           requiredBy = [ "trigger-compose.service" ];
-          path = [
-            pkgs.apacheHttpd
-            pkgs.coreutils
+          path = with pkgs; [
+            apacheHttpd
+            coreutils
           ];
           serviceConfig = {
             Type = "oneshot";
@@ -571,7 +573,7 @@ in
               printf 'MAGIC_LINK_SECRET=%s\n'     "$(tr -d '\n' < ${lib.escapeShellArg cfg.secrets.magicLinkSecretFile})"
               printf 'ENCRYPTION_KEY=%s\n'        "$(tr -d '\n' < ${lib.escapeShellArg cfg.secrets.encryptionKeyFile})"
               printf 'MANAGED_WORKER_SECRET=%s\n' "$(tr -d '\n' < ${lib.escapeShellArg cfg.secrets.managedWorkerSecretFile})"
-              printf 'REGISTRY_PASSWORD=%s\n'     "$(tr -d '\n' < ${lib.escapeShellArg cfg.secrets.registryPasswordFile})"
+              printf 'REGISTRY_PASSWORD=%s\n'     "$(tr -d '\n' < ${registryPasswordFileArg})"
               printf 'MINIO_PASSWORD=%s\n'        "$(tr -d '\n' < ${lib.escapeShellArg cfg.secrets.minioPasswordFile})"
               printf 'POSTGRES_PASSWORD=%s\n'    "$(tr -d '\n' < ${lib.escapeShellArg cfg.secrets.postgresPasswordFile})"
               printf 'CLICKHOUSE_PASSWORD=%s\n'  "$(tr -d '\n' < ${lib.escapeShellArg cfg.secrets.clickhousePasswordFile})"
@@ -584,8 +586,8 @@ in
                 printf 'SMTP_USER=%s\n'    ${lib.escapeShellArg cfg.smtp.username}
                 printf 'SMTP_PASSWORD=%s\n' "$(tr -d '\n' < ${lib.escapeShellArg cfg.smtp.passwordFile})"
               ''}
-              ${lib.optionalString (cfg.auth.whitelistedEmailsFile != null) ''
-                printf 'WHITELISTED_EMAILS=%s\n' "$(tr -d '\n' < ${lib.escapeShellArg cfg.auth.whitelistedEmailsFile})"
+              ${lib.optionalString (whitelistedEmailsFile != null) ''
+                printf 'WHITELISTED_EMAILS=%s\n' "$(tr -d '\n' < ${lib.escapeShellArg whitelistedEmailsFile})"
               ''}
               ${lib.optionalString (cfg.auth.adminEmailsFile != null) ''
                 printf 'ADMIN_EMAILS=%s\n' "$(tr -d '\n' < ${lib.escapeShellArg cfg.auth.adminEmailsFile})"
@@ -594,7 +596,7 @@ in
             chmod 600 /run/trigger/compose.env
 
             # Generate bcrypt htpasswd for the bundled Docker registry.
-            REGISTRY_PASSWORD=$(tr -d '\n' < ${lib.escapeShellArg cfg.secrets.registryPasswordFile})
+            REGISTRY_PASSWORD=$(tr -d '\n' < ${registryPasswordFileArg})
             htpasswd -bnBC 10 "registry-user" "$REGISTRY_PASSWORD" > /run/trigger/registry/auth.htpasswd
             chmod 600 /run/trigger/registry/auth.htpasswd
           '';
@@ -624,10 +626,10 @@ in
           ];
           before = [ "trigger-compose.service" ];
           requiredBy = [ "trigger-compose.service" ];
-          path = [
-            pkgs.docker
-            pkgs.coreutils
-            pkgs.gnugrep
+          path = with pkgs; [
+            docker
+            coreutils
+            gnugrep
           ];
           serviceConfig = {
             Type = "oneshot";

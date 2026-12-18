@@ -1,11 +1,14 @@
 { blizzard, pkgs }:
 let
   cfg = blizzard.config;
+  inherit (cfg.services) crowdsec;
+  firewallBouncer = cfg.services.crowdsec-firewall-bouncer;
+  traefikExperimental = cfg.services.traefik.staticConfigOptions.experimental;
   inherit (pkgs) lib;
-  sources = cfg.services.crowdsec.settings.acquisitions;
+  sources = crowdsec.settings.acquisitions;
   bouncer = import ../packages/crowdsec-bouncer { inherit pkgs; };
   jobs = map (job: job.job_name) cfg.services.prometheus.scrapeConfigs;
-  contexts = cfg.services.crowdsec.settings.contexts;
+  contexts = crowdsec.settings.contexts;
   health = lib.findFirst (
     g: g.name == "crowdsec-health"
   ) null cfg.services.grafana.provision.alerting.rules.settings.groups;
@@ -69,15 +72,15 @@ assert lib.any (
   s: lib.elem "_SYSTEMD_UNIT=sshd.service" (s.journalctl_filter or [ ]) && s.labels.type == "syslog"
 ) sources;
 assert lib.any (s: s.source == "appsec" && s.listen_addr == "127.0.0.1:7422") sources;
-assert cfg.services.crowdsec.settings.simulation.simulation == false;
-assert !(builtins.hasAttr "exclusions" cfg.services.crowdsec.settings.simulation);
-assert cfg.services.crowdsec.autoUpdateService;
+assert crowdsec.settings.simulation.simulation == false;
+assert !(builtins.hasAttr "exclusions" crowdsec.settings.simulation);
+assert crowdsec.autoUpdateService;
 assert lib.any (
   c: (c.context.target_host or [ ]) == [ "req != nil ? req.Host : evt.Meta.target_fqdn" ]
 ) contexts;
-assert cfg.services.crowdsec-firewall-bouncer.enable;
-assert cfg.services.crowdsec-firewall-bouncer.settings.iptables_chains == [ "INPUT" ];
-assert cfg.services.crowdsec-firewall-bouncer.settings.api_key == "@API_KEY_FILE@";
+assert firewallBouncer.enable;
+assert firewallBouncer.settings.iptables_chains == [ "INPUT" ];
+assert firewallBouncer.settings.api_key == "@API_KEY_FILE@";
 assert cfg.services.victorialogs.listenAddress == "127.0.0.1:9428";
 assert lib.all (job: lib.elem job jobs) [
   "crowdsec"
@@ -86,16 +89,16 @@ assert lib.all (job: lib.elem job jobs) [
   "security-alloy"
 ];
 assert
-  cfg.services.traefik.staticConfigOptions.experimental.localPlugins.bouncer.moduleName
+  traefikExperimental.localPlugins.bouncer.moduleName
   == "github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin";
-assert !(cfg.services.traefik.staticConfigOptions.experimental ? plugins);
+assert !(traefikExperimental ? plugins);
 assert builtins.length dashboard.panels >= 10;
 assert lib.all (rule: rule.condition == "B") health.rules;
 pkgs.runCommand "crowdsec-observability-tests"
   {
-    nativeBuildInputs = [
-      pkgs.python3
-      pkgs.prometheus.cli
+    nativeBuildInputs = with pkgs; [
+      python3
+      prometheus.cli
     ];
     # Builds the patched plugin and its pure Go regression tests too.
     inherit bouncer;
@@ -103,7 +106,7 @@ pkgs.runCommand "crowdsec-observability-tests"
       builtins.toJSON {
         appsec = cfg.environment.etc."crowdsec/appsec-configs/blizzard-observe.yaml".source;
         alloyExtraFlags = cfg.services.alloy.extraFlags;
-        inherit (cfg.services.crowdsec.settings) contexts profiles;
+        inherit (crowdsec.settings) contexts profiles;
         logAlertQueries = map (r: (builtins.head r.data).model.expr) (
           lib.filter (r: (builtins.head r.data).datasourceUid == "security-logs") health.rules
         );

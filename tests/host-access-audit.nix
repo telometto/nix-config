@@ -113,13 +113,13 @@ assert lib.assertMsg (lib.all (v: v) (
 )) "Host access audit module contracts failed";
 pkgs.runCommand "host-access-audit-tests"
   {
-    nativeBuildInputs = [
-      pkgs.python3
-      pkgs.restic
-      pkgs.victorialogs
-      pkgs.victoriametrics
-      pkgs.openssl
-      (pkgs.callPackage ../packages/host-access-audit { })
+    nativeBuildInputs = with pkgs; [
+      python3
+      restic
+      victorialogs
+      victoriametrics
+      openssl
+      (callPackage ../packages/host-access-audit { })
     ];
     passthru = { inherit cases; };
   }

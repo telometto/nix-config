@@ -2,13 +2,13 @@
 # These settings will be applied to all users on kaizer host
 { lib, pkgs, ... }:
 {
-  home.packages = [
+  home.packages = with pkgs; [
     # RustDesk is installed system-wide by sys.services.rustdeskUnattended.
-    pkgs.polychromatic # Razer configuration tool
-    # pkgs.kdePackages.krdc
-    pkgs.meld
-    pkgs.rendercv
+    polychromatic # Razer configuration tool
+    # kdePackages.krdc
   ];
+
+  programs.ghostty.enable = lib.mkForce false;
 
   systemd.user = {
     services.kaizer-flatpak-update-user = {
@@ -39,14 +39,22 @@
     };
   };
 
-  hm.programs = {
-    media = {
-      enable = true;
+  hm = {
+    desktop.kde.yakuake.enable = false;
 
-      mpv.enable = true;
-      yt-dlp.enable = true;
+    programs = {
+      media = {
+        enable = true;
+
+        mpv.enable = true;
+        yt-dlp.enable = true;
+        protonmail-desktop.enable = false;
+      };
+
+      gaming = {
+        bbe.enable = false;
+        lutris.enable = lib.mkForce false;
+      };
     };
-
-    gaming.lutris.enable = lib.mkForce false;
   };
 }

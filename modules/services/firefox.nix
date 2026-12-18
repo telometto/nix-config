@@ -1,6 +1,7 @@
 { lib, config, ... }:
 let
   cfg = config.sys.services.firefox;
+  inherit (cfg) fileTransfer;
 in
 {
   imports = [
@@ -48,28 +49,28 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    systemd.tmpfiles.rules = lib.optional cfg.fileTransfer.enable "d ${cfg.fileTransfer.hostPath} 2770 ${toString cfg.fileTransfer.hostUid} ${toString cfg.fileTransfer.sharedGid} -";
+    systemd.tmpfiles.rules = lib.optional fileTransfer.enable "d ${fileTransfer.hostPath} 2770 ${toString fileTransfer.hostUid} ${toString fileTransfer.sharedGid} -";
 
     virtualisation.quadlet.containers.firefox.containerConfig = {
-      environments = lib.optionalAttrs cfg.fileTransfer.enable {
+      environments = lib.optionalAttrs fileTransfer.enable {
         # The existing profile stays at its own UID; only the transfer group is shared.
-        PUID = toString cfg.fileTransfer.containerUid;
-        PGID = toString cfg.fileTransfer.sharedGid;
-        FILE_MANAGER_PATH = cfg.fileTransfer.containerPath;
+        PUID = toString fileTransfer.containerUid;
+        PGID = toString fileTransfer.sharedGid;
+        FILE_MANAGER_PATH = fileTransfer.containerPath;
         SELKIES_FILE_TRANSFERS = "upload,download";
       };
       volumes = lib.mkAfter (
-        lib.optional cfg.fileTransfer.enable "${cfg.fileTransfer.hostPath}:${cfg.fileTransfer.containerPath}"
+        lib.optional fileTransfer.enable "${fileTransfer.hostPath}:${fileTransfer.containerPath}"
       );
     };
 
     assertions = [
       {
-        assertion = !cfg.fileTransfer.enable || lib.hasPrefix "/" cfg.fileTransfer.hostPath;
+        assertion = !fileTransfer.enable || lib.hasPrefix "/" fileTransfer.hostPath;
         message = "sys.services.firefox.fileTransfer.hostPath must be an absolute path";
       }
       {
-        assertion = !cfg.fileTransfer.enable || lib.hasPrefix "/" cfg.fileTransfer.containerPath;
+        assertion = !fileTransfer.enable || lib.hasPrefix "/" fileTransfer.containerPath;
         message = "sys.services.firefox.fileTransfer.containerPath must be an absolute path";
       }
     ];

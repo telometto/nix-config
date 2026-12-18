@@ -124,6 +124,7 @@ let
       protonBridge.enable = true;
     };
   };
+  emailAccounts = enabled.accounts.email.accounts;
   text = enabled.home.file.".thunderbird/online-accounts/user.js".text;
   googleId = builtins.hashString "sha256" "gmail-1";
   invalid = cfg: lib.any (a: !a.assertion) cfg.assertions;
@@ -138,7 +139,7 @@ let
     && lib.hasInfix ''user_pref("mail.identity.id_${id}.useremail", "${cfg.accounts.email.accounts.${name}.address}");'' prefs;
   cases = {
     validConfiguration = !invalid enabled;
-    requestedInventory = builtins.length (lib.attrNames enabled.accounts.email.accounts) == 9;
+    requestedInventory = builtins.length (lib.attrNames emailAccounts) == 9;
     googleCalendars = builtins.length (lib.attrNames enabled.accounts.calendar.accounts) == 5;
     googleContacts = builtins.length (lib.attrNames enabled.accounts.contact.accounts) == 5;
     googleOAuth = lib.hasInfix ''user_pref("mail.server.server_${googleId}.authMethod", 10);'' text;
@@ -165,25 +166,22 @@ let
       enabled.accounts.contact.accounts.gmail-1.remote.url == inventory.gmail-1.carddavUrl;
     cardDavRequiresDiscovery =
       !(undiscovered.accounts.contact.accounts ? gmail-1) && undiscovered.warnings != [ ];
-    microsoftPersonalSmtp =
-      enabled.accounts.email.accounts.microsoft-personal-1.smtp.host == "smtp-mail.outlook.com";
-    microsoftWorkSmtp =
-      enabled.accounts.email.accounts.microsoft-work.smtp.host == "smtp.office365.com";
+    microsoftPersonalSmtp = emailAccounts.microsoft-personal-1.smtp.host == "smtp-mail.outlook.com";
+    microsoftWorkSmtp = emailAccounts.microsoft-work.smtp.host == "smtp.office365.com";
     microsoftSeparateLogin =
       enabled.accounts.email.accounts.microsoft-work.userName == "work-login@example.invalid";
     microsoftOAuth =
-      enabled.accounts.email.accounts.microsoft-work.imap.authentication == "xoauth2"
-      && enabled.accounts.email.accounts.microsoft-personal-1.smtp.authentication == "xoauth2";
+      emailAccounts.microsoft-work.imap.authentication == "xoauth2"
+      && emailAccounts.microsoft-personal-1.smtp.authentication == "xoauth2";
     bridgeLoopback =
-      enabled.accounts.email.accounts.protonmail.imap.host == "127.0.0.1"
-      && enabled.accounts.email.accounts.protonmail.smtp.host == "127.0.0.1";
+      emailAccounts.protonmail.imap.host == "127.0.0.1"
+      && emailAccounts.protonmail.smtp.host == "127.0.0.1";
     bridgeTls =
-      enabled.accounts.email.accounts.protonmail.imap.tls.useStartTls
-      && enabled.accounts.email.accounts.protonmail.smtp.tls.useStartTls;
+      emailAccounts.protonmail.imap.tls.useStartTls && emailAccounts.protonmail.smtp.tls.useStartTls;
     bridgeServiceAndGui =
       enabled.services.protonmail-bridge.enable && hasPackage "protonmail-bridge-gui" enabled;
     noBuildTimePasswords =
-      lib.all (a: a.passwordCommand == null) (lib.attrValues enabled.accounts.email.accounts)
+      lib.all (a: a.passwordCommand == null) (lib.attrValues emailAccounts)
       && enabled.hm.security.sops.secrets == { };
     existingProfileRegistryPreserved = !enabled.home.file.".thunderbird/profiles.ini".enable;
     separateProfileLauncher = lib.hasInfix ''--profile "/tmp/online-accounts-fixture/.thunderbird/online-accounts"'' enabled.xdg.desktopEntries.thunderbird-online-accounts.exec;

@@ -7,6 +7,11 @@
   ...
 }:
 let
+  inherit (config.networking) hostName;
+  inherit (config.sops) placeholder;
+  secretPath = name: toString config.sops.secrets.${name}.path;
+  sysServices = config.sys.services or { };
+
   # Helper: only include secrets/config when condition is true
   whenEnabled = condition: attrs: lib.optionalAttrs condition attrs;
 
@@ -15,30 +20,29 @@ let
   hasBorg = config.services.borgbackup.jobs != { };
   hasPaperless = config.services.paperless.enable or false;
   hasSearx = config.services.searx.enable or false;
-  hasGrafana = config.sys.services.grafana.enable or false;
-  hasGrafanaCloud = config.sys.services.grafanaCloud.enable or false;
-  hasVictoriaMetrics = config.sys.services.victoriametrics.enable or false;
-  hasVictoriaMetricsRemoteWrite = config.sys.services.victoriametricsRemoteWrite.enable or false;
-  hasCloudflared = config.sys.services.cloudflared.enable or false;
+  hasGrafana = sysServices.grafana.enable or false;
+  hasGrafanaCloud = sysServices.grafanaCloud.enable or false;
+  hasVictoriaMetrics = sysServices.victoriametrics.enable or false;
+  hasVictoriaMetricsRemoteWrite = sysServices.victoriametricsRemoteWrite.enable or false;
+  hasCloudflared = sysServices.cloudflared.enable or false;
   hasCrowdsec = config.services.crowdsec.enable or false;
-  hasCloudflareAccessIpUpdater = config.sys.services.cloudflareAccessIpUpdater.enable or false;
-  hasCloudflareMetrics = config.sys.services.cloudflareMetrics.enable or false;
-  hasUps = config.sys.services.ups.enable or false;
-  hasGitea = config.sys.services.gitea.enable or false;
-  hasSeaweedfs = config.sys.services.seaweedfs.enable or false;
-  hasWireguard = config.sys.services.wireguard.enable or false;
-  hasFirefox = config.sys.services.firefox.enable or false;
-  hasBrave = config.sys.services.brave.enable or false;
-  hasPushover = config.sys.services.grafanaPushover.enable or false;
-  hasScrutiny = config.sys.services.scrutiny.enable or false;
-  hasCrossSeed = config.sys.services.cross-seed.enable or false;
-  hasRustdesk = config.sys.services.rustdeskUnattended.enable or false;
+  hasCloudflareAccessIpUpdater = sysServices.cloudflareAccessIpUpdater.enable or false;
+  hasCloudflareMetrics = sysServices.cloudflareMetrics.enable or false;
+  hasUps = sysServices.ups.enable or false;
+  hasGitea = sysServices.gitea.enable or false;
+  hasSeaweedfs = sysServices.seaweedfs.enable or false;
+  hasWireguard = sysServices.wireguard.enable or false;
+  hasFirefox = sysServices.firefox.enable or false;
+  hasBrave = sysServices.brave.enable or false;
+  hasPushover = sysServices.grafanaPushover.enable or false;
+  hasScrutiny = sysServices.scrutiny.enable or false;
+  hasCrossSeed = sysServices.cross-seed.enable or false;
+  hasRustdesk = sysServices.rustdeskUnattended.enable or false;
 
   # Host-specific checks
-  isKaizer = config.networking.hostName == "kaizer";
-  isBlizzard = config.networking.hostName == "blizzard";
-  isSnowfall = config.networking.hostName == "snowfall";
-  isAvalanche = config.networking.hostName == "avalanche";
+  isKaizer = hostName == "kaizer";
+  isBlizzard = hostName == "blizzard";
+  isSnowfall = hostName == "snowfall";
 in
 
 {
@@ -213,17 +217,15 @@ in
     # Templates for combining secrets (only created when needed)
     templates = {
       "access-tokens".content = ''
-        access-tokens = "github.com=${config.sops.placeholder."tokens/github-ns"}"
+        access-tokens = "github.com=${placeholder."tokens/github-ns"}"
 
-        extra-access-tokens = "gitlab.com=${config.sops.placeholder."tokens/gitlab-ns"}" "gitlab.com=${
-          config.sops.placeholder."tokens/gitlab-fa"
-        }"
+        extra-access-tokens = "gitlab.com=${placeholder."tokens/gitlab-ns"}" "gitlab.com=${placeholder."tokens/gitlab-fa"}"
       '';
     }
     // whenEnabled hasScrutiny {
       "scrutiny-environment" = {
         content = ''
-          SCRUTINY_WEB_INFLUXDB_TOKEN=${config.sops.placeholder."scrutiny/token"}
+          SCRUTINY_WEB_INFLUXDB_TOKEN=${placeholder."scrutiny/token"}
         '';
         owner = "root";
         group = "root";
@@ -232,8 +234,8 @@ in
     }
     // whenEnabled hasGrafanaCloud {
       "grafana-cloud-config".content = ''
-        GRAFANA_CLOUD_USERNAME=${config.sops.placeholder."grafana/cloud/username"}
-        GRAFANA_CLOUD_REMOTE_WRITE_URL=${config.sops.placeholder."grafana/cloud/remote_write_url"}
+        GRAFANA_CLOUD_USERNAME=${placeholder."grafana/cloud/username"}
+        GRAFANA_CLOUD_REMOTE_WRITE_URL=${placeholder."grafana/cloud/remote_write_url"}
       '';
     };
   };
@@ -242,106 +244,102 @@ in
   # Only expose paths for secrets that are actually defined
   sys.secrets =
     whenEnabled hasTailscale {
-      tsKeyFile = toString config.sops.secrets."general/tsKeyFilePath".path;
+      tsKeyFile = secretPath "general/tsKeyFilePath";
     }
     // whenEnabled (hasTailscale && isKaizer) {
-      kaizerTsKey = toString config.sops.secrets."external/kaizer_tsKey".path;
+      kaizerTsKey = secretPath "external/kaizer_tsKey";
     }
     // whenEnabled (hasRustdesk && isKaizer) {
-      rustdeskServerPublicKeyFile =
-        toString
-          config.sops.secrets."rustdesk/blizzard_server_public_key".path;
+      rustdeskServerPublicKeyFile = secretPath "rustdesk/blizzard_server_public_key";
     }
     // whenEnabled hasPaperless {
-      paperlessKeyFile = toString config.sops.secrets."general/paperlessKeyFilePath".path;
+      paperlessKeyFile = secretPath "general/paperlessKeyFilePath";
     }
     // whenEnabled hasSearx {
-      searxSecretKeyFile = toString config.sops.secrets."general/searxSecretKey".path;
+      searxSecretKeyFile = secretPath "general/searxSecretKey";
     }
     // whenEnabled hasBorg {
-      borgKeyFile = toString config.sops.secrets."general/borgKeyFilePath".path;
-      borgRepo = toString config.sops.secrets."general/borgRepo".path;
+      borgKeyFile = secretPath "general/borgKeyFilePath";
+      borgRepo = secretPath "general/borgRepo";
     }
     // whenEnabled hasGrafana {
-      grafanaSecretKeyFile = toString config.sops.secrets."grafana/secret_key".path;
+      grafanaSecretKeyFile = secretPath "grafana/secret_key";
     }
     // whenEnabled hasGrafanaCloud {
-      grafanaCloudApiKeyFile = toString config.sops.secrets."grafana/cloud/api_key".path;
-      grafanaCloudUsername = toString config.sops.secrets."grafana/cloud/username".path;
-      grafanaCloudRemoteWriteUrl = toString config.sops.secrets."grafana/cloud/remote_write_url".path;
+      grafanaCloudApiKeyFile = secretPath "grafana/cloud/api_key";
+      grafanaCloudUsername = secretPath "grafana/cloud/username";
+      grafanaCloudRemoteWriteUrl = secretPath "grafana/cloud/remote_write_url";
     }
     // whenEnabled hasCloudflared (
       if isBlizzard then
         {
-          cloudflaredCredentialsFile = toString config.sops.secrets."cloudflare/blizzard_creds".path;
+          cloudflaredCredentialsFile = secretPath "cloudflare/blizzard_creds";
         }
       else if isSnowfall then
         {
-          cloudflaredCredentialsFile = toString config.sops.secrets."cloudflare/snowfall_creds".path;
+          cloudflaredCredentialsFile = secretPath "cloudflare/snowfall_creds";
         }
       else
         { }
     )
     // whenEnabled hasCrowdsec {
-      crowdsecTraefikBouncerTokenFile = toString config.sops.secrets."crowdsec/traefik_bouncer".path;
-      crowdsecFirewallBouncerTokenFile = toString config.sops.secrets."crowdsec/firewall_bouncer".path;
-      crowdsecConsoleTokenFile = toString config.sops.secrets."crowdsec/console_token".path;
+      crowdsecTraefikBouncerTokenFile = secretPath "crowdsec/traefik_bouncer";
+      crowdsecFirewallBouncerTokenFile = secretPath "crowdsec/firewall_bouncer";
+      crowdsecConsoleTokenFile = secretPath "crowdsec/console_token";
     }
     // whenEnabled hasCloudflareAccessIpUpdater {
-      cloudflareAccessApiTokenFile = toString config.sops.secrets."cloudflare/access_api_token".path;
-      cloudflarePolicyIdFile = toString config.sops.secrets."cloudflare/policyId".path;
+      cloudflareAccessApiTokenFile = secretPath "cloudflare/access_api_token";
+      cloudflarePolicyIdFile = secretPath "cloudflare/policyId";
     }
     // whenEnabled (hasCloudflareAccessIpUpdater || hasCloudflareMetrics) {
-      cloudflareAccountIdFile = toString config.sops.secrets."cloudflare/accountId".path;
+      cloudflareAccountIdFile = secretPath "cloudflare/accountId";
     }
     // whenEnabled hasCloudflareMetrics {
-      cloudflareMetricsApiTokenFile = toString config.sops.secrets."cloudflare/metrics_api_token".path;
-      cloudflareAccessOwnerEmailsFile =
-        toString
-          config.sops.secrets."cloudflare/access_owner_emails".path;
+      cloudflareMetricsApiTokenFile = secretPath "cloudflare/metrics_api_token";
+      cloudflareAccessOwnerEmailsFile = secretPath "cloudflare/access_owner_emails";
     }
     # UPS monitoring password
     // whenEnabled hasUps {
-      upsmonPasswordFile = toString config.sops.secrets."ups/upsmon_password".path;
+      upsmonPasswordFile = secretPath "ups/upsmon_password";
     }
     # Gitea LFS JWT secret
     // whenEnabled hasGitea {
-      giteaLfsJwtSecretFile = toString config.sops.secrets."gitea/lfs_jwt_secret".path;
+      giteaLfsJwtSecretFile = secretPath "gitea/lfs_jwt_secret";
     }
     # SeaweedFS S3 credentials (shared with Gitea LFS S3 backend)
     // whenEnabled hasSeaweedfs {
-      seaweedfsAccessKeyFile = toString config.sops.secrets."seaweedfs/access_key".path;
-      seaweedfsSecretAccessKeyFile = toString config.sops.secrets."seaweedfs/secret_key".path;
+      seaweedfsAccessKeyFile = secretPath "seaweedfs/access_key";
+      seaweedfsSecretAccessKeyFile = secretPath "seaweedfs/secret_key";
     }
     # WireGuard private key
     // whenEnabled hasWireguard {
-      wireguardPrivateKeyFile = toString config.sops.secrets."wireguard/privatekey".path;
+      wireguardPrivateKeyFile = secretPath "wireguard/privatekey";
     }
     # Firefox container credentials
     // whenEnabled hasFirefox {
-      firefoxUser = toString config.sops.secrets."firefox/user".path;
-      firefoxPassword = toString config.sops.secrets."firefox/password".path;
+      firefoxUser = secretPath "firefox/user";
+      firefoxPassword = secretPath "firefox/password";
     }
     # Brave container credentials
     // whenEnabled hasBrave {
-      braveUser = toString config.sops.secrets."brave/user".path;
-      bravePassword = toString config.sops.secrets."brave/password".path;
+      braveUser = secretPath "brave/user";
+      bravePassword = secretPath "brave/password";
     }
     # Pushover notification credentials
     // whenEnabled hasPushover {
-      pushoverApiTokenFile = toString config.sops.secrets."pushover/api_token".path;
-      pushoverUserKeyFile = toString config.sops.secrets."pushover/user_key".path;
+      pushoverApiTokenFile = secretPath "pushover/api_token";
+      pushoverUserKeyFile = secretPath "pushover/user_key";
     }
     // whenEnabled hasCrossSeed {
-      crossSeedSettingsFile = toString config.sops.secrets."cross-seed/settings".path;
+      crossSeedSettingsFile = secretPath "cross-seed/settings";
     }
     // whenEnabled hasScrutiny {
-      scrutinyTokenFile = toString config.sops.secrets."scrutiny/token".path;
+      scrutinyTokenFile = secretPath "scrutiny/token";
       scrutinyTokenEnvironmentFile = toString config.sops.templates."scrutiny-environment".path;
     };
 
-  environment.systemPackages = [
-    pkgs.age
-    pkgs.sops
+  environment.systemPackages = with pkgs; [
+    age
+    sops
   ];
 }

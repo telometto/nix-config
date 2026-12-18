@@ -26,6 +26,9 @@ let
   };
   off = evaluate { };
   on = evaluate enabled;
+  serverConfig = on.systemd.services.service-access-logs.serviceConfig;
+  serverCommand = serverConfig.ExecStart;
+  gatewayCommand = on.systemd.services.service-access-logs-auth.serviceConfig.ExecStart;
   longer = evaluate (enabled // { retentionDays = 730; });
   noBudget = evaluate (lib.recursiveUpdate enabled { localSearch.maxDiskBytes = null; });
   noArchive = evaluate { localSearch.enable = true; };
@@ -39,18 +42,17 @@ let
     archiveRequired = lib.any (
       a: !a.assertion && lib.hasInfix "requires the shared archive collector" a.message
     ) noArchive.assertions;
-    defaultYear = lib.hasInfix "-retentionPeriod=365d" on.systemd.services.service-access-logs.serviceConfig.ExecStart;
+    defaultYear = lib.hasInfix "-retentionPeriod=365d" serverCommand;
     configurableYear = lib.hasInfix "-retentionPeriod=730d" longer.systemd.services.service-access-logs.serviceConfig.ExecStart;
-    loopbackOnly = lib.hasInfix "-httpListenAddr=127.0.0.1:9430" on.systemd.services.service-access-logs.serviceConfig.ExecStart;
-    authenticatedGateway = lib.hasInfix "-auth.config=%d/policy" on.systemd.services.service-access-logs-auth.serviceConfig.ExecStart;
-    authenticatedBackend = lib.hasInfix "-httpAuth.password=file://%d/backend-password" on.systemd.services.service-access-logs.serviceConfig.ExecStart;
+    loopbackOnly = lib.hasInfix "-httpListenAddr=127.0.0.1:9430" serverCommand;
+    authenticatedGateway = lib.hasInfix "-auth.config=%d/policy" gatewayCommand;
+    authenticatedBackend = lib.hasInfix "-httpAuth.password=file://%d/backend-password" serverCommand;
     pinnedGatewayTLS =
-      lib.hasInfix "-tls=true" on.systemd.services.service-access-logs.serviceConfig.ExecStart
-      && lib.hasInfix "-backend.TLSCAFile=%d/certificate" on.systemd.services.service-access-logs-auth.serviceConfig.ExecStart;
-    protectedGatewayDiagnostics = lib.hasInfix "-pprofAuthKey=file://%d/admin-password" on.systemd.services.service-access-logs-auth.serviceConfig.ExecStart;
-    separateDatabase =
-      on.systemd.services.service-access-logs.serviceConfig.StateDirectory == "service-access-logs";
-    orphanCheckpointsExpire = lib.hasInfix "-snapshotsMaxAge=600s" on.systemd.services.service-access-logs.serviceConfig.ExecStart;
+      lib.hasInfix "-tls=true" serverCommand
+      && lib.hasInfix "-backend.TLSCAFile=%d/certificate" gatewayCommand;
+    protectedGatewayDiagnostics = lib.hasInfix "-pprofAuthKey=file://%d/admin-password" gatewayCommand;
+    separateDatabase = serverConfig.StateDirectory == "service-access-logs";
+    orphanCheckpointsExpire = lib.hasInfix "-snapshotsMaxAge=600s" serverCommand;
     independentConsumers =
       !(builtins.elem "security-log-archive-upload.service" (
         on.systemd.services.security-log-archive-search.after or [ ]
@@ -65,6 +67,5 @@ assert lib.assertMsg (
   failures == [ ]
 ) "Service access contracts failed: ${lib.concatStringsSep ", " failures}";
 {
-  inherit cases;
-  serverCommand = on.systemd.services.service-access-logs.serviceConfig.ExecStart;
+  inherit cases serverCommand;
 }

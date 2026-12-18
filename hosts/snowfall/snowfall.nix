@@ -9,6 +9,8 @@
 }:
 let
   grafanaDashboards = import ../../lib/grafana-dashboards.nix { inherit lib pkgs; };
+  grafanaDomain = "metrics2.${VARS.domains.public}";
+  blizzardIp = consts.tailscale.hosts.blizzard.ipv4;
 in
 {
   imports = [
@@ -199,7 +201,7 @@ in
 
         addr = "127.0.0.1";
         openFirewall = lib.mkDefault false;
-        domain = "metrics2.${VARS.domains.public}";
+        domain = grafanaDomain;
 
         provision.dashboards = {
           # Community dashboards (automatically fetched from grafana.com)
@@ -210,7 +212,7 @@ in
 
         reverseProxy = {
           enable = true;
-          domain = "metrics2.${VARS.domains.public}";
+          domain = grafanaDomain;
           cfTunnel.enable = true;
         };
       };
@@ -221,7 +223,7 @@ in
         credentialsFile = config.sys.secrets.cloudflaredCredentialsFile;
 
         ingress = {
-          "metrics2.${VARS.domains.public}" = "http://localhost:${toString config.sys.services.grafana.port}";
+          ${grafanaDomain} = "http://localhost:${toString config.sys.services.grafana.port}";
         };
       };
 
@@ -292,7 +294,7 @@ in
 
   fileSystems = {
     "/mnt/backups" = {
-      device = "${consts.tailscale.hosts.blizzard.ipv4}:/rpool/enc/transfers";
+      device = "${blizzardIp}:/rpool/enc/transfers";
       fsType = "nfs";
       options = [
         "nofail"
@@ -302,7 +304,7 @@ in
     };
 
     "/mnt/media" = {
-      device = "${consts.tailscale.hosts.blizzard.ipv4}:/rpool/unenc/media/data/media";
+      device = "${blizzardIp}:/rpool/unenc/media/data/media";
       fsType = "nfs";
       options = [
         "nofail"

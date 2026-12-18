@@ -10,6 +10,7 @@ let
   registry = import ./vm-registry.nix { inherit consts; };
   reg = registry."firefly-importer";
   fireflyReg = registry.firefly;
+  iptablesPath = "${pkgs.iptables}/bin/iptables";
   importerDomain = "finimport.${VARS.domains.public}";
   fireflyPublicUrl = "https://finance.${VARS.domains.public}";
   fireflyInternalUrl = "http://${fireflyReg.ip}:${toString fireflyReg.port}";
@@ -58,19 +59,19 @@ in
     allowedTCPPorts = [ reg.port ];
 
     extraCommands = ''
-      ${pkgs.iptables}/bin/iptables -A OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-      ${pkgs.iptables}/bin/iptables -A OUTPUT -p tcp -d ${fireflyReg.ip} --dport ${toString fireflyReg.port} -m conntrack --ctstate NEW -j ACCEPT
-      ${pkgs.iptables}/bin/iptables -A OUTPUT -d 10.0.0.0/8 -m conntrack --ctstate NEW -j REJECT
-      ${pkgs.iptables}/bin/iptables -A OUTPUT -d 172.16.0.0/12 -m conntrack --ctstate NEW -j REJECT
-      ${pkgs.iptables}/bin/iptables -A OUTPUT -d 192.168.0.0/16 -m conntrack --ctstate NEW -j REJECT
+      ${iptablesPath} -A OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+      ${iptablesPath} -A OUTPUT -p tcp -d ${fireflyReg.ip} --dport ${toString fireflyReg.port} -m conntrack --ctstate NEW -j ACCEPT
+      ${iptablesPath} -A OUTPUT -d 10.0.0.0/8 -m conntrack --ctstate NEW -j REJECT
+      ${iptablesPath} -A OUTPUT -d 172.16.0.0/12 -m conntrack --ctstate NEW -j REJECT
+      ${iptablesPath} -A OUTPUT -d 192.168.0.0/16 -m conntrack --ctstate NEW -j REJECT
     '';
 
     extraStopCommands = ''
-      ${pkgs.iptables}/bin/iptables -D OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT || true
-      ${pkgs.iptables}/bin/iptables -D OUTPUT -p tcp -d ${fireflyReg.ip} --dport ${toString fireflyReg.port} -m conntrack --ctstate NEW -j ACCEPT || true
-      ${pkgs.iptables}/bin/iptables -D OUTPUT -d 10.0.0.0/8 -m conntrack --ctstate NEW -j REJECT || true
-      ${pkgs.iptables}/bin/iptables -D OUTPUT -d 172.16.0.0/12 -m conntrack --ctstate NEW -j REJECT || true
-      ${pkgs.iptables}/bin/iptables -D OUTPUT -d 192.168.0.0/16 -m conntrack --ctstate NEW -j REJECT || true
+      ${iptablesPath} -D OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT || true
+      ${iptablesPath} -D OUTPUT -p tcp -d ${fireflyReg.ip} --dport ${toString fireflyReg.port} -m conntrack --ctstate NEW -j ACCEPT || true
+      ${iptablesPath} -D OUTPUT -d 10.0.0.0/8 -m conntrack --ctstate NEW -j REJECT || true
+      ${iptablesPath} -D OUTPUT -d 172.16.0.0/12 -m conntrack --ctstate NEW -j REJECT || true
+      ${iptablesPath} -D OUTPUT -d 192.168.0.0/16 -m conntrack --ctstate NEW -j REJECT || true
     '';
   };
 

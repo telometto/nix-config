@@ -20,6 +20,6 @@ in
       };
     };
 
-    environment.systemPackages = [ pkgs.sbctl ];
+    environment.systemPackages = with pkgs; [ sbctl ];
   };
 }

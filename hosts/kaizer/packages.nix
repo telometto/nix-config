@@ -1,4 +1,4 @@
 { pkgs, ... }:
 {
-  environment.systemPackages = [ pkgs.melonds ];
+  environment.systemPackages = with pkgs; [ melonds ];
 }

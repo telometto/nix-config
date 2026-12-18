@@ -6,10 +6,12 @@
   gitMinimal,
 }:
 let
-  python = python3.withPackages (p: [
-    p.jsonschema
-    p.rfc3339-validator
-  ]);
+  python = python3.withPackages (
+    p: with p; [
+      jsonschema
+      rfc3339-validator
+    ]
+  );
   # Keep imported modules beside the executable: Python resolves script
   # symlinks before constructing sys.path, so individual linkFarm entries lose
   # sibling imports when the packaged preparation command runs.

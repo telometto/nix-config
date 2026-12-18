@@ -11,6 +11,11 @@ let
   networkDefaults = import ./microvm-network-defaults.nix;
   matrixStorage = import ./matrix-storage.nix;
   matrixGateway = reg.gateway or networkDefaults.defaultGateway;
+  publicDomain = VARS.domains.public;
+  matrixBaseUrl = "https://matrix.${publicDomain}";
+  matrixEmail = "matrix@${publicDomain}";
+  masCfg = config.sys.services.matrix-authentication-service;
+  authCfg = config.sys.services.matrix-synapse.authDelegation;
   traefikLib = import ../lib/traefik.nix { inherit lib; };
   inherit (traefikLib) matrixRoutes;
   # Apply the same client-IP boundary to every proxied MAS/Synapse route.
@@ -33,15 +38,25 @@ let
     else
       location
   );
-  configuredMasRuntimeConfigFile =
-    config.sys.services.matrix-authentication-service.runtimeConfigFile;
   masRuntimeConfigFile =
-    if configuredMasRuntimeConfigFile != null then
-      configuredMasRuntimeConfigFile
+    if masCfg.runtimeConfigFile != null then
+      masCfg.runtimeConfigFile
     else
       "/run/mas-secret/config.json";
   masRuntimeConfigDirectory = builtins.dirOf masRuntimeConfigFile;
   masRuntimeDirectory = lib.removePrefix "/run/" masRuntimeConfigDirectory;
+  inherit (config.sops) secrets;
+  registrationSecretFile = secrets."matrix-synapse/registration_shared_secret".path;
+  masSecretFiles = {
+    encryptionKey = secrets."matrix-authentication-service/encryption_key".path;
+    rsaKey = secrets."matrix-authentication-service/signing_key_rsa".path;
+    ecP256Key = secrets."matrix-authentication-service/signing_key_ec_p256".path;
+    ecP384Key = secrets."matrix-authentication-service/signing_key_ec_p384".path;
+    ecSecp256k1Key = secrets."matrix-authentication-service/signing_key_ec_secp256k1".path;
+    synapseSecret = secrets."matrix-authentication-service/synapse_secret".path;
+    clientSecret = secrets."matrix-authentication-service/client_secret".path;
+    smtpToken = secrets."matrix-authentication-service/smtp_token".path;
+  };
   secretGeneratorHardening = {
     AmbientCapabilities = "";
     CapabilityBoundingSet = "";
@@ -234,7 +249,7 @@ in
 
             # --- Well-known ---
             "= /.well-known/matrix/server" = {
-              return = "200 '{\"m.server\":\"matrix.${VARS.domains.public}:443\"}'";
+              return = "200 '{\"m.server\":\"matrix.${publicDomain}:443\"}'";
               extraConfig = ''
                 default_type application/json;
                 add_header Access-Control-Allow-Origin *;
@@ -244,7 +259,7 @@ in
             # Includes m.authentication (stable) and org.matrix.msc2965.authentication
             # (unstable) so OIDC-native clients (Element X) discover MAS.
             "= /.well-known/matrix/client" = {
-              return = "200 '{\"m.homeserver\":{\"base_url\":\"https://matrix.${VARS.domains.public}\"},\"m.authentication\":{\"issuer\":\"https://matrix.${VARS.domains.public}/\",\"account\":\"https://matrix.${VARS.domains.public}/account/\"},\"org.matrix.msc2965.authentication\":{\"issuer\":\"https://matrix.${VARS.domains.public}/\",\"account\":\"https://matrix.${VARS.domains.public}/account/\"}}'";
+              return = "200 '{\"m.homeserver\":{\"base_url\":\"${matrixBaseUrl}\"},\"m.authentication\":{\"issuer\":\"${matrixBaseUrl}/\",\"account\":\"${matrixBaseUrl}/account/\"},\"org.matrix.msc2965.authentication\":{\"issuer\":\"${matrixBaseUrl}/\",\"account\":\"${matrixBaseUrl}/account/\"}}'";
               extraConfig = ''
                 default_type application/json;
                 add_header Access-Control-Allow-Origin *;
@@ -253,7 +268,7 @@ in
 
             # MSC1929: admin contact info for homeserver discovery
             "= /.well-known/matrix/support" = {
-              return = "200 '{\"contacts\":[{\"role\":\"admin\",\"email_address\":\"matrix@${VARS.domains.public}\"}]}'";
+              return = "200 '{\"contacts\":[{\"role\":\"admin\",\"email_address\":\"${matrixEmail}\"}]}'";
               extraConfig = ''
                 default_type application/json;
                 add_header Access-Control-Allow-Origin *;
@@ -296,22 +311,19 @@ in
           RuntimeDirectory = "matrix-synapse-secret";
           RuntimeDirectoryMode = "0750";
           ReadOnlyPaths = [
-            config.sops.secrets."matrix-synapse/registration_shared_secret".path
+            registrationSecretFile
           ]
-          ++
-            lib.optional config.sys.services.matrix-synapse.authDelegation.enable
-              config.sops.secrets."matrix-authentication-service/synapse_secret".path;
+          ++ lib.optional authCfg.enable masSecretFiles.synapseSecret;
           ReadWritePaths = [ "/run/matrix-synapse-secret" ];
         };
 
         script =
           let
-            authCfg = config.sys.services.matrix-synapse.authDelegation;
             masArgs = lib.escapeShellArgs (
               lib.optionals authCfg.enable [
                 "--rawfile"
                 "mas_secret"
-                config.sops.secrets."matrix-authentication-service/synapse_secret".path
+                masSecretFiles.synapseSecret
                 "--arg"
                 "mas_endpoint"
                 authCfg.masEndpoint
@@ -330,7 +342,7 @@ in
           ''
             set -euo pipefail
             ${pkgs.jq}/bin/jq -n \
-              --rawfile secret ${config.sops.secrets."matrix-synapse/registration_shared_secret".path} \
+              --rawfile secret ${registrationSecretFile} \
               ${masArgs} \
               '{
                 registration_shared_secret: ($secret | rtrimstr("\n"))
@@ -358,14 +370,14 @@ in
           RuntimeDirectoryMode = "0750";
           ReadOnlyPaths = [
             "/etc/matrix-authentication-service/config.json"
-            config.sops.secrets."matrix-authentication-service/encryption_key".path
-            config.sops.secrets."matrix-authentication-service/signing_key_rsa".path
-            config.sops.secrets."matrix-authentication-service/signing_key_ec_p256".path
-            config.sops.secrets."matrix-authentication-service/signing_key_ec_p384".path
-            config.sops.secrets."matrix-authentication-service/signing_key_ec_secp256k1".path
-            config.sops.secrets."matrix-authentication-service/synapse_secret".path
-            config.sops.secrets."matrix-authentication-service/client_secret".path
-            config.sops.secrets."matrix-authentication-service/smtp_token".path
+            masSecretFiles.encryptionKey
+            masSecretFiles.rsaKey
+            masSecretFiles.ecP256Key
+            masSecretFiles.ecP384Key
+            masSecretFiles.ecSecp256k1Key
+            masSecretFiles.synapseSecret
+            masSecretFiles.clientSecret
+            masSecretFiles.smtpToken
           ];
           ReadWritePaths = [ masRuntimeConfigDirectory ];
         };
@@ -374,28 +386,16 @@ in
           set -euo pipefail
           ${pkgs.jq}/bin/jq -n \
             --slurpfile base /etc/matrix-authentication-service/config.json \
-            --rawfile encryption_key ${
-              config.sops.secrets."matrix-authentication-service/encryption_key".path
-            } \
-            --rawfile rsa_key ${config.sops.secrets."matrix-authentication-service/signing_key_rsa".path} \
-            --rawfile ec_p256 ${
-              config.sops.secrets."matrix-authentication-service/signing_key_ec_p256".path
-            } \
-            --rawfile ec_p384 ${
-              config.sops.secrets."matrix-authentication-service/signing_key_ec_p384".path
-            } \
-            --rawfile ec_k256 ${
-              config.sops.secrets."matrix-authentication-service/signing_key_ec_secp256k1".path
-            } \
-            --rawfile synapse_secret ${
-              config.sops.secrets."matrix-authentication-service/synapse_secret".path
-            } \
-            --rawfile client_secret ${
-              config.sops.secrets."matrix-authentication-service/client_secret".path
-            } \
-            --rawfile smtp_pass ${config.sops.secrets."matrix-authentication-service/smtp_token".path} \
-            --arg client_id "${config.sys.services.matrix-authentication-service.clientId}" \
-            --arg client_auth_method "${config.sys.services.matrix-synapse.authDelegation.clientAuthMethod}" \
+            --rawfile encryption_key ${masSecretFiles.encryptionKey} \
+            --rawfile rsa_key ${masSecretFiles.rsaKey} \
+            --rawfile ec_p256 ${masSecretFiles.ecP256Key} \
+            --rawfile ec_p384 ${masSecretFiles.ecP384Key} \
+            --rawfile ec_k256 ${masSecretFiles.ecSecp256k1Key} \
+            --rawfile synapse_secret ${masSecretFiles.synapseSecret} \
+            --rawfile client_secret ${masSecretFiles.clientSecret} \
+            --rawfile smtp_pass ${masSecretFiles.smtpToken} \
+            --arg client_id "${masCfg.clientId}" \
+            --arg client_auth_method "${authCfg.clientAuthMethod}" \
             '$base[0] * {
               secrets: {
                 encryption: ($encryption_key | rtrimstr("\n")),
@@ -443,19 +443,19 @@ in
         bindAddress = "127.0.0.1";
         trustedProxies = [ "127.0.0.1/32" ];
 
-        publicBaseUrl = "https://matrix.${VARS.domains.public}/";
-        issuer = "https://matrix.${VARS.domains.public}/";
+        publicBaseUrl = "${matrixBaseUrl}/";
+        issuer = "${matrixBaseUrl}/";
 
         database.createLocally = true;
 
         email = {
-          from = ''"Matrix" <matrix@${VARS.domains.public}>'';
-          replyTo = ''"Matrix" <matrix@${VARS.domains.public}>'';
+          from = ''"Matrix" <${matrixEmail}>'';
+          replyTo = ''"Matrix" <${matrixEmail}>'';
           transport = "smtp";
           mode = "starttls";
           hostname = "smtp.protonmail.ch";
           smtpPort = 587;
-          username = "matrix@${VARS.domains.public}";
+          username = matrixEmail;
           # password injected at runtime by mas-secret service
         };
 
@@ -465,7 +465,7 @@ in
         };
 
         matrix = {
-          homeserver = "${VARS.domains.public}";
+          homeserver = publicDomain;
           endpoint = "http://127.0.0.1:8008/";
         };
 
@@ -515,7 +515,7 @@ in
         enable = true;
 
         port = 8008;
-        serverName = VARS.domains.public;
+        serverName = publicDomain;
         openFirewall = false;
         bindAddress = "127.0.0.1";
 
@@ -535,7 +535,7 @@ in
           "/run/matrix-synapse-secret/shared-secret.yaml"
         ];
 
-        publicBaseUrl = "https://matrix.${VARS.domains.public}";
+        publicBaseUrl = matrixBaseUrl;
 
         reverseProxy.enable = false;
 
@@ -543,10 +543,10 @@ in
         # endpoints (for example password changes) are still handled by Synapse.
         authDelegation = {
           enable = true;
-          issuer = "https://matrix.${VARS.domains.public}/";
+          issuer = "${matrixBaseUrl}/";
           clientId = "0000000000000000000SYNAPSE";
-          accountManagementUrl = "https://matrix.${VARS.domains.public}/account/";
-          masEndpoint = "http://127.0.0.1:${toString config.sys.services.matrix-authentication-service.port}/";
+          accountManagementUrl = "${matrixBaseUrl}/account/";
+          masEndpoint = "http://127.0.0.1:${toString masCfg.port}/";
         };
 
         settings = {
@@ -611,7 +611,7 @@ in
           require_auth_for_profile_requests = true;
           limit_profile_requests_to_users_who_share_rooms = true;
 
-          admin_contact = "mailto:matrix@${VARS.domains.public}";
+          admin_contact = "mailto:${matrixEmail}";
 
           # --- Federation hardening ---
 

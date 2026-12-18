@@ -18,9 +18,7 @@
 
       killUnconfinedConfinables = lib.mkDefault false;
 
-      packages = [
-        pkgs.apparmor-profiles
-      ];
+      packages = with pkgs; [ apparmor-profiles ];
 
       policies = {
         default-systemd = {

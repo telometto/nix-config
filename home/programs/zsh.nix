@@ -6,6 +6,7 @@
 }:
 let
   cfg = config.hm.programs.terminal;
+  projectsDir = "${config.home.homeDirectory}/.versioncontrol/github/projects";
 in
 {
   config = lib.mkIf cfg.enable {
@@ -84,8 +85,8 @@ in
       };
 
       dirHashes = {
-        nixConf = "${config.home.homeDirectory}/.versioncontrol/github/projects/personal/nix-config";
-        projectsDir = "${config.home.homeDirectory}/.versioncontrol/github/projects";
+        nixConf = "${projectsDir}/personal/nix-config";
+        inherit projectsDir;
         homeDir = "${config.home.homeDirectory}";
       };
 
@@ -136,12 +137,11 @@ in
           "sudo"
           "systemd"
           "tailscale"
-          "tmux"
           "vscode"
         ];
       };
     };
 
-    home.packages = [ pkgs.zsh-powerlevel10k ];
+    home.packages = with pkgs; [ zsh-powerlevel10k ];
   };
 }
