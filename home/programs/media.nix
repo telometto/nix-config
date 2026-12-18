@@ -17,6 +17,10 @@ in
 
     obs.enable = lib.mkEnableOption "OBS Studio";
 
+    protonmail-desktop.enable = lib.mkEnableOption "Proton Mail Desktop" // {
+      default = true;
+    };
+
     extraPackages = lib.mkOption {
       type = lib.types.listOf lib.types.package;
       default = [ ];
@@ -52,9 +56,9 @@ in
       [
         jamesdsp
         spotify
-        protonmail-desktop
         # plex-desktop
       ]
+      ++ lib.optional cfg.protonmail-desktop.enable protonmail-desktop
       ++ cfg.extraPackages;
   };
 }

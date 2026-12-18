@@ -12,6 +12,10 @@ in
   options.hm.programs.gaming = {
     enable = lib.mkEnableOption "Gaming tools and configuration";
 
+    bbe.enable = lib.mkEnableOption "bbe binary editor" // {
+      default = true;
+    };
+
     mangohud = {
       enable = lib.mkEnableOption "MangoHud performance overlay";
 
@@ -99,9 +103,6 @@ in
       };
     };
 
-    home.packages = with pkgs; [
-      bbe
-      discover-overlay
-    ];
+    home.packages = with pkgs; lib.optional cfg.bbe.enable bbe ++ [ discover-overlay ];
   };
 }

@@ -115,6 +115,10 @@ in
   options.hm.desktop.kde = {
     enable = lib.mkEnableOption "KDE Plasma desktop environment configuration";
 
+    yakuake.enable = lib.mkEnableOption "Yakuake terminal" // {
+      default = true;
+    };
+
     extraPackages = lib.mkOption {
       type = lib.types.listOf lib.types.package;
       default = [ ];
@@ -157,15 +161,15 @@ in
   config = lib.mkIf cfg.enable {
     home.packages =
       with pkgs;
-      (with kdePackages; [
+      [ nomacs ]
+      ++ (with kdePackages; [
         kate
         kdeconnect-kde
         kcalc
         kolourpaint
         plasma-vault
-        yakuake
       ])
-      ++ [ nomacs ]
+      ++ lib.optional cfg.yakuake.enable kdePackages.yakuake
       ++ cfg.extraPackages;
 
     xdg = {
