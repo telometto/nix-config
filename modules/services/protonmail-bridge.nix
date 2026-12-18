@@ -97,10 +97,10 @@ in
     };
 
     # Bridge CLI is needed for initial interactive login
-    environment.systemPackages = [
+    environment.systemPackages = with pkgs; [
       cfg.package
-      pkgs.pass
-      pkgs.gnupg
+      pass
+      gnupg
     ];
   };
 }
