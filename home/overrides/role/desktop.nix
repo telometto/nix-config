@@ -1,7 +1,6 @@
 # Role-wide HM overrides for desktop-role hosts (applies to every HM user when sys.role.desktop.enable = true)
 {
   lib,
-  config,
   pkgs,
   ...
 }:
@@ -11,9 +10,7 @@ in
 {
   imports = [ ./ssh-common.nix ];
 
-  home.packages = [
-    pkgs.variety
-  ];
+  home.packages = with pkgs; [ variety ];
 
   hm.programs = {
     browsers.chromium.enable = mkRoleDefault false;
