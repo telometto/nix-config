@@ -10,7 +10,7 @@ let
   cfg = config.sys.services.ups;
 
   # Helper to generate UPS configuration
-  mkUpsConfig = name: upsCfg: {
+  mkUpsConfig = _: upsCfg: {
     inherit (upsCfg) driver port;
     description = upsCfg.description or "${upsCfg.driver} UPS";
     directives = upsCfg.directives or [ ];
@@ -214,7 +214,7 @@ in
 
           ups = lib.mapAttrs mkUpsConfig cfg.devices;
 
-          users = lib.mapAttrs (name: userCfg: {
+          users = lib.mapAttrs (_: userCfg: {
             inherit (userCfg)
               passwordFile
               upsmon
@@ -251,7 +251,7 @@ in
         };
 
         # Ensure nut package is available
-        environment.systemPackages = [ pkgs.nut ];
+        environment.systemPackages = with pkgs; [ nut ];
       }
 
       # Prometheus NUT exporter
