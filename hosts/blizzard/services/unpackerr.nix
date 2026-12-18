@@ -10,6 +10,7 @@ let
   hostDownloads = "${mediaStorage.hostPath}/torrents";
   guestDownloads = "${mediaStorage.guestPath}/torrents";
   instances = config.sys.virtualisation.microvm.instances;
+  unpackerrEnabled = config.sys.services.unpackerr.enable;
   arrNames = lib.filter (name: instances.${name}.enable) [
     "sonarr"
     "radarr"
@@ -25,11 +26,11 @@ in
   };
 
   # Prepare the mountpoint without changing an existing directory's metadata.
-  systemd.tmpfiles.rules = lib.mkIf config.sys.services.unpackerr.enable [
+  systemd.tmpfiles.rules = lib.mkIf unpackerrEnabled [
     "d ${mediaStorage.guestPath} - - - -"
   ];
 
-  services.unpackerr.settings = lib.mkIf config.sys.services.unpackerr.enable (
+  services.unpackerr.settings = lib.mkIf unpackerrEnabled (
     lib.genAttrs arrNames (name: [
       {
         url = "http://${registry.${name}.ip}:${toString registry.${name}.port}";
@@ -41,7 +42,7 @@ in
     ])
   );
 
-  systemd.services.unpackerr = lib.mkIf config.sys.services.unpackerr.enable {
+  systemd.services.unpackerr = lib.mkIf unpackerrEnabled {
     wants = arrUnits;
     after = arrUnits;
     serviceConfig = {
