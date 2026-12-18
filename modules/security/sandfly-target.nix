@@ -7,11 +7,13 @@
 }:
 let
   cfg = config.sys.security.sandflyTarget;
+  inherit (config.services) openssh;
+  loginKeys = config.users.users.sandfly.openssh.authorizedKeys;
   sudoPath = "/usr/local/bin/sudo";
   wrappedSudo = "${config.security.wrapperDir}/sudo";
   stateDir = "/var/lib/sandfly-target";
   ownershipMarker = "${stateDir}/sudo-link-owned";
-  sshPackage = config.services.openssh.package;
+  sshPackage = openssh.package;
   authorizedKeysPath = "/etc/ssh/sandfly-authorized_keys";
   sshConfig = pkgs.writeText "sandfly-sshd_config" ''
     AddressFamily inet
@@ -134,7 +136,7 @@ in
           message = "Review docs/sandfly.md and confirm human Tailscale SSH denies sandfly and root before setting sys.security.sandflyTarget.tailscalePolicyReady.";
         }
         {
-          assertion = config.services.openssh.enable && config.services.openssh.settings.UsePAM;
+          assertion = openssh.enable && openssh.settings.UsePAM;
           message = "sys.security.sandflyTarget requires OpenSSH with PAM for its locked-password account, privilege separation user, and host keys.";
         }
         {
@@ -142,7 +144,7 @@ in
           message = "sys.security.sandflyTarget requires the enabled iptables firewall for its early source guard.";
         }
         {
-          assertion = cfg.port != 22 && !(lib.elem cfg.port config.services.openssh.ports);
+          assertion = cfg.port != 22 && !(lib.elem cfg.port openssh.ports);
           message = "sys.security.sandflyTarget.port must be separate from human SSH and ordinary OpenSSH ports.";
         }
         {
@@ -152,13 +154,11 @@ in
         {
           assertion = lib.any (
             key: key.type == "ed25519" && key.path == "/etc/ssh/ssh_host_ed25519_key"
-          ) config.services.openssh.hostKeys;
+          ) openssh.hostKeys;
           message = "sys.security.sandflyTarget requires the standard Ed25519 OpenSSH host key.";
         }
         {
-          assertion =
-            config.users.users.sandfly.openssh.authorizedKeys.keys == [ ]
-            && config.users.users.sandfly.openssh.authorizedKeys.keyFiles == [ ];
+          assertion = loginKeys.keys == [ ] && loginKeys.keyFiles == [ ];
           message = "Install scanner keys only through sys.security.sandflyTarget.authorizedKeys, never ordinary OpenSSH authorized keys.";
         }
       ];
