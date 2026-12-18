@@ -65,7 +65,11 @@ in
           SDDM_ASTRONAUT
         ];
 
-      plasma6.excludePackages = with pkgs.kdePackages; [ gwenview ];
+      plasma6.excludePackages = with pkgs.kdePackages; [
+        elisa
+        gwenview
+        khelpcenter
+      ];
     };
 
     fonts.fontconfig.localConf = ''
