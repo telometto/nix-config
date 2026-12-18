@@ -12,12 +12,16 @@ let
   group = "security-log-archive";
   metricsDir = "/var/lib/prometheus-node-exporter/security-log-archive";
   searchAuthDir = "/var/lib/service-access-logs-auth";
+  credentialsUnit = "service-access-logs-credentials.service";
+  readerPasswordFile = "${searchAuthDir}/reader-password";
+  writerPasswordFile = "${searchAuthDir}/writer-password";
+  certificateFile = "${searchAuthDir}/certificate.pem";
   initializeSearch = pkgs.writeShellScript "initialize-service-access-logs-auth" ''
     ${pkgs.python3}/bin/python3 -B ${../../packages/security-log-archive/search_auth.py} \
       --directory ${searchAuthDir} --backend-port ${toString cfg.localSearch.backendPort} --openssl ${pkgs.openssl}/bin/openssl
-    chown root:service-access-logs-readers ${searchAuthDir}/reader-password
-    chown root:${group} ${searchAuthDir}/writer-password
-    chmod 0440 ${searchAuthDir}/reader-password ${searchAuthDir}/writer-password
+    chown root:service-access-logs-readers ${readerPasswordFile}
+    chown root:${group} ${writerPasswordFile}
+    chmod 0440 ${readerPasswordFile} ${writerPasswordFile}
   '';
   secretPath = name: "/run/secrets/security-log-archive/${name}";
   sshArgs =
@@ -81,14 +85,14 @@ let
     local_search = {
       port = cfg.localSearch.port;
       host_security = cfg.localSearch.hostSecurity;
-      tls_ca_file = "${searchAuthDir}/certificate.pem";
+      tls_ca_file = certificateFile;
       read_auth = {
         username = "reader";
-        password_file = "${searchAuthDir}/reader-password";
+        password_file = readerPasswordFile;
       };
       write_auth = {
         username = "writer";
-        password_file = "${searchAuthDir}/writer-password";
+        password_file = writerPasswordFile;
       };
     };
   };
@@ -334,11 +338,11 @@ in
             description = "Authenticate and authorize local search clients";
             wantedBy = [ "multi-user.target" ];
             requires = [
-              "service-access-logs-credentials.service"
+              credentialsUnit
               "service-access-logs.service"
             ];
             after = [
-              "service-access-logs-credentials.service"
+              credentialsUnit
               "service-access-logs.service"
             ];
             restartTriggers = [ initializeSearch ];
@@ -346,7 +350,7 @@ in
               DynamicUser = true;
               LoadCredential = [
                 "policy:${searchAuthDir}/proxy.json"
-                "certificate:${searchAuthDir}/certificate.pem"
+                "certificate:${certificateFile}"
                 "key:${searchAuthDir}/key.pem"
                 "admin-password:${searchAuthDir}/admin-password"
               ];
@@ -365,13 +369,13 @@ in
           service-access-logs = {
             description = "Local searchable service request history";
             wantedBy = [ "multi-user.target" ];
-            requires = [ "service-access-logs-credentials.service" ];
-            after = [ "service-access-logs-credentials.service" ];
+            requires = [ credentialsUnit ];
+            after = [ credentialsUnit ];
             serviceConfig = hardening // {
               DynamicUser = true;
               LoadCredential = [
                 "backend-password:${searchAuthDir}/backend-password"
-                "certificate:${searchAuthDir}/certificate.pem"
+                "certificate:${certificateFile}"
                 "key:${searchAuthDir}/key.pem"
               ];
               StateDirectory = "service-access-logs";
@@ -440,12 +444,12 @@ in
           };
         };
         services.grafana = lib.mkIf config.services.grafana.enable {
-          requires = [ "service-access-logs-credentials.service" ];
-          after = [ "service-access-logs-credentials.service" ];
+          requires = [ credentialsUnit ];
+          after = [ credentialsUnit ];
         };
         services.prometheus = lib.mkIf config.services.prometheus.enable {
-          requires = [ "service-access-logs-credentials.service" ];
-          after = [ "service-access-logs-credentials.service" ];
+          requires = [ credentialsUnit ];
+          after = [ credentialsUnit ];
         };
       };
     })
@@ -615,8 +619,8 @@ in
       };
     })
     (lib.mkIf cfg.admin.enable {
-      environment.systemPackages = [
-        (pkgs.writeShellScriptBin "security-log-archive-admin" ''
+      environment.systemPackages = with pkgs; [
+        (writeShellScriptBin "security-log-archive-admin" ''
           exec ${package}/bin/security-log-archive --config ${adminConfig} "$@"
         '')
       ];
