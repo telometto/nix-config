@@ -1,5 +1,6 @@
 { pkgs }:
 let
+  inherit (pkgs.stdenv.hostPlatform) system;
   inherit (pkgs) lib;
   # The dispatcher is real Linux PAM; exclude kernel audit transport in the
   # hermetic build sandbox. The normal audited PAM is also tested locally.
@@ -7,8 +8,7 @@ let
   evaluate =
     settings:
     (import (pkgs.path + "/nixos/lib/eval-config.nix") {
-      inherit pkgs;
-      system = pkgs.stdenv.hostPlatform.system;
+      inherit pkgs system;
       modules = [
         ../modules/security/kwallet-tpm.nix
         {
@@ -38,8 +38,7 @@ let
     }).config;
   bareDisabled =
     (import (pkgs.path + "/nixos/lib/eval-config.nix") {
-      inherit pkgs;
-      system = pkgs.stdenv.hostPlatform.system;
+      inherit pkgs system;
       modules = [
         ../modules/security/kwallet-tpm.nix
         { system.stateVersion = "26.05"; }
@@ -60,12 +59,14 @@ let
       users = [ "other" ];
     };
   };
-  rules = enabled.security.pam.services.sddm-autologin.rules.auth;
+  enabledPam = enabled.security.pam.services;
+  disabledPam = disabled.security.pam.services;
+  rules = enabledPam.sddm-autologin.rules.auth;
   # Force the actual renderer and the inherited session chain, not only rule attrs.
   renderedLines =
     service:
     map (line: builtins.head (lib.splitString " #" line)) (
-      lib.splitString "\n" enabled.security.pam.services.${service}.text
+      lib.splitString "\n" enabledPam.${service}.text
     );
   renderedAutologin = renderedLines "sddm-autologin";
   expectedHandoff = [
@@ -94,7 +95,7 @@ let
   ) (throw "enabled module did not install enrollment") enabled.environment.systemPackages;
 in
 assert !(bareDisabled.security.pam.services ? sddm-autologin);
-assert !(disabled.security.pam.services.sddm-autologin.rules.auth ? kwallet-tpm-token);
+assert !(disabledPam.sddm-autologin.rules.auth ? kwallet-tpm-token);
 assert moduleValid enabled && moduleValid other;
 assert !(moduleValid invalidPolicy) && !(moduleValid invalidUser);
 assert lib.any (i: lib.sublist i 3 renderedAutologin == expectedHandoff) (
@@ -102,8 +103,7 @@ assert lib.any (i: lib.sublist i 3 renderedAutologin == expectedHandoff) (
 );
 assert lib.elem "session include sddm" (renderedLines "sddm-autologin");
 assert lib.elem "session include login" (renderedLines "sddm");
-assert lib.elem
-  "session optional ${enabled.security.pam.services.login.kwallet.package}/lib/security/pam_kwallet5.so"
+assert lib.elem "session optional ${enabledPam.login.kwallet.package}/lib/security/pam_kwallet5.so"
   (renderedLines "login");
 assert rules.kwallet-tpm-token.order == rules.permit.order + 10;
 assert rules.kwallet-tpm-wallet.order == rules.kwallet-tpm-token.order + 10;
@@ -112,17 +112,15 @@ assert rules.kwallet-tpm-token.control == "[success=ok default=1]";
 assert rules.kwallet-tpm-wallet.control == "optional";
 assert rules.kwallet-tpm-clear.control == "optional";
 assert rules.kwallet-tpm-clear.args == [ "clear" ];
-assert enabled.security.pam.services.login.text == disabled.security.pam.services.login.text;
-assert enabled.security.pam.services.sddm.text == disabled.security.pam.services.sddm.text;
-assert
-  enabled.security.pam.services.sddm-autologin.rules.session
-  == disabled.security.pam.services.sddm-autologin.rules.session;
+assert enabledPam.login.text == disabledPam.login.text;
+assert enabledPam.sddm.text == disabledPam.sddm.text;
+assert enabledPam.sddm-autologin.rules.session == disabledPam.sddm-autologin.rules.session;
 assert lib.elem "d /var/lib/kwallet-tpm 0700 root root - -" enabled.systemd.tmpfiles.rules;
 pkgs.runCommand "kwallet-tpm-tests"
   {
-    nativeBuildInputs = [
-      pkgs.python3
-      pkgs.stdenv.cc
+    nativeBuildInputs = with pkgs; [
+      python3
+      stdenv.cc
       package
     ];
     buildInputs = [ fixturePam ];
