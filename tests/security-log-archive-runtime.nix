@@ -6,11 +6,11 @@ pkgs.testers.runNixOSTest {
   name = "security-log-archive-runtime";
   nodes = {
     receiver = {
-      environment.systemPackages = [
-        pkgs.restic
-        pkgs.rclone
-        pkgs.python3
-        pkgs.openssh
+      environment.systemPackages = with pkgs; [
+        restic
+        rclone
+        python3
+        openssh
       ];
       services.openssh.enable = true;
       users.users.archive = {
@@ -23,11 +23,11 @@ pkgs.testers.runNixOSTest {
     };
     source = { config, lib, ... }: {
       imports = [ ../modules/services/security-log-archive.nix ];
-      environment.systemPackages = [
+      environment.systemPackages = with pkgs; [
         package
-        pkgs.restic
-        pkgs.python3
-        pkgs.openssh
+        restic
+        python3
+        openssh
       ];
       sys.services.securityLogArchive = {
         enable = true;
@@ -44,10 +44,10 @@ pkgs.testers.runNixOSTest {
       # Only this disposable fixture replaces the public repository ID at
       # runtime; production pins it in the reviewed host configuration.
       systemd.services.security-log-archive-upload = {
-        path = [
-          pkgs.restic
-          pkgs.openssh
-          pkgs.systemd
+        path = with pkgs; [
+          restic
+          openssh
+          systemd
         ];
         serviceConfig.ExecStart = lib.mkForce "${package}/bin/security-log-archive --config /etc/archive-runtime.json upload";
       };
