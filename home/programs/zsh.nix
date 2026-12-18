@@ -137,7 +137,6 @@ in
           "sudo"
           "systemd"
           "tailscale"
-          "tmux"
           "vscode"
         ];
       };
