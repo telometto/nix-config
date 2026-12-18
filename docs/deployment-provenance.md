@@ -53,7 +53,7 @@ retention later; its provider provisioning does not block this schema.
 ## OCI inventory and updates
 
 [oci-images.json](../lib/oci-images.json) records anonymous public manifest
-identities resolved on 2026-12-05. The response bytes were SHA-256 checked
+identities and their resolution dates. The response bytes were SHA-256 checked
 against the registry content-digest header. An index digest preserves its
 platform manifests; it is distinct from a platform-specific image ID.
 [oci-images.nix](../lib/oci-images.nix) constructs digest-qualified references.
@@ -63,9 +63,10 @@ acceptance, and does not identify bytes already running on a host.
 
 Coverage includes both browsers, standalone Ollama/Subgen/Immich ML/Nominatim,
 all four subtitle-pod images and all nine generated Trigger Compose services.
-The existing CPU/ROCm/AMD/CUDA selection is preserved. Immich mappings include
-the pinned public nixpkgs version 3.4.2; an unknown version fails with a request
-for a reviewed pin rather than falling back to a mutable tag. Explicit image
+The existing CPU/ROCm/AMD/CUDA selection is preserved. Kaizer selects its Immich
+ML digest using the Immich VM's configured server version. Add matching CPU
+and CUDA pins when updating the server. An unknown version fails with a
+request for a reviewed pin. Explicit image
 overrides and both receipt image fields require an explicit registry, repository
 path and `@sha256:` digest. Use a dotted registry name, a registry host with a
 port, or `localhost`; short names such as `redis@sha256:…` and namespace-only

@@ -37,6 +37,7 @@ let
               system = pkgs.stdenv.hostPlatform.system;
               specialArgs = {
                 inherit consts;
+                self.nixosConfigurations.immich-vm.config.services.immich.package.version = "3.4.3";
                 VARS.users = {
                   ${host.ownerRole} = {
                     user = "alice";
@@ -139,6 +140,11 @@ let
       disabledOwnerProfileOmitted = builtins.attrNames disabled == [ "bob" ];
       otherProfileSurvivesOptOut = disabled.bob.home.stateVersion == "26.05";
       globalOptOutOmitsAllProfiles = builtins.attrNames globallyDisabled == [ ];
+    }
+    // lib.optionalAttrs (host == hosts.kaizer) {
+      matchesImmichServer =
+        enabled.alice.virtualisation.quadlet.containers.immich-machine-learning.containerConfig.image
+        == (import ../lib/oci-images.nix)."immich-3.4.3-cuda";
     };
 in
 lib.listToAttrs (
