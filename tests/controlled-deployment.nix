@@ -1,6 +1,8 @@
 { pkgs, deployInput }:
 let
   inherit (pkgs) lib;
+  inherit (pkgs.stdenv.hostPlatform) system;
+  deployLib = deployInput.lib.${system};
   declare = import ../lib/blizzard-deployment.nix;
   # Public payload packages the real pinned activator but is never activated.
   payload = pkgs.writeShellScriptBin "switch-to-configuration" "exit 0";
@@ -12,25 +14,22 @@ let
     };
   };
   arguments = {
-    deployLib = deployInput.lib.${pkgs.stdenv.hostPlatform.system};
-    inherit configuration;
+    inherit deployLib configuration;
     hostname = "192.0.2.1";
     sshUser = "fixture-admin";
   };
   node = declare arguments;
-  checks = deployInput.lib.${pkgs.stdenv.hostPlatform.system}.deployChecks { nodes.fixture = node; };
+  checks = deployLib.deployChecks { nodes.fixture = node; };
   referenced = declare (arguments // { deployLib.activate.nixos = value: value; });
   runtime =
     (import (pkgs.path + "/nixos/lib/eval-config.nix") {
-      inherit pkgs;
-      system = pkgs.stdenv.hostPlatform.system;
+      inherit pkgs system;
       modules = [ ../hosts/blizzard/security/deployment.nix ];
     }).config;
   revisionFor =
     self:
     (import (pkgs.path + "/nixos/lib/eval-config.nix") {
-      inherit pkgs;
-      system = pkgs.stdenv.hostPlatform.system;
+      inherit pkgs system;
       specialArgs.inputs = { inherit self; };
       modules = [ ../modules/core/configuration-revision.nix ];
     }).config.system.configurationRevision;
@@ -81,12 +80,14 @@ assert lib.assertMsg (lib.all (passed: passed) (
 )) "Controlled deployment contracts failed";
 pkgs.runCommand "controlled-deployment-tests"
   {
-    nativeBuildInputs = [
-      pkgs.gitMinimal
-      (pkgs.python3.withPackages (p: [
-        p.jsonschema
-        p.rfc3339-validator
-      ]))
+    nativeBuildInputs = with pkgs; [
+      gitMinimal
+      (python3.withPackages (
+        p: with p; [
+          jsonschema
+          rfc3339-validator
+        ]
+      ))
     ];
     passthru = { inherit cases; };
   }
