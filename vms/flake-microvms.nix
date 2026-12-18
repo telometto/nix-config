@@ -22,11 +22,11 @@ let
         #     "jellyfin-ffmpeg"
       ];
 
-      #   nixpkgs-master = [
-      #     "immich"
-      #     "immich-cli"
-      #     "immich-machine-learning"
-      #   ];
+      nixpkgs-unstable-small = [
+        "immich"
+        "immich-cli"
+        "immich-ml"
+      ];
     };
   };
 
