@@ -2,12 +2,12 @@
 # These settings will be applied to all users on kaizer host
 { lib, pkgs, ... }:
 {
-  home.packages = [
+  home.packages = with pkgs; [
     # RustDesk is installed system-wide by sys.services.rustdeskUnattended.
-    pkgs.polychromatic # Razer configuration tool
-    # pkgs.kdePackages.krdc
-    pkgs.meld
-    pkgs.rendercv
+    polychromatic # Razer configuration tool
+    # kdePackages.krdc
+    meld
+    rendercv
   ];
 
   systemd.user = {
