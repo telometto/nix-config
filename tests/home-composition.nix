@@ -19,19 +19,19 @@ let
     let
       cfg = {
         enable = true;
-        extraModules = [ { home.packages = [ pkgs.git ]; } ];
+        extraModules = [ { home.packages = with pkgs; [ git ]; } ];
         template = {
-          imports = [ { home.packages = [ pkgs.jq ]; } ];
-          home.packages = [ pkgs.hello ];
+          imports = [ { home.packages = with pkgs; [ jq ]; } ];
+          home.packages = with pkgs; [ hello ];
           hm.desktop.kde.enable = false;
         }
         // templateModule;
         users.${username} = {
           enable = !disabled;
-          extraModules = [ { home.packages = [ pkgs.tree ]; } ];
+          extraModules = [ { home.packages = with pkgs; [ tree ]; } ];
           extraConfig = {
-            imports = [ { home.packages = [ pkgs.ripgrep ]; } ];
-            home.packages = [ pkgs.cowsay ];
+            imports = [ { home.packages = with pkgs; [ ripgrep ]; } ];
+            home.packages = with pkgs; [ cowsay ];
           }
           // userModule;
         };
