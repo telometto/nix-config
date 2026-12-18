@@ -85,13 +85,13 @@ in
 
         defaultWinePackage = pkgs.proton-ge-bin;
 
-        winePackages = with pkgs; [
-          wineWow64Packages.stagingFull
-          wineWow64Packages.waylandFull
-          wineWow64Packages.fonts
+        winePackages = with pkgs.wineWow64Packages; [
+          stagingFull
+          waylandFull
+          fonts
         ];
 
-        protonPackages = [ pkgs.proton-ge-bin ];
+        protonPackages = with pkgs; [ proton-ge-bin ];
 
         steamPackage = osConfig.programs.steam.package;
 
@@ -99,9 +99,9 @@ in
       };
     };
 
-    home.packages = [
-      pkgs.bbe
-      pkgs.discover-overlay
+    home.packages = with pkgs; [
+      bbe
+      discover-overlay
     ];
   };
 }
