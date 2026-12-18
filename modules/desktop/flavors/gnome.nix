@@ -65,14 +65,14 @@ in
 
     environment.systemPackages = [ ];
 
-    environment.gnome.excludePackages = [
-      pkgs.gnome-tour
-      pkgs.gnome-builder
-      pkgs.gnome-maps
-      pkgs.epiphany
-      pkgs.geary
-      pkgs.xterm
-      pkgs.devhelp
+    environment.gnome.excludePackages = with pkgs; [
+      gnome-tour
+      gnome-builder
+      gnome-maps
+      epiphany
+      geary
+      xterm
+      devhelp
     ];
   };
 }
