@@ -43,13 +43,13 @@ let
     make
       {
         enable = true;
-        extraPackages = [ pkgs.hello ];
+        extraPackages = with pkgs; [ hello ];
       }
       {
         home.sessionVariables.KDE_OPTIONS_FIXTURE = "native";
         xdg.configFile."kde-options-fixture".text = "Native Home Manager setting";
       };
-  disabledAdditional = make { extraPackages = [ pkgs.hello ]; } { };
+  disabledAdditional = make { extraPackages = with pkgs; [ hello ]; } { };
   has =
     name: evaluation: lib.any (package: lib.getName package == name) evaluation.config.home.packages;
   # Inspect the actual module's assertion text before Home Manager turns failed
