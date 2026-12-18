@@ -8,6 +8,7 @@
 }:
 let
   reg = (import ./vm-registry.nix { inherit consts; }).firefox;
+  httpsPort = consts.ports.secondary.firefoxHttps;
   transferDir = "/home/admin/Downloads";
   mediaStorage = import ./media-storage.nix;
   networkDefaults = import ./microvm-network-defaults.nix;
@@ -62,7 +63,7 @@ in
 
   networking.firewall.allowedTCPPorts = [
     reg.port
-    consts.ports.secondary.firefoxHttps
+    httpsPort
   ];
 
   systemd = {
@@ -110,7 +111,7 @@ in
 
         dataDir = "/var/lib/firefox";
         httpPort = reg.port;
-        httpsPort = consts.ports.secondary.firefoxHttps;
+        inherit httpsPort;
         networkMode = "bridge";
         timeZone = "Europe/Oslo";
         title = "Firefox";
