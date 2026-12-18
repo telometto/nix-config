@@ -6,6 +6,8 @@
 }:
 let
   cfg = config.hm.desktop.kde;
+  sshAskpass = "${pkgs.kdePackages.ksshaskpass}/bin/ksshaskpass";
+  nomacsDesktop = [ "org.nomacs.ImageLounge.desktop" ];
 
   sshAddKeysScript = pkgs.writeShellScript "ssh-add-keys" ''
     set -eu
@@ -153,34 +155,36 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    home.packages = [
-      pkgs.kdePackages.kate
-      pkgs.kdePackages.kdeconnect-kde
-      pkgs.kdePackages.kcalc
-      pkgs.kdePackages.kolourpaint
-      pkgs.kdePackages.plasma-vault
-      pkgs.kdePackages.yakuake
-      pkgs.nomacs
-    ]
-    ++ cfg.extraPackages;
+    home.packages =
+      with pkgs;
+      (with kdePackages; [
+        kate
+        kdeconnect-kde
+        kcalc
+        kolourpaint
+        plasma-vault
+        yakuake
+      ])
+      ++ [ nomacs ]
+      ++ cfg.extraPackages;
 
     xdg = {
       mimeApps = {
         enable = lib.mkDefault true;
-        defaultApplicationPackages = [ pkgs.nomacs ];
+        defaultApplicationPackages = with pkgs; [ nomacs ];
         defaultApplications = {
-          "image/png" = [ "org.nomacs.ImageLounge.desktop" ];
-          "image/jpeg" = [ "org.nomacs.ImageLounge.desktop" ];
-          "image/jpg" = [ "org.nomacs.ImageLounge.desktop" ];
-          "image/webp" = [ "org.nomacs.ImageLounge.desktop" ];
-          "image/gif" = [ "org.nomacs.ImageLounge.desktop" ];
+          "image/png" = nomacsDesktop;
+          "image/jpeg" = nomacsDesktop;
+          "image/jpg" = nomacsDesktop;
+          "image/webp" = nomacsDesktop;
+          "image/gif" = nomacsDesktop;
         };
       };
     };
 
     # Set environment variables for SSH agent and KWallet integration
     home.sessionVariables = {
-      SSH_ASKPASS = "${pkgs.kdePackages.ksshaskpass}/bin/ksshaskpass";
+      SSH_ASKPASS = sshAskpass;
       SSH_ASKPASS_REQUIRE = "prefer";
     };
 
@@ -207,7 +211,7 @@ in
         RestartSec = "5s";
 
         Environment = [
-          "SSH_ASKPASS=${pkgs.kdePackages.ksshaskpass}/bin/ksshaskpass"
+          "SSH_ASKPASS=${sshAskpass}"
           "SSH_ASKPASS_REQUIRE=prefer"
         ];
 
