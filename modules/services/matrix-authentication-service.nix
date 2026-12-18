@@ -6,6 +6,8 @@
 }:
 let
   cfg = config.sys.services.matrix-authentication-service;
+  localDatabase = cfg.database.createLocally;
+  upstreamProviders = cfg.settings.upstream_oauth2.providers or [ ];
   traefikLib = import ../../lib/traefik.nix { inherit lib; };
   webBindAddress =
     if cfg.bindAddress != null then
@@ -26,7 +28,7 @@ let
       password_registration_enabled = false;
       password_change_allowed = true;
     };
-    upstream_oauth2.providers = (cfg.settings.upstream_oauth2.providers or [ ]) ++ [
+    upstream_oauth2.providers = upstreamProviders ++ [
       {
         id = cfg.oidc.providerId;
         human_name = "Pocket ID";
@@ -144,7 +146,7 @@ let
     builtins.dirOf cfg.runtimeConfigFile
   );
 
-  postgresqlPackage = config.services.postgresql.package;
+  psql = "${config.services.postgresql.package}/bin/psql";
   helperServiceHardening = {
     AmbientCapabilities = "";
     CapabilityBoundingSet = "";
@@ -406,7 +408,7 @@ in
 
     # Idempotent DB creation - runs before MAS to ensure the role and
     # database exist even if PostgreSQL was initialised before MAS was added.
-    systemd.services.mas-db-init = lib.mkIf cfg.database.createLocally {
+    systemd.services.mas-db-init = lib.mkIf localDatabase {
       description = "Create MAS PostgreSQL database and role";
       after = [ "postgresql.service" ];
       requires = [ "postgresql.service" ];
@@ -419,28 +421,28 @@ in
       };
       script = ''
         set -euo pipefail
-        ${postgresqlPackage}/bin/psql -tc \
+        ${psql} -tc \
           "SELECT 1 FROM pg_roles WHERE rolname='mas'" | grep -q 1 || \
-          ${postgresqlPackage}/bin/psql -c "CREATE ROLE mas WITH LOGIN"
-        ${postgresqlPackage}/bin/psql -tc \
+          ${psql} -c "CREATE ROLE mas WITH LOGIN"
+        ${psql} -tc \
           "SELECT 1 FROM pg_database WHERE datname='mas'" | grep -q 1 || \
-          ${postgresqlPackage}/bin/psql -c \
+          ${psql} -c \
             "CREATE DATABASE mas WITH OWNER mas TEMPLATE template0 LC_COLLATE = 'C' LC_CTYPE = 'C'"
       '';
     };
 
-    services.postgresql = lib.mkIf cfg.database.createLocally {
+    services.postgresql = lib.mkIf localDatabase {
       enable = true;
     };
 
     systemd.services.matrix-authentication-service = {
       description = "Matrix Authentication Service";
       after =
-        (if cfg.database.createLocally then [ "postgresql.service" ] else [ "network-online.target" ])
+        (if localDatabase then [ "postgresql.service" ] else [ "network-online.target" ])
         ++ [ "network.target" ]
         ++ lib.optionals cfg.oidc.enable cfg.oidc.credentialUnits;
       requires =
-        lib.optionals cfg.database.createLocally [ "postgresql.service" ]
+        lib.optionals localDatabase [ "postgresql.service" ]
         ++ lib.optionals cfg.oidc.enable cfg.oidc.credentialUnits;
       wantedBy = [ "multi-user.target" ];
 
@@ -531,9 +533,7 @@ in
       {
         assertion =
           !cfg.oidc.enable
-          || lib.all (provider: (provider.id or null) != cfg.oidc.providerId) (
-            cfg.settings.upstream_oauth2.providers or [ ]
-          );
+          || lib.all (provider: (provider.id or null) != cfg.oidc.providerId) upstreamProviders;
         message = "MAS OIDC provider ID must not duplicate a provider in settings";
       }
       {
