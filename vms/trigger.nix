@@ -6,6 +6,8 @@
 }:
 let
   reg = (import ./vm-registry.nix { inherit consts; }).trigger;
+  inherit (config.sops) secrets;
+  whitelistedEmailsFile = secrets."trigger/whitelisted_emails".path;
 in
 {
   imports = [
@@ -55,23 +57,23 @@ in
       port = 587;
       username = VARS.svc.trigger.username;
       fromEmail = VARS.svc.trigger.username;
-      passwordFile = config.sops.secrets."gmail/trigger_dev".path;
+      passwordFile = secrets."gmail/trigger_dev".path;
     };
 
     auth = {
-      whitelistedEmailsFile = config.sops.secrets."trigger/whitelisted_emails".path;
-      adminEmailsFile = config.sops.secrets."trigger/whitelisted_emails".path;
+      inherit whitelistedEmailsFile;
+      adminEmailsFile = whitelistedEmailsFile;
     };
 
     secrets = {
-      sessionSecretFile = config.sops.secrets."trigger/session_secret".path;
-      magicLinkSecretFile = config.sops.secrets."trigger/magic_link_secret".path;
-      encryptionKeyFile = config.sops.secrets."trigger/encryption_key".path;
-      managedWorkerSecretFile = config.sops.secrets."trigger/managed_worker_secret".path;
-      registryPasswordFile = config.sops.secrets."trigger/registry_password".path;
-      minioPasswordFile = config.sops.secrets."trigger/minio_password".path;
-      postgresPasswordFile = config.sops.secrets."trigger/postgres_password".path;
-      clickhousePasswordFile = config.sops.secrets."trigger/clickhouse_password".path;
+      sessionSecretFile = secrets."trigger/session_secret".path;
+      magicLinkSecretFile = secrets."trigger/magic_link_secret".path;
+      encryptionKeyFile = secrets."trigger/encryption_key".path;
+      managedWorkerSecretFile = secrets."trigger/managed_worker_secret".path;
+      registryPasswordFile = secrets."trigger/registry_password".path;
+      minioPasswordFile = secrets."trigger/minio_password".path;
+      postgresPasswordFile = secrets."trigger/postgres_password".path;
+      clickhousePasswordFile = secrets."trigger/clickhouse_password".path;
     };
   };
 }
