@@ -2,7 +2,6 @@
   config,
   pkgs,
   lib,
-  system,
   VARS,
   consts,
   ...
