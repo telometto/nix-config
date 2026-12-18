@@ -25,7 +25,7 @@ pkgs.testers.runNixOSTest {
       inherit port;
       authorizedKeys = [ fixtureKey ];
     };
-    environment.systemPackages = [ pkgs.openssh ];
+    environment.systemPackages = with pkgs; [ openssh ];
   };
   testScript = ''
     import shlex
