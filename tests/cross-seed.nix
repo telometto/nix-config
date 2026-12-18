@@ -21,6 +21,8 @@ let
   };
   cfg = ready.config;
   qbittorrent = qbittorrentVm.config;
+  qbittorrentUnit = qbittorrent.systemd.services.qbittorrent.serviceConfig;
+  settingsSecret = cfg.sops.secrets."cross-seed/settings";
   service = cfg.systemd.services.cross-seed;
   settings = cfg.services.cross-seed.settings;
   missingSecret = ready.extendModules {
@@ -58,19 +60,18 @@ assert settings.useClientTorrents && settings.torrentDir == null && settings.dat
 assert settings.linkType == "hardlink" && settings.linkDirs == [ "/data/cross-seed" ];
 assert settings.host == "127.0.0.1";
 assert !(settings ? apiKey) && !(settings ? torznab) && !(settings ? torrentClients);
-assert cfg.services.cross-seed.settingsFile == cfg.sops.secrets."cross-seed/settings".path;
-assert cfg.sops.secrets."cross-seed/settings".owner == "root";
-assert cfg.sops.secrets."cross-seed/settings".mode == "0400";
-assert lib.elem "cross-seed.service" cfg.sops.secrets."cross-seed/settings".restartUnits;
+assert cfg.services.cross-seed.settingsFile == settingsSecret.path;
+assert settingsSecret.owner == "root";
+assert settingsSecret.mode == "0400";
+assert lib.elem "cross-seed.service" settingsSecret.restartUnits;
 assert lib.elem "sops-install-secrets.service" service.requires;
 assert lib.elem "sops-install-secrets.service" service.after;
 
 # Both applications see the same filesystem and can access group-writable links.
-assert qbittorrent.systemd.services.qbittorrent.serviceConfig.Group == "users";
+assert qbittorrentUnit.Group == "users";
 assert qbittorrent.users.users.qbittorrent.group == "qbittorrent";
-assert lib.elem "qbittorrent"
-  qbittorrent.systemd.services.qbittorrent.serviceConfig.SupplementaryGroups;
-assert qbittorrent.systemd.services.qbittorrent.serviceConfig.UMask == "002";
+assert lib.elem "qbittorrent" qbittorrentUnit.SupplementaryGroups;
+assert qbittorrentUnit.UMask == "002";
 assert torrentDirectory.mode == "2775";
 assert torrentDirectory.user == "-";
 assert torrentDirectory.group == "users";
