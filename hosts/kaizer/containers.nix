@@ -4,6 +4,7 @@
   config,
   VARS,
   consts,
+  self,
   ...
 }:
 let
@@ -32,6 +33,7 @@ in
 
     services.immich-machine-learning-container = {
       enable = true;
+      serverVersion = self.nixosConfigurations.immich-vm.config.services.immich.package.version;
       port = immichMachineLearningPort;
       acceleration = "cuda";
     };
