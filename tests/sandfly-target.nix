@@ -11,6 +11,9 @@ let
     blizzard
   ];
   customPort = 22022;
+  defaultPort = consts.ports.host.sandflySsh;
+  scannerIp = consts.tailscale.hosts.sandfly.ipv4;
+  snowfallKeys = snowfall.config.sys.security.sandflyTarget.authorizedKeys;
   validHost = host: builtins.tryEval host.config.system.build.toplevel.drvPath;
   # Negative fixtures need only this module, not another complete desktop
   # evaluation for every assertion. The positive contract covers both hosts.
@@ -34,7 +37,7 @@ let
             enable = true;
             tailscalePolicyReady = true;
             listenAddress = consts.tailscale.hosts.snowfall.ipv4;
-            authorizedKeys = snowfall.config.sys.security.sandflyTarget.authorizedKeys;
+            authorizedKeys = snowfallKeys;
           };
         }
         module
@@ -87,7 +90,7 @@ let
       sys.security.sandflyTarget = {
         port = lib.mkForce customPort;
         authorizedKeys = lib.mkForce (
-          snowfall.config.sys.security.sandflyTarget.authorizedKeys
+          snowfallKeys
           ++ [
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoJQoGpAoRuSbAoQTdCbGRc3xJQ77aCpHwoXTjpSiHp test-rotation"
           ]
@@ -95,24 +98,26 @@ let
       };
     }
   );
+  overlapSettings = overlapTarget.config.sys.security.sandflyTarget;
   hostContract =
     host:
     let
       cfg = host.config;
       target = cfg.sys.security.sandflyTarget;
+      socket = cfg.systemd.sockets.sandfly-sshd;
       expectedAddress = consts.tailscale.hosts.${cfg.networking.hostName}.ipv4;
     in
     assert (validHost host).success;
     assert target.listenAddress == expectedAddress;
-    assert target.scannerAddress == consts.tailscale.hosts.sandfly.ipv4;
-    assert target.port == consts.ports.host.sandflySsh;
+    assert target.scannerAddress == scannerIp;
+    assert target.port == defaultPort;
     assert
-      cfg.systemd.sockets.sandfly-sshd.listenStreams == [
+      socket.listenStreams == [
         "${expectedAddress}:${toString target.port}"
       ];
-    assert cfg.systemd.sockets.sandfly-sshd.socketConfig.FreeBind;
-    assert cfg.systemd.sockets.sandfly-sshd.socketConfig.Accept;
-    assert lib.elem "firewall.service" cfg.systemd.sockets.sandfly-sshd.partOf;
+    assert socket.socketConfig.FreeBind;
+    assert socket.socketConfig.Accept;
+    assert lib.elem "firewall.service" socket.partOf;
     assert lib.elem "sandfly" cfg.services.openssh.settings.DenyUsers;
     assert lib.elem "--ssh" cfg.services.tailscale.extraSetFlags;
     assert !(lib.elem target.port cfg.networking.firewall.allowedTCPPorts);
@@ -151,42 +156,40 @@ let
       scannerAddress = address;
       inherit port;
     };
-  current = firewall consts.ports.host.sandflySsh consts.tailscale.hosts.sandfly.ipv4;
-  next = firewall consts.ports.host.sandflySsh "100.99.88.77";
-  custom = firewall overlapTarget.config.sys.security.sandflyTarget.port consts.tailscale.hosts.sandfly.ipv4;
-  customNext = firewall overlapTarget.config.sys.security.sandflyTarget.port "100.99.88.77";
+  current = firewall defaultPort scannerIp;
+  next = firewall defaultPort "100.99.88.77";
+  custom = firewall overlapSettings.port scannerIp;
+  customNext = firewall overlapSettings.port "100.99.88.77";
   script = name: contents: pkgs.writeText name contents;
   checkSsh =
     host:
     let
       cfg = host.config;
+      target = cfg.sys.security.sandflyTarget;
+      keysFile = cfg.environment.etc."ssh/sandfly-authorized_keys".source;
     in
     ''
       sshd -G -T -f ${cfg.environment.etc."ssh/sandfly_sshd_config".source} > effective.json-lines
       python3 ${./sandfly-ssh-test.py} \
         effective.json-lines \
-        ${cfg.environment.etc."ssh/sandfly-authorized_keys".source} \
-        ${cfg.sys.security.sandflyTarget.listenAddress} \
-        ${cfg.sys.security.sandflyTarget.scannerAddress} \
-        ${toString cfg.sys.security.sandflyTarget.port} \
-        ${script "sandfly-declared-keys.json" (
-          builtins.toJSON cfg.sys.security.sandflyTarget.authorizedKeys
-        )}
-      ssh-keygen -lf ${cfg.environment.etc."ssh/sandfly-authorized_keys".source}
+        ${keysFile} \
+        ${target.listenAddress} \
+        ${target.scannerAddress} \
+        ${toString target.port} \
+        ${script "sandfly-declared-keys.json" (builtins.toJSON target.authorizedKeys)}
+      ssh-keygen -lf ${keysFile}
     '';
 in
 assert lib.all hostContract hosts;
 assert (validHost overlapTarget).success;
-assert overlapTarget.config.sys.security.sandflyTarget.port == customPort;
+assert overlapSettings.port == customPort;
 assert
   overlapTarget.config.systemd.sockets.sandfly-sshd.listenStreams == [
-    "${overlapTarget.config.sys.security.sandflyTarget.listenAddress}:${toString customPort}"
+    "${overlapSettings.listenAddress}:${toString customPort}"
   ];
 assert lib.elem customPort
   overlapTarget.config.networking.firewall.interfaces.tailscale0.allowedTCPPorts;
-assert
-  snowfall.config.sys.security.sandflyTarget.authorizedKeys
-  != blizzard.config.sys.security.sandflyTarget.authorizedKeys;
+assert snowfallKeys != blizzard.config.sys.security.sandflyTarget.authorizedKeys;
 assert failed
   "Review docs/sandfly.md and confirm human Tailscale SSH denies sandfly and root before setting sys.security.sandflyTarget.tailscalePolicyReady."
   missingPolicy;
@@ -211,10 +214,10 @@ assert !(builtins.hasAttr "sandfly-sshd" disabledTarget.config.systemd.sockets);
 assert !(builtins.hasAttr "ssh/sandfly-authorized_keys" disabledTarget.config.environment.etc);
 pkgs.runCommand "sandfly-target-tests"
   {
-    nativeBuildInputs = [
-      pkgs.python3
-      pkgs.bash
-      pkgs.openssh
+    nativeBuildInputs = with pkgs; [
+      python3
+      bash
+      openssh
     ];
   }
   ''
@@ -224,11 +227,11 @@ pkgs.runCommand "sandfly-target-tests"
       ${script "sandfly-current-start" current.extraCommands} \
       ${script "sandfly-current-stop" current.extraStopCommands} \
       ${script "sandfly-next-start" next.extraCommands} \
-      ${toString consts.ports.host.sandflySsh}
+      ${toString defaultPort}
     python3 ${./sandfly-firewall-test.py} \
       ${script "sandfly-custom-start" custom.extraCommands} \
       ${script "sandfly-custom-stop" custom.extraStopCommands} \
       ${script "sandfly-custom-next-start" customNext.extraCommands} \
-      ${toString overlapTarget.config.sys.security.sandflyTarget.port}
+      ${toString overlapSettings.port}
     touch "$out"
   ''
