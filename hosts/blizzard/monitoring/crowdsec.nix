@@ -5,7 +5,8 @@
   ...
 }:
 let
-  csConfig = "${config.services.crowdsec.settings.config.config_paths.config_dir}/config.yaml";
+  inherit (config.services) crowdsec;
+  csConfig = "${crowdsec.settings.config.config_paths.config_dir}/config.yaml";
 in
 {
   # Investigation storage is local-only. Execution metadata is added only when
@@ -88,13 +89,13 @@ in
     after = [ "crowdsec.service" ];
     serviceConfig = {
       Type = "oneshot";
-      User = config.services.crowdsec.user;
-      Group = config.services.crowdsec.group;
+      User = crowdsec.user;
+      Group = crowdsec.group;
       StateDirectory = "crowdsec-alert-archive";
       StateDirectoryMode = "0700";
       # cscli opens the engine database through SQLite, including its WAL/SHM.
-      ReadWritePaths = [ (builtins.dirOf config.services.crowdsec.settings.config.db_config.db_path) ];
-      ExecStart = "${pkgs.python3}/bin/python3 ${../../../packages/crowdsec-observability/alerts.py} /var/lib/crowdsec-alert-archive/seen.sqlite ${config.services.crowdsec.package}/bin/cscli ${csConfig}";
+      ReadWritePaths = [ (builtins.dirOf crowdsec.settings.config.db_config.db_path) ];
+      ExecStart = "${pkgs.python3}/bin/python3 ${../../../packages/crowdsec-observability/alerts.py} /var/lib/crowdsec-alert-archive/seen.sqlite ${crowdsec.package}/bin/cscli ${csConfig}";
       NoNewPrivileges = true;
       ProtectSystem = "strict";
       ProtectHome = true;
@@ -136,7 +137,7 @@ in
         }
       ];
   sys.services.grafana = {
-    plugins = [ pkgs.grafanaPlugins.victoriametrics-logs-datasource ];
+    plugins = with pkgs.grafanaPlugins; [ victoriametrics-logs-datasource ];
     provision.datasources = [
       {
         name = "Security logs";
