@@ -209,7 +209,8 @@ Relevant workflows in `.github/workflows/`:
 
 | Workflow | Trigger | Purpose |
 | -------- | ------- | ------- |
-| `flake-check.yml` | Every PR / push to `main` / manual / nightly 02:17 UTC | Classifies the complete diff, retains global output evaluation for Nix/shared changes, builds selected checks with lifecycle on a separate runner, and requires selected jobs to pass the stable `flake-check` gate; manual/nightly runs evaluate all outputs and build every declared check |
+| `affected-checks.yml` | PR opened / synchronize / reopened | Classifies the complete diff, reuses workers for selected checks, and requests full validation for shared changes or PRs with auto-merge enabled |
+| `flake-check.yml` | PR ready for review / auto-merge enabled / push to `main` / manual / nightly 02:17 UTC | Full validation evaluates all outputs, builds every declared check, and publishes required `flake-check` and `full-suite` gates. Reusable affected workers use different gate names in the caller's suite |
 | `validate-config.yml` | PR to / push to `main` on `**.nix`, `flake.lock`, `treefmt.nix` / manual | Evaluates each host in `nixosConfigurations` in a matrix (hosts discovered by grepping `mkHost` in `flake.nix`) |
 | `auto-format.yml` | PR / push to `main`/`testing` | Runs `nix fmt` and pushes a formatting commit |
 | `compliance-check.yml`, `security-audit.yml`, `health-check.yml`, `change-impact-analysis.yml`, `doc-drift.yml`, `flake-freshness.yml` | Various | Repository hygiene checks |

@@ -37,7 +37,8 @@ jobs:
         id: create-pull-request
         uses: peter-evans/create-pull-request@v7
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          # PAT-created PRs trigger the checks required before auto-merge.
+          token: ${{ secrets.PAT_TOKEN }}
           branch: update_flake_lock_recreate_action
           commit-message: "🧹 chore(flake.lock): recreate lockfile"
           title: "🧹 chore(flake.lock): recreate lockfile"

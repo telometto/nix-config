@@ -189,15 +189,17 @@ Operational tools used across the repo.
 | auto-upgrade | Monthly NixOS upgrades (server role only) | `modules/services/auto-upgrade.nix` |
 
 Locally, `nix flake check` evaluates the flake and builds all declared
-checks. The `flake-check.yml` CI workflow runs on every PR and push to main
-and classifies the complete diff with `.github/scripts/flake_ci.py`. Nix changes
-retain global output evaluation through `evaluate-flake-outputs.sh`; shared or
-unmapped runtime inputs select full coverage. Documentation and mapped non-Nix
-inputs select formatting and relevant checks without global output evaluation.
+checks. The `affected-checks.yml` workflow classifies ordinary PR changes with
+`.github/scripts/flake_ci.py`. Mapped changes build only selected checks and
+evaluate their dependencies, using reusable workers from `flake-check.yml`.
+Shared or unmapped runtime inputs request a direct full Flake Check run with
+global output evaluation through `evaluate-flake-outputs.sh`.
 Selected checks build sequentially in the grouped job, while `microvm-lifecycle`
-runs on a separate runner. Manual and nightly runs evaluate all outputs and
-build every declared check. The stable `flake-check` gate requires every selected
-job to succeed. See [Conditional Flake Check](reference-ci.md#conditional-flake-check)
+runs on a separate runner. Full runs, including merge requests, main pushes,
+manual and nightly runs, evaluate all outputs and build every declared check.
+Only the full workflow publishes required `flake-check` and `full-suite` gates;
+later affected suites cannot replace those results for the same revision.
+See [Conditional Flake Check](reference-ci.md#conditional-flake-check)
 for the dependency map and coverage limits. Host and Home Manager validation
 runs separately in `validate-config.yml`.
 

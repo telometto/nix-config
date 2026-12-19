@@ -1,15 +1,37 @@
 name: Flake Check
 on:
+    workflow_call:
+        inputs:
+            affected:
+                description: "Reuse workers without publishing required full-validation gates"
+                required: false
+                default: false
+                type: boolean
+            expected_sha:
+                required: false
+                default: ""
+                type: string
+        secrets:
+            SSH_DEPLOY_KEY:
+                required: false
     workflow_dispatch:
+        inputs:
+            expected_sha:
+                description: "Expected branch commit (optional; rejects a moved branch)"
+                required: false
+                type: string
     pull_request:
+        types: [ready_for_review, auto_merge_enabled]
     push:
         branches: [main]
     schedule:
         - cron: "17 2 * * *"
 
 concurrency:
-    group: flake-check-${{ github.event_name }}-${{ github.ref }}
-    cancel-in-progress: ${{ github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
+    # Stale full requests cannot cancel a different revision before its guard.
+    # Affected workers retain branch-wide cancellation in their separate suite.
+    group: flake-check-${{ github.event_name == 'schedule' && 'nightly' || inputs.affected && 'affected' || 'full' }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}-${{ inputs.affected && 'any-revision' || inputs.expected_sha || github.event.pull_request.head.sha || github.sha }}
+    cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 permissions:
     contents: read
@@ -19,10 +41,12 @@ jobs:
         runs-on: ubuntu-latest
         outputs:
             plan: ${{ steps.select.outputs.plan }}
+            full: ${{ steps.select.outputs.full }}
             grouped: ${{ steps.select.outputs.grouped }}
             lifecycle: ${{ steps.select.outputs.lifecycle }}
             evaluate: ${{ steps.select.outputs.evaluate }}
             crowdsec: ${{ steps.select.outputs.crowdsec }}
+            stale: ${{ steps.select.outputs.stale }}
         steps:
             - name: Checkout complete history
               uses: actions/checkout@v7.0.1
@@ -35,7 +59,26 @@ jobs:
 
             - name: Select requirements from the complete diff
               id: select
-              run: python3 -B .github/scripts/flake_ci.py classify
+              env:
+                  EXPECTED_SHA: ${{ inputs.expected_sha }}
+              run: python3 -B .github/scripts/flake_ci.py classify ${{ !inputs.affected && '--full' || '' }}
+
+    repair-stale:
+        needs: classify
+        if: always() && github.event_name == 'workflow_dispatch' && !inputs.affected && needs.classify.outputs.stale == 'true'
+        permissions:
+            contents: read
+            actions: write
+        runs-on: ubuntu-latest
+        steps:
+            # Preserving older work alone is insufficient: this rejected run
+            # created a newer failed suite on the resolved revision.
+            - name: Request a fresh suite for the resolved revision
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  gh workflow run flake-check.yml --repo "$GITHUB_REPOSITORY" \
+                    --ref "$GITHUB_REF_NAME" -f "expected_sha=$GITHUB_SHA"
 
     grouped:
         needs: classify
@@ -126,9 +169,10 @@ jobs:
             - name: Build MicroVM lifecycle check
               run: python3 -B .github/scripts/flake_ci.py lifecycle
 
-    # Keep the name exactly: update-nix-lock waits for it on the PR head SHA.
+    # Only direct full runs publish required names. Reused affected workers
+    # produce different names in the affected workflow's suite.
     flake-check:
-        name: flake-check
+        name: ${{ inputs.affected && 'affected-checks' || 'flake-check' }}
         needs: [classify, grouped, lifecycle]
         if: always()
         runs-on: ubuntu-latest
@@ -141,4 +185,22 @@ jobs:
             - name: Require every selected job to succeed
               env:
                   NEEDS: ${{ toJSON(needs) }}
-              run: python3 -B .github/scripts/flake_ci.py gate
+              run: python3 -B .github/scripts/flake_ci.py gate ${{ !inputs.affected && '--full' || '' }}
+
+    # Affected callers never emit full-suite, even if conservative fallback
+    # selects a full plan. Their later suites cannot supersede the full workflow.
+    coverage-result:
+        name: ${{ inputs.affected && 'affected-checks-only' || 'full-suite' }}
+        needs: [classify, grouped, lifecycle]
+        if: always()
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout gate
+              uses: actions/checkout@v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Require all selected work and the declared coverage
+              env:
+                  NEEDS: ${{ toJSON(needs) }}
+              run: python3 -B .github/scripts/flake_ci.py gate ${{ !inputs.affected && '--full' || '' }}
