@@ -37,7 +37,8 @@ assert !off.services.k3s.enable;
 assert !(off.systemd.services ? actual-pilot-bootstrap);
 assert !(off.systemd.services ? actual-pilot-firewall);
 assert on.services.k3s.enable;
-assert on.services.k3s.package.version == "1.35.10+k3s1";
+# The pilot pins the k3s series. flake.lock selects the patch release.
+assert on.services.k3s.package.outPath == pkgs.k3s_1_35.outPath;
 assert settings."data-dir" == "/var/lib/rancher/k3s-actual-pilot";
 assert settings."write-kubeconfig" == "/etc/rancher/k3s-actual-pilot/k3s.yaml";
 assert settings."write-kubeconfig-mode" == "0600";
