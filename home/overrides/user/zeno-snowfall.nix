@@ -69,12 +69,12 @@ in
     # Merge preferences into $XDG_CONFIG_HOME/codex/config.toml, preserving
     # local MCP credentials, project trust, and plugin/skill state.
     settings = {
-      model = "gpt-6.1-sol";
-      model_reasoning_effort = "max";
-      plan_mode_reasoning_effort = "max";
+      model = "gpt-6.3-astra";
+      model_reasoning_effort = "high";
+      plan_mode_reasoning_effort = "high";
       personality = "pragmatic";
       approvals_reviewer = "auto_review";
-      service_tier = "default";
+      service_tier = "fast";
 
       shell_environment_policy.set = {
         GOPATH = "${config.xdg.cacheHome}/codex/go";
@@ -87,7 +87,7 @@ in
         memories = true;
         network_proxy = true;
         mentions_v2 = true;
-        prevent_idle_sleep = true;
+        prevent_idle_sleep = false;
         worktrees = true;
         analytics_plan_history = true;
         daemon_auto_start = true;
