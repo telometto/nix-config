@@ -17,6 +17,7 @@ HOST_AUDIT = {"host-access-audit", "host-access-audit-runtime"}
 DOWNLOADERS = {"downloader-sandbox", "downloader-sandbox-runtime"}
 INGRESS = {"host-ingress", "host-ingress-runtime"}
 EXECUTION = {"execution-audit", "execution-audit-runtime"}
+STEAM_SDR = {"steam-sdr", "steam-sdr-runtime"}
 MATRIX = {
     "identity-oidc",
     "matrix-whatsapp-lifecycle",
@@ -61,6 +62,7 @@ CHECKS = {
     "user-accounts",
     "online-accounts",
     "google-drive",
+    *STEAM_SDR,
     "victoriametrics",
     *ARCHIVE,
     *HOST_AUDIT,
@@ -73,6 +75,9 @@ CHECKS = {
 # common VM infrastructure deliberately remain unmapped.
 # The deployment record schema defines runtime image types and stays unmapped.
 DEPENDENCIES = {
+    "scripts/steam-sdr.nix": STEAM_SDR,
+    "scripts/steam-sdr.py": STEAM_SDR,
+    "tests/steam_sdr_test.py": {"steam-sdr"},
     "scripts/google_drive_provider.py": {"google-drive"},
     "tests/google_drive_provider_test.py": {"google-drive"},
     "tests/google_drive_signon_test.py": {"google-drive"},
