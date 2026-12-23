@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   VARS,
   consts,
   ...
@@ -102,6 +103,10 @@ in
         enabled = true;
         hashVerificationEnabled = true;
       };
+    }
+    // lib.optionalAttrs (lib.versionAtLeast config.services.immich.package.version "4.0.0") {
+      # Immich 4 enables local passkeys independently of password login.
+      passkey.enabled = false;
     };
   };
 
