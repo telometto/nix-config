@@ -208,6 +208,22 @@
 
         formatting = treefmtEval.config.build.check inputs.self;
 
+        snowfall-guest =
+          let
+            fixture = import ./tests/snowfall-guest.nix;
+            python = pkgs.python3.withPackages (ps: [ ps.vdf ]);
+          in
+          builtins.deepSeq fixture (
+            pkgs.runCommand "snowfall-guest" { } ''
+              test -e ${fixture.runtime}
+              mkdir -p tests hosts/snowfall/guest
+              cp ${./tests/snowfall_guest_seed.py} tests/snowfall_guest_seed.py
+              cp ${./hosts/snowfall/guest/seed.py} hosts/snowfall/guest/seed.py
+              ${python}/bin/python3 -I tests/snowfall_guest_seed.py --portable -v
+              touch "$out"
+            ''
+          );
+
         actual-pilot = import ./tests/actual-pilot-check.nix {
           inherit nixpkgs system;
         };
