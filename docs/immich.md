@@ -9,9 +9,9 @@ Application: https://photos.<public-domain>
 
 The checked-in configuration uses Pocket ID as the sole interactive login
 authority. Automatic registration and automatic OAuth launch are enabled, and
-Immich password login is disabled. Pocket ID's per-client allowed group is the
-admission boundary: creating a Pocket ID account does not by itself grant
-access to Immich.
+Immich password login is disabled. Starting with Immich 4, the configuration
+also disables Immich's own passkeys. Users register passkeys with Pocket ID.
+Only members of the allowed Pocket ID client group can sign in to Immich.
 
 ______________________________________________________________________
 
@@ -358,7 +358,8 @@ service, verify:
 - Pocket ID signup does not assign the Immich group by default
 - the SOPS secret matches the active Pocket ID client
 - `autoRegister` and `autoLaunch` remain enabled
-- password login remains disabled
+- Immich password login and, on version 4 or later, local passkey login remain
+  disabled
 - no manually pre-created or restored Immich account is left unlinked
 - a newly approved non-admin user can register through Pocket ID
 - Pocket ID remains at version 2.10 or newer and rejects non-loopback
