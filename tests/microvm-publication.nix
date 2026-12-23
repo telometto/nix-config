@@ -12,6 +12,7 @@ let
     productionCfg.services.cloudflared.tunnels.${productionCfg.sys.services.cloudflared.tunnelId};
   productionHttp = productionCfg.services.traefik.dynamicConfigOptions.http;
   productionGiteaHeaders = productionHttp.middlewares."gitea-headers";
+  immich = self.nixosConfigurations.immich-vm.config.services.immich;
   productionPublicationHttp =
     productionCfg.services.traefik.dynamic.files.microvm-publications.settings.http;
 
@@ -373,6 +374,11 @@ let
   matrixDisabledPublicationHttp =
     matrixDisabledCfg.services.traefik.dynamic.files.microvm-publications.settings.http;
 in
+assert immich.settings.oauth.enabled;
+assert !immich.settings.passwordLogin.enabled;
+assert lib.assertMsg (
+  lib.versionOlder immich.package.version "4.0.0" || !(immich.settings.passkey.enabled or true)
+) "Published Immich must keep passkey login at Pocket ID only";
 assert productionPublicationHttp == expectedProductionPublicationHttp;
 assert actualProductionTunnelOrigins == expectedProductionTunnelOrigins;
 assert productionHttp.routers.matrix-well-known == expectedMatrixWellKnownRouter;
