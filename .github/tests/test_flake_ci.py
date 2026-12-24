@@ -62,6 +62,21 @@ class CheckDeclarationTests(unittest.TestCase):
 
 
 class SelectionTests(unittest.TestCase):
+    def test_snowfall_guest_sources_and_fixtures_run_the_guest_check(self):
+        for path in (
+            "hosts/snowfall/guest/default.nix",
+            "hosts/snowfall/guest/guest.nft",
+            "hosts/snowfall/guest/seed.py",
+            "tests/snowfall-guest.nix",
+            "tests/snowfall_guest_seed.py",
+        ):
+            with self.subTest(path=path):
+                plan = self.selected(path)
+                self.assertFalse(plan["full"])
+                self.assertTrue(plan["grouped"])
+                self.assertIn("snowfall-guest", ci.grouped_checks(plan))
+                self.assertEqual(plan["evaluate"], path.endswith(".nix"))
+
     def test_signon_runtime_probe_selects_drive_check(self):
         plan = self.selected("tests/google_drive_signon_test.py")
         self.assertEqual(set(plan["checks"]), {"formatting", "google-drive"})

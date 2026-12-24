@@ -59,6 +59,7 @@ CHECKS = {
     "scrutiny",
     "role-defaults",
     "user-accounts",
+    "snowfall-guest",
     "online-accounts",
     "google-drive",
     "victoriametrics",
@@ -73,6 +74,10 @@ CHECKS = {
 # common VM infrastructure deliberately remain unmapped.
 # The deployment record schema defines runtime image types and stays unmapped.
 DEPENDENCIES = {
+    "hosts/snowfall/guest/default.nix": {"snowfall-guest"},
+    "hosts/snowfall/guest/guest.nft": {"snowfall-guest"},
+    "hosts/snowfall/guest/seed.py": {"snowfall-guest"},
+    "tests/snowfall_guest_seed.py": {"snowfall-guest"},
     "scripts/google_drive_provider.py": {"google-drive"},
     "tests/google_drive_provider_test.py": {"google-drive"},
     "tests/google_drive_signon_test.py": {"google-drive"},

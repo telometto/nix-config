@@ -112,6 +112,9 @@ in
           "ladybird"
         ];
 
+        # TODO: temporary override
+        nixpkgs-unstable-small = [ "mat2" ];
+
         # nixpkgs-stable-small = [ "openblas" ];
       };
     };
