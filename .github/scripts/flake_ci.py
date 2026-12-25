@@ -38,6 +38,13 @@ SNOWFALL = {
     "package-scopes",
 }
 GENERATED_DEPLOY_CHECKS = {"deploy-schema", "deploy-activate"}
+DEPLOYMENT = GENERATED_DEPLOY_CHECKS | {
+    "controlled-deployment",
+    "deployment-provenance",
+}
+BUILD_WORKERS = ("deployment", "runtime", "grouped")
+WORKERS = ("evaluate", *BUILD_WORKERS, "lifecycle")
+PLAN_FLAGS = ("full", *WORKERS, "crowdsec")
 # This inventory supports selective mappings. Full builds discover Nix attributes.
 CHECKS = {
     "actual-pilot",
@@ -61,9 +68,7 @@ CHECKS = {
     "grafana-oidc",
     "persistence-recovery-runtime",
     "paperless-preparation",
-    *GENERATED_DEPLOY_CHECKS,
-    "controlled-deployment",
-    "deployment-provenance",
+    *DEPLOYMENT,
     "matrix-whatsapp-lifecycle",
     "architecture-inventory",
     "formatting",
@@ -209,14 +214,24 @@ CI_CONTROL = (
 )
 
 
-def make_plan(checks=(), *, full=False, evaluate=False, reason="changed files"):
+def worker_for(check):
+    """Use the same partition for selective scheduling and full Nix discovery."""
+    if check == LIFECYCLE:
+        return "lifecycle"
+    if check in DEPLOYMENT:
+        return "deployment"
+    if check.endswith("-runtime") or check == "beets-import":
+        return "runtime"
+    return "grouped"
+
+
+def make_plan(checks=(), *, full=False, reason="changed files"):
     checks = sorted(CHECKS if full else checks)
+    selected = {worker_for(check) for check in checks}
     return {
         "full": full,
-        "evaluate": full or evaluate,
         "checks": checks,
-        "grouped": full or evaluate or bool(set(checks) - {LIFECYCLE}),
-        "lifecycle": full or LIFECYCLE in checks,
+        **{worker: full or worker in selected for worker in WORKERS},
         "crowdsec": full or bool(CROWDSEC.intersection(checks)),
         "reason": reason,
     }
@@ -451,7 +466,7 @@ def previous_full_run(pr):
 
 
 def validate_plan(plan):
-    for key in ("full", "evaluate", "grouped", "lifecycle", "crowdsec"):
+    for key in PLAN_FLAGS:
         if type(plan.get(key)) is not bool:
             raise ValueError(f"missing/invalid plan field: {key}")
     checks = plan.get("checks")
@@ -459,8 +474,8 @@ def validate_plan(plan):
         not isinstance(check, str) or check not in CHECKS for check in checks
     ):
         raise ValueError("invalid selected checks")
-    expected = make_plan(checks, full=plan["full"], evaluate=plan["evaluate"])
-    for key in ("checks", "grouped", "lifecycle", "crowdsec", "evaluate"):
+    expected = make_plan(checks, full=plan["full"])
+    for key in ("checks", *WORKERS, "crowdsec"):
         if plan[key] != expected[key]:
             raise ValueError(f"inconsistent plan: {key}")
 
@@ -492,7 +507,7 @@ def gate_errors(needs, *, require_full=False, attempt=None):
     if reused and attempt != "1":
         return ["Cannot reuse validation on a retry. Choose Re-run all jobs."]
     errors = []
-    for job in ("grouped", "lifecycle"):
+    for job in WORKERS:
         expected = "success" if plan[job] and not reused else "skipped"
         actual = needs.get(job, {}).get("result", "missing")
         if actual != expected:
@@ -521,8 +536,10 @@ def nix(*args):
     return result.stdout.decode("utf-8")
 
 
-def grouped_checks(plan):
+def worker_checks(plan, worker):
     validate_plan(plan)
+    if worker not in BUILD_WORKERS or not plan[worker]:
+        raise ValueError(f"unexpected build worker: {worker}")
     if plan["full"]:
         # Build future declarations too, without editing a workflow step list.
         checks = json.loads(
@@ -539,7 +556,10 @@ def grouped_checks(plan):
             raise ValueError("invalid declared check inventory")
     else:
         checks = plan["checks"]
-    return sorted(set(checks) - {LIFECYCLE})
+    assigned = sorted(check for check in checks if worker_for(check) == worker)
+    if not assigned:
+        raise ValueError(f"no declared checks for selected worker: {worker}")
+    return assigned
 
 
 def prepare_crowdsec():
@@ -652,8 +672,7 @@ def main():
                     output.write(f"reused={reused}\n")
                 output.write(f"plan={encoded}\n")
                 output.writelines(
-                    f"{key}={str(plan[key]).lower()}\n"
-                    for key in ("full", "grouped", "lifecycle", "evaluate", "crowdsec")
+                    f"{key}={str(plan[key]).lower()}\n" for key in PLAN_FLAGS
                 )
         if os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(
@@ -662,14 +681,15 @@ def main():
                 summary.write(
                     "## Flake Check selection\n\n"
                     f"- Full suite: {plan['full']} ({plan['reason']})\n"
-                    f"- Global evaluation: {plan['evaluate']}\n"
+                    f"- Workers: {', '.join(w for w in WORKERS if plan[w]) or 'none'}\n"
                     f"- Checks: {', '.join(plan['checks']) or 'none'}\n"
                     f"- CrowdSec runtime fixtures: {plan['crowdsec']}\n"
                     "Full runs discover all declared checks at build time.\n"
                 )
     elif args.command == "build":
         plan = json.loads(os.environ["PLAN"])
-        for check in grouped_checks(plan):
+        # GitHub sets GITHUB_JOB to the job ID, including in reusable workflows.
+        for check in worker_checks(plan, os.environ["GITHUB_JOB"]):
             print(f"::group::Build {check}", flush=True)
             nix(
                 "build", f".#checks.{SYSTEM}.{check}", "--no-link", "--print-build-logs"
