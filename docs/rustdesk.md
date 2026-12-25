@@ -18,7 +18,7 @@ administration permission. This uses the existing shared-node connection to
 Kaizer and works independently of Blizzard ID/relay registration.
 
 The managed getters enforce `direct-server=Y` and `direct-access-port=21120`
-for root, SDDM, and desktop contexts, including stale or missing profile
+for root, greeter, and desktop contexts, including stale or missing profile
 options. These two settings remain available if the runtime backend layer is
 missing or malformed. Saved identities, passwords, and unrelated options keep
 their normal lifecycle; the public-key provisioning format is unchanged.
@@ -31,7 +31,7 @@ TCP socket does not establish that desktop acceptance check.
 ## Configuration and provisioning
 
 [`hosts/kaizer/rustdesk.nix`](../hosts/kaizer/rustdesk.nix) adds a small patch
-to the pinned client. Root, SDDM and desktop processes read the same
+to the pinned client. Root, greeter and desktop processes read the same
 `/run/rustdesk/server-options` on each backend settings lookup. It overrides
 `custom-rendezvous-server`, `relay-server` and `key`; the custom rendezvous
 host also determines the effective rendezvous address on port `21116`.
@@ -106,11 +106,11 @@ Run after initial provisioning, a package change, a restart or key rotation:
 - In a desktop session, confirm ID Server and Relay Server select Blizzard
   and the Key matches its active public key. Establish a real connection
   through that backend and verify video, keyboard and pointer input.
-- Log out to the SDDM greeter, restart the service from SSH, and establish
+- Log out to the login greeter, restart the service from SSH, and establish
   another real connection. Verify video and input before and after login.
   Boot autologin alone does not exercise this greeter path.
-- For a fresh-state test on a disposable installation, start at SDDM with
-  no existing root or SDDM RustDesk identity. Confirm backend registration
+- For a fresh-state test on a disposable installation, start at the greeter
+  with no existing root or greeter RustDesk identity. Confirm backend registration
   without depending on root-to-greeter identity synchronization. Preserve
   existing identities on a deployed machine.
 
@@ -123,10 +123,13 @@ real backend registration and access require the checks above.
 ## Capture prior settings and roll back
 
 Before first activating this backend policy, make protected copies of each
-existing `RustDesk2.toml`: root's, SDDM's and every desktop account that uses
+existing `RustDesk2.toml`: root's, the greeter's and every desktop account that uses
 RustDesk. The usual root path is `/root/.config/rustdesk/RustDesk2.toml`.
-Find SDDM's home with `getent passwd sddm`; its usual configuration path is
-`<sddm-home>/.config/rustdesk/RustDesk2.toml`. For desktop accounts use their
+Find the greeter home with `getent passwd plasmalogin` (or `getent passwd sddm`
+on SDDM). Its usual path is `<greeter-home>/.config/rustdesk/RustDesk2.toml`.
+When switching managers, preserve the previous greeter profile for rollback
+and repeat the greeter connection test with the new account.
+For desktop accounts use their
 effective `$XDG_CONFIG_HOME/rustdesk/RustDesk2.toml`, or
 `~/.config/rustdesk/RustDesk2.toml` when unset. Record an absent file too.
 Keep copies in a root-only backup directory outside the repository, using
