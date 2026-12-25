@@ -853,11 +853,11 @@
         "nixpkgs": "nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1797933450,
-        "narHash": "sha256-xjuiIqhOLyxfK163UxnnctDbedzKKRkDQzD9FY74Fig=",
+        "lastModified": 1798198005,
+        "narHash": "sha256-t14xMSez8GbHLJc1ZN+X1s1xQcZmaor+Tbjhg5WeeJ0=",
         "owner": "NixOS",
         "repo": "nixos-hardware",
-        "rev": "aad6797258890a23f1199530403b552d09c75ac6",
+        "rev": "59f3954e7d118fec6b5e002821e36bbf5d246bab",
         "type": "github"
       },
       "original": {
@@ -928,11 +928,11 @@
     },
     "nixpkgs-master": {
       "locked": {
-        "lastModified": 1798187420,
-        "narHash": "sha256-c9PKwwTDJA3KcVo8mvgaOTV61jh4L6a+d3JiZnUiT0Q=",
+        "lastModified": 1798199473,
+        "narHash": "sha256-cVdvBTCZsIIJpSQRYGwc48uOlgoS2EkKAqN1TAbP5UM=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "c5a6888f4f88c08f6e50a00f0faea7b745c54e3d",
+        "rev": "0f5d445396b84ffe90e9dea0bd509700849f11fb",
         "type": "github"
       },
       "original": {
@@ -1024,11 +1024,11 @@
     },
     "nixpkgs_3": {
       "locked": {
-        "lastModified": 1797333387,
-        "narHash": "sha256-Tc0WyYoS6/KxHqm+f/ooxVXN+gkCKskTbI52wMeiFdI=",
-        "rev": "0e38b80e89954d74990f056730ca713b6d95cdd6",
+        "lastModified": 1797460341,
+        "narHash": "sha256-vaHcLEvJYSWZxA8JACbMyoInlrige/XJbC8mJBsitds=",
+        "rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
         "type": "tarball",
-        "url": "https://releases.nixos.org/nixos/unstable/nixos-27.05pre1143173.0e38b80e8995/nixexprs.tar.xz"
+        "url": "https://releases.nixos.org/nixos/unstable/nixos-27.05pre1143916.23bf3288d87f/nixexprs.tar.xz"
       },
       "original": {
         "type": "tarball",
@@ -1059,11 +1059,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798185705,
-        "narHash": "sha256-AAsSX7d8o/xOkXO1SUrknYVleLrPYhbPizoO/NXiOIQ=",
+        "lastModified": 1798198884,
+        "narHash": "sha256-DCjNEyw9ldfwZCNt8vPRb1DMTn/1Uj/c346uOK2pabU=",
         "owner": "nix-community",
         "repo": "NUR",
-        "rev": "c06818e87a5f1f8261fc05f06d52cf8e83b4e5e3",
+        "rev": "ea25b191d64c95b272b0113e5f3a3101b48c91d9",
         "type": "github"
       },
       "original": {
