@@ -698,8 +698,9 @@ validation. Choose **Re-run all jobs** to run the classifier again and force
 full validation. Both gates reject a full plan from a previous attempt.
 Retrying only a worker on an affected-only plan will
 leave both required checks absent. Forks do not run private workers.
-Selected checks build sequentially in the grouped job, with `microvm-lifecycle`
-on a separate runner.
+Full runs use five independent runners for output evaluation, deployment
+checks, runtime checks, remaining checks with CrowdSec fixtures, and
+`microvm-lifecycle`. Each build worker runs its checks sequentially.
 Pushes to main, manual runs and nightly runs also trigger full validation.
 It evaluates host toplevels, deployment profile paths, the formatter, checks and
 development shells. It builds every declared check.
