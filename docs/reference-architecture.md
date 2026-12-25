@@ -189,15 +189,22 @@ Operational tools used across the repo.
 | auto-upgrade | Monthly NixOS upgrades (server role only) | `modules/services/auto-upgrade.nix` |
 
 Locally, `nix flake check` evaluates the flake and builds all declared
-checks. The `flake-check.yml` CI workflow runs on every PR and push to main
-and classifies the complete diff with `.github/scripts/flake_ci.py`. Nix changes
-retain global output evaluation through `evaluate-flake-outputs.sh`; shared or
-unmapped runtime inputs select full coverage. Documentation and mapped non-Nix
-inputs select formatting and relevant checks without global output evaluation.
+checks. The `flake-check.yml` workflow uses `.github/scripts/flake_ci.py` to
+select checks for ordinary PR changes. Mapped changes evaluate their selected
+dependencies. Shared or unknown runtime inputs and merge requests select full
+validation. Choose **Re-run all jobs** to run the classifier again and force
+full validation. Both gates reject a full plan from a previous attempt.
+Retrying only a worker on an affected-only plan will
+leave both required checks absent. Forks do not run private workers.
 Selected checks build sequentially in the grouped job, while `microvm-lifecycle`
-runs on a separate runner. Manual and nightly runs evaluate all outputs and
-build every declared check. The stable `flake-check` gate requires every selected
-job to succeed. See [Conditional Flake Check](reference-ci.md#conditional-flake-check)
+runs on a separate runner.
+Pushes to main, manual runs and nightly runs also trigger full validation.
+It evaluates host toplevels, deployment profile paths, the formatter, checks and
+development shells. It builds every declared check.
+Only full validation on a same-repository PR publishes
+`flake-check` and `full-suite`. Queued requests can reuse both successful
+gates for the same PR, head and base.
+See [Conditional Flake Check](reference-ci.md#conditional-flake-check)
 for the dependency map and coverage limits. Host and Home Manager validation
 runs separately in `validate-config.yml`.
 

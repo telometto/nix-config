@@ -90,12 +90,17 @@ If that key is unavailable, use CI as the source of truth and see
 ## Lockfile Maintenance
 
 - Incremental lock updates run automatically every 3 hours via
-  `.github/workflows/update-nix-lock.yml`.
-- Auto-merge for lockfile PRs is gated on successful `Flake Check` and
-  `Configuration Validation` checks.
+  `.github/workflows/update-nix-lock.yml`. The workflow waits for `flake-check`,
+  `full-suite` and the full `Configuration Validation` host matrix to pass
+  before enabling auto-merge. The updater also checks the latest Copilot
+  review on that revision. If the review was dismissed or has inline comments,
+  the updater skips the request. Dismissing a review does not cancel an
+  existing auto-merge request.
 - Full lock recreation runs monthly (and manually) via
   `.github/workflows/update-nix-lock-recreate.yml` using
-  `nix flake update --recreate-lock-file`.
+  `nix flake update --recreate-lock-file`. On creation or update, the workflow
+  checks the latest Copilot review and PR head before requesting auto-merge.
+  Branch protection enforces required checks.
 
 ## Documentation
 

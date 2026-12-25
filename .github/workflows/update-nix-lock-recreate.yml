@@ -15,6 +15,10 @@ permissions:
 jobs:
   recreate-lockfile:
     runs-on: ubuntu-latest
+    outputs:
+      operation: ${{ steps.create-pull-request.outputs.pull-request-operation }}
+      pr-number: ${{ steps.create-pull-request.outputs.pull-request-number }}
+      pr-sha: ${{ steps.create-pull-request.outputs.pull-request-head-sha }}
     steps:
       - name: Setup SSH for private repositories
         uses: webfactory/ssh-agent@v0.10.0
@@ -35,9 +39,10 @@ jobs:
 
       - name: Create Pull Request
         id: create-pull-request
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7.0.11
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          # PAT-created PRs trigger the checks required before auto-merge.
+          token: ${{ secrets.PAT_TOKEN }}
           branch: update_flake_lock_recreate_action
           commit-message: "🧹 chore(flake.lock): recreate lockfile"
           title: "🧹 chore(flake.lock): recreate lockfile"
@@ -50,9 +55,56 @@ jobs:
             auto-merge
           delete-branch: true
 
+  auto-merge:
+    needs: recreate-lockfile
+    if: |
+      needs.recreate-lockfile.outputs.pr-number != '' &&
+      needs.recreate-lockfile.outputs.pr-sha != '' &&
+      (needs.recreate-lockfile.outputs.operation == 'created' ||
+       needs.recreate-lockfile.outputs.operation == 'updated')
+    concurrency:
+      group: auto-merge-${{ needs.recreate-lockfile.outputs.pr-number }}
+      queue: max
+    runs-on: ubuntu-latest
+    steps:
       - name: Enable auto-merge for recreate lockfile PR
-        if: ${{ steps.create-pull-request.outputs.pull-request-url != '' }}
         env:
-          PR_URL: ${{ steps.create-pull-request.outputs.pull-request-url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr merge --auto --merge "$PR_URL"
+          PR_NUMBER: ${{ needs.recreate-lockfile.outputs.pr-number }}
+          PR_SHA: ${{ needs.recreate-lockfile.outputs.pr-sha }}
+        run: |
+          set -euo pipefail
+          pr="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
+          latest=$(gh api --paginate --slurp "$pr/reviews?per_page=100" |
+            jq -c --arg sha "$PR_SHA" '
+              if type != "array" or length == 0 or any(.[]; type != "array")
+              then error("Missing review history") end |
+              [.[][] | select(.user.type == "Bot" and
+                .user.login == "copilot-pull-request-reviewer[bot]" and
+                .commit_id == $sha and .submitted_at)] | last')
+          if [[ $latest != null ]]; then
+            state=$(jq -er '.state' <<< "$latest")
+            if [[ $state != COMMENTED && $state != APPROVED ]]; then
+              echo "Latest Copilot review does not permit auto-merge."
+              exit 0
+            fi
+            id=$(jq -er '.id' <<< "$latest")
+            count=$(gh api --paginate --slurp "$pr/reviews/$id/comments?per_page=100" |
+              jq -e 'if type != "array" or length == 0 or any(.[]; type != "array")
+                then error("Missing comments") end | map(length) | add')
+            if ((count > 0)); then
+              echo "Latest Copilot review has inline comments."
+              exit 0
+            fi
+          fi
+
+          live=$(gh api "$pr")
+          if ! jq -e --arg repo "$GITHUB_REPOSITORY" --arg head "$PR_SHA" '
+            .state == "open" and .draft == false and .head.repo.full_name == $repo and
+            .head.ref == "update_flake_lock_recreate_action" and .head.sha == $head and
+            .base.ref == "main"
+          ' <<< "$live" > /dev/null; then
+            echo "The monthly lock PR changed. Skipping auto-merge."
+            exit 0
+          fi
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --merge --match-head-commit "$PR_SHA"

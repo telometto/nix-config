@@ -691,16 +691,22 @@ ______________________________________________________________________
 | Test without switching | `sudo nixos-rebuild test --flake .#<hostname>` |
 | Dry run (show what changes) | `nixos-rebuild dry-run --flake .#<hostname>` |
 
-The `flake-check.yml` CI workflow runs on every PR and push to main.
-`.github/scripts/flake_ci.py` classifies the complete diff and selects checks.
-Every Nix change retains global output evaluation through
-`.github/scripts/evaluate-flake-outputs.sh`; shared or unmapped runtime inputs
-select full coverage. Documentation and mapped non-Nix inputs select formatting
-and relevant checks without global output evaluation. Selected checks build
-sequentially in the grouped job, with `microvm-lifecycle` on a separate runner.
-Manual and nightly runs evaluate all outputs and discover and build every
-declared check. The stable `flake-check` gate requires every selected job to
-succeed. See [Conditional Flake Check](reference-ci.md#conditional-flake-check)
+The `flake-check.yml` workflow uses `.github/scripts/flake_ci.py` to
+select checks for ordinary PR changes. Mapped changes evaluate their selected
+dependencies. Shared or unknown runtime inputs and merge requests select full
+validation. Choose **Re-run all jobs** to run the classifier again and force
+full validation. Both gates reject a full plan from a previous attempt.
+Retrying only a worker on an affected-only plan will
+leave both required checks absent. Forks do not run private workers.
+Selected checks build sequentially in the grouped job, with `microvm-lifecycle`
+on a separate runner.
+Pushes to main, manual runs and nightly runs also trigger full validation.
+It evaluates host toplevels, deployment profile paths, the formatter, checks and
+development shells. It builds every declared check.
+Only full validation on a same-repository PR publishes
+`flake-check` and `full-suite`. Queued requests can reuse both successful
+gates for the same PR, head and base.
+See [Conditional Flake Check](reference-ci.md#conditional-flake-check)
 for the dependency map and coverage limits. Host and Home Manager evaluations
 run separately in `validate-config.yml`.
 

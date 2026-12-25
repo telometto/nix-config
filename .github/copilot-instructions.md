@@ -209,9 +209,9 @@ Relevant workflows in `.github/workflows/`:
 
 | Workflow | Trigger | Purpose |
 | -------- | ------- | ------- |
-| `flake-check.yml` | Every PR / push to `main` / manual / nightly 02:17 UTC | Classifies the complete diff, retains global output evaluation for Nix/shared changes, builds selected checks with lifecycle on a separate runner, and requires selected jobs to pass the stable `flake-check` gate; manual/nightly runs evaluate all outputs and build every declared check |
-| `validate-config.yml` | PR to / push to `main` on `**.nix`, `flake.lock`, `treefmt.nix` / manual | Evaluates each host in `nixosConfigurations` in a matrix (hosts discovered by grepping `mkHost` in `flake.nix`) |
-| `auto-format.yml` | PR / push to `main`/`testing` | Runs `nix fmt` and pushes a formatting commit |
+| `flake-check.yml` | PR open, synchronize, reopen, ready for review or auto-merge enabled / push to `main` / manual / nightly 02:17 UTC | Mapped inputs receive affected checks. Full validation on same-repository PRs publishes `flake-check` and `full-suite`. Use **Re-run all jobs** only on a native PR run matching the PR number, head SHA and current base SHA. Retargeting alone does not trigger a run. If none matches, update the branch or trigger a fresh PR event first. |
+| [`validate-config.yml`](workflows/validate-config.yml) | Matching paths on PR open, synchronize, reopen or ready for review targeting `main` / push to `main` with matching paths / manual | Evaluates each host in `nixosConfigurations` in a matrix (hosts from `lib/physical-hosts.json`) |
+| `auto-format.yml` | PR / push to `main`/`testing` / manual | Runs `nix fmt` and pushes a formatting commit |
 | `compliance-check.yml`, `security-audit.yml`, `health-check.yml`, `change-impact-analysis.yml`, `doc-drift.yml`, `flake-freshness.yml` | Various | Repository hygiene checks |
 | `update-nix-lock.yml` | Schedule (every 3 h) + manual | Incremental `nix flake lock --update-input …` PRs |
 | `update-nix-lock-recreate.yml` | Schedule (monthly) + manual | `nix flake update --recreate-lock-file` |
@@ -220,8 +220,13 @@ Relevant workflows in `.github/workflows/`:
 See [Conditional Flake Check](../docs/reference-ci.md#conditional-flake-check)
 for the dependency map, selective coverage, and gate behavior.
 
-Auto-merge for lockfile PRs is gated on `Flake Check` and
-`Configuration Validation` passing.
+Incremental lockfile updates wait for `flake-check`, `full-suite` and the
+complete `Configuration Validation` host matrix. Only the incremental updater
+can enable auto-merge for that branch. It checks the latest Copilot review
+on the validated revision and skips new requests on dismissal or inline comments.
+Monthly recreation checks the latest Copilot review and the PR head before
+requesting auto-merge on creation or update. Branch protection enforces the
+required checks. Only the incremental workflow waits for the host matrix.
 
 ## 6. Making changes — typical recipes
 
@@ -239,10 +244,9 @@ Follow `docs/how-to-add-host-and-users.md`:
 
 1. `hosts/<hostname>/<hostname>.nix` + `hardware-configuration.nix`
    (+ `disko.nix`, `packages.nix` as needed).
-1. Add `<hostname> = mkHost "<hostname>" [ ];` to `nixosConfigurations` in
-   `flake.nix`. The `validate-config.yml` workflow discovers hosts by
-   grepping for `mkHost` — keep the spacing `name = mkHost` intact so the
-   regex `^\s+\K\w+(?=\s*=\s*mkHost)` still matches.
+1. Add a unique lowercase hostname to `lib/physical-hosts.json`. The flake
+   and CI share this inventory. Verify discovery with
+   `python3 -B .github/scripts/discover_hosts.py`.
 
 ### Add a new Home Manager module
 

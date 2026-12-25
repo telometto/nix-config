@@ -14,12 +14,16 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'pull_request' }}
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   format:
     name: format
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      formatted-sha: ${{ steps.check-formatting.outputs.formatted-sha }}
     runs-on: ubuntu-latest
     if: |
       github.event_name == 'workflow_dispatch' ||
@@ -90,8 +94,10 @@ jobs:
               git push origin "HEAD:$PUSH_REF_NAME"
             fi
 
-            echo "formatted=true" >> "$GITHUB_OUTPUT"
+            formatted_sha=$(git rev-parse HEAD)
             {
+              echo "formatted-sha=$formatted_sha"
+              echo "formatted=true"
               echo "formatted-files<<EOF"
               printf '%s\n' "$formatted_files"
               echo "EOF"
@@ -124,9 +130,112 @@ jobs:
 
             await comment({ github, context, header, body });
 
-      - name: Enable auto-merge for formatted PR
-        if: github.event_name == 'pull_request' && steps.check-formatting.outputs.formatted == 'true'
-        run: gh pr merge "$PR_NUMBER" --auto --merge
+  request-full:
+    needs: format
+    if: github.event_name == 'pull_request' && needs.format.outputs.formatted-sha != ''
+    concurrency:
+      group: request-full-${{ needs.format.outputs.formatted-sha }}
+      queue: max
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    runs-on: ubuntu-latest
+    outputs:
+      requested-sha: ${{ steps.full-suite.outputs.requested-sha }}
+      requested-base: ${{ steps.full-suite.outputs.requested-base }}
+      requested-base-ref: ${{ steps.full-suite.outputs.requested-base-ref }}
+    steps:
+      - name: Checkout full-suite request helper
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/request-full-suite.sh
+            .github/scripts/flake_ci.py
+          sparse-checkout-cone-mode: false
+
+      - name: Require the trusted request helper after bootstrap
+        run: |
+          if [[ ! -f .github/scripts/request-full-suite.sh || ! -f .github/scripts/flake_ci.py ]]; then
+            echo "::error::Full validation automation is not installed on main yet. Check the PR gates manually."
+            exit 1
+          fi
+
+      - name: Request full validation for formatted PR
+        id: full-suite
+        run: bash .github/scripts/request-full-suite.sh "$PR_NUMBER"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
+          EXPECTED_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          EXPECTED_SHA: ${{ needs.format.outputs.formatted-sha }}
+
+  auto-merge:
+    concurrency:
+      group: auto-merge-${{ github.event.pull_request.number }}
+      queue: max
+    needs: request-full
+    if: needs.request-full.outputs.requested-sha != ''
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enable auto-merge for formatted PR
+        run: |
+          set -euo pipefail
+          # The incremental updater also checks the full host matrix.
+          if [[ $HEAD_REF == update_flake_lock_action ]]; then
+            exit 0
+          fi
+          # Older helpers on main may have reported only the head SHA.
+          if [[ -z ${VALIDATED_SHA:-} || -z ${VALIDATED_BASE:-} || -z ${VALIDATED_BASE_REF:-} ]]; then
+            echo "Missing validation target. Skipping auto-merge."
+            exit 0
+          fi
+          # A review may have disabled auto-merge while validation was queued.
+          # Read it inside the same per-PR queue as the review's merge job.
+          pr="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
+          reviews="$pr/reviews"
+          latest=$(gh api --paginate --slurp "$reviews?per_page=100" |
+            jq -c --arg sha "$VALIDATED_SHA" '
+              if type != "array" or length == 0 or any(.[]; type != "array")
+              then error("Missing review history") end |
+              [.[][] | select(.user.type == "Bot" and
+                .user.login == "copilot-pull-request-reviewer[bot]" and
+                .commit_id == $sha and .submitted_at)] | last')
+          if [[ $latest != null ]]; then
+            state=$(jq -er '.state' <<< "$latest")
+            if [[ $state != COMMENTED && $state != APPROVED ]]; then
+              exit 0
+            fi
+            id=$(jq -er '.id' <<< "$latest")
+            count=$(gh api --paginate --slurp "$reviews/$id/comments?per_page=100" |
+              jq -e 'if type != "array" or length == 0 or any(.[]; type != "array")
+                then error("Missing comments") end | map(length) | add')
+            if ((count > 0)); then
+              echo "Skipping auto-merge because the latest Copilot review has inline comments."
+              exit 0
+            fi
+          fi
+          live=$(gh api "$pr")
+          if ! jq -e --arg repo "$GITHUB_REPOSITORY" --arg head "$VALIDATED_SHA" --arg branch "$HEAD_REF" \
+            --arg base "$VALIDATED_BASE" --arg ref "$VALIDATED_BASE_REF" '
+            .state == "open" and .draft == false and .head.repo.full_name == $repo and
+            .head.ref == $branch and .head.sha == $head and
+            .base.ref == $ref and .base.sha == $base
+          ' <<< "$live" > /dev/null; then
+            echo "The formatted PR changed. Skipping auto-merge."
+            exit 0
+          fi
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --merge --match-head-commit "$VALIDATED_SHA"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          VALIDATED_SHA: ${{ needs.request-full.outputs.requested-sha }}
+          VALIDATED_BASE: ${{ needs.request-full.outputs.requested-base }}
+          VALIDATED_BASE_REF: ${{ needs.request-full.outputs.requested-base-ref }}

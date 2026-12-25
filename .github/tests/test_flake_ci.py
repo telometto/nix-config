@@ -12,11 +12,59 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
+REQUIRED_SETTINGS = json.loads((ROOT / ".github/required-checks.json").read_text())
+VALIDATION_GATES = {check["context"] for check in REQUIRED_SETTINGS["checks"]} - {
+    "format"
+}
 SPEC = importlib.util.spec_from_file_location(
     "flake_ci", ROOT / ".github/scripts/flake_ci.py"
 )
 ci = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ci)
+
+
+CLASSIFIER_FLAGS = (
+    "full",
+    "grouped",
+    "lifecycle",
+    "evaluate",
+    "crowdsec",
+)
+
+
+def classifier_mapping(source):
+    classify = source.split("\n    classify:\n", 1)[1].split("        steps:", 1)[0]
+    outputs = classify.split("        outputs:\n", 1)[1]
+    return re.findall(
+        r"^            (\w+): \$\{\{ steps\.select\.outputs\.(\w+) \}\}$", outputs, re.M
+    )
+
+
+def classifier_outputs(source, step):
+    return {key: step.get(value, "") for key, value in classifier_mapping(source)}
+
+
+def attempt_history(*, head="a" * 40, base="b" * 40, **retry):
+    """Run 7 was retried after run 8 passed on the same PR snapshot."""
+    passed = dict(
+        id=8,
+        event="pull_request",
+        head_sha=head,
+        display_title=f"Flake Check 42 @ {base}",
+        pull_requests=[{"number": 42, "base": {"sha": base}}],
+        status="completed",
+        conclusion="success",
+        run_attempt=1,
+        run_started_at="2026-12-20T10:00:00Z",
+    )
+    later = dict(
+        passed,
+        id=7,
+        run_attempt=2,
+        run_started_at="2026-12-20T11:00:00Z",
+        conclusion="failure",
+    )
+    return [passed, later | retry]
 
 
 def declared_check_names(source):
@@ -67,13 +115,17 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(set(plan["checks"]), {"formatting", "google-drive"})
 
     def test_downloader_changes_select_contract_and_runtime_checks(self):
-        for path in (
-            "lib/downloader-service-sandbox.nix",
-            "modules/services/qbittorrent.nix",
-            "modules/services/sabnzbd.nix",
+        common = {"downloader-sandbox", "downloader-sandbox-runtime", "formatting"}
+        for path, extra in (
+            ("lib/downloader-service-sandbox.nix", set()),
+            ("modules/services/qbittorrent.nix", {"microvm-library", "cross-seed"}),
+            ("modules/services/sabnzbd.nix", {"microvm-library"}),
         ):
             with self.subTest(path=path):
-                self.assertTrue(ci.DOWNLOADERS.issubset(self.selected(path)["checks"]))
+                plan = self.selected(path)
+                self.assertFalse(plan["full"])
+                self.assertFalse(plan["evaluate"])
+                self.assertEqual(set(plan["checks"]), common | extra)
 
     def test_prepared_record_changes_retain_preparation_contracts(self):
         for path in (
@@ -105,10 +157,74 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(plan["evaluate"])
         self.assertFalse(plan["lifecycle"])
 
+    def test_unpackerr_test_selects_only_unpackerr_and_formatting(self):
+        plan = self.selected("tests/unpackerr.nix")
+        self.assertFalse(plan["full"])
+        self.assertEqual(set(plan["checks"]), {"unpackerr", "formatting"})
+
+    def test_actual_pilot_wrapper_and_contract_select_the_same_check(self):
+        for path in ("tests/actual-pilot-check.nix", "tests/actual-pilot.nix"):
+            with self.subTest(path=path):
+                plan = self.selected(path)
+                self.assertFalse(plan["full"])
+                self.assertEqual(set(plan["checks"]), {"actual-pilot", "formatting"})
+
+    def test_mapped_nix_changes_evaluate_only_selected_check_dependencies(self):
+        for path in (
+            "tests/role-defaults.nix",
+            "tests/beets-import.nix",
+            "tests/microvm-library.nix",
+            "vms/jellyfin.nix",
+        ):
+            with self.subTest(path=path):
+                plan = self.selected(path)
+                self.assertFalse(plan["full"])
+                self.assertFalse(plan["evaluate"])
+                self.assertIn("formatting", plan["checks"])
+
+    def test_merge_requests_select_full_suite_without_needing_diff_history(self):
+        for event in (
+            {"action": "ready_for_review", "pull_request": {}},
+            {"action": "auto_merge_enabled", "pull_request": {}},
+            {
+                "action": "synchronize",
+                "pull_request": {"auto_merge": {"enabled_by": {}}},
+            },
+        ):
+            with self.subTest(event=event):
+                plan = ci.event_plan("pull_request", event)
+                self.assertTrue(plan["full"])
+                self.assertTrue(plan["lifecycle"])
+                self.assertEqual(plan["reason"], "merge validation requested")
+
+    def test_reviewed_snowfall_paths_keep_all_host_consumers_without_vm_boots(self):
+        for path in (
+            "hosts/snowfall/packages.nix",
+            "home/overrides/user/zeno-snowfall.nix",
+        ):
+            with self.subTest(path=path):
+                plan = self.selected(path)
+                self.assertEqual(
+                    set(plan["checks"]),
+                    {
+                        "libvirt-firmware",
+                        "sandfly-target",
+                        "user-accounts",
+                        "victoriametrics",
+                        "package-scopes",
+                        "formatting",
+                    },
+                )
+                self.assertFalse(plan["full"])
+                self.assertFalse(plan["lifecycle"])
+                self.assertFalse(plan["evaluate"])
+        self.assertTrue(
+            self.selected("hosts/snowfall/new-auto-loaded-file.nix")["full"]
+        )
+
     def test_archive_paths_select_both_durability_and_runtime_checks(self):
         for path in (
             "packages/security-log-archive/model.py",
-            "hosts/blizzard/monitoring/service-access-audit.nix",
             "dashboards/host/blizzard/service-access-audit.json",
             "tests/service-access-audit.nix",
             "tests/service-access-audit-frames.nix",
@@ -117,14 +233,13 @@ class SelectionTests(unittest.TestCase):
             "tests/service_access_audit_runtime.py",
             "tests/security_log_archive_test.py",
             "modules/services/security-log-archive.nix",
-            "hosts/snowfall/security-log-archive.nix",
             "lib/security-log-archive-alerts.nix",
         ):
             with self.subTest(path=path):
                 plan = self.selected(path)
                 self.assertTrue(ci.ARCHIVE.issubset(plan["checks"]))
                 self.assertFalse(plan["full"])
-                self.assertEqual(plan["evaluate"], path.endswith(".nix"))
+                self.assertFalse(plan["evaluate"])
 
     def test_execution_changes_keep_archive_normalization_coverage(self):
         for path in (
@@ -150,7 +265,6 @@ class SelectionTests(unittest.TestCase):
     def test_kwallet_paths_select_handoff_and_enrollment_checks(self):
         for path in (
             "modules/security/kwallet-tpm.nix",
-            "hosts/kaizer/kwallet-tpm.nix",
             "packages/kwallet-tpm/default.nix",
             "packages/kwallet-tpm/pam_kwallet_tpm.c",
             "packages/kwallet-tpm/enroll.py",
@@ -166,7 +280,7 @@ class SelectionTests(unittest.TestCase):
                     else {"kwallet-tpm", "formatting"}
                 )
                 self.assertEqual(set(plan["checks"]), expected)
-                self.assertEqual(plan["evaluate"], path.endswith(".nix"))
+                self.assertFalse(plan["evaluate"])
                 self.assertFalse(plan["full"])
 
     def test_mapped_python_and_fixtures_avoid_global_evaluation(self):
@@ -182,11 +296,22 @@ class SelectionTests(unittest.TestCase):
                 self.assertFalse(plan["full"])
                 self.assertFalse(plan["evaluate"])
 
-    def test_mapped_nix_keeps_global_evaluation(self):
-        plan = self.selected("hosts/blizzard/monitoring/cloudflare-alerts.nix")
-        self.assertTrue(plan["evaluate"])
-        self.assertFalse(plan["full"])
-        self.assertEqual(set(plan["checks"]), {"cloudflare-metrics", "formatting"})
+    def test_alert_inputs_keep_grafana_and_their_own_contracts(self):
+        for path, consumers in {
+            "hosts/blizzard/monitoring/cloudflare-alerts.nix": {"cloudflare-metrics"},
+            "hosts/blizzard/monitoring/crowdsec-alerts.nix": ci.CROWDSEC,
+            "lib/security-log-archive-alerts.nix": ci.ARCHIVE,
+            "modules/services/security-log-archive.nix": ci.ARCHIVE | ci.HOST_AUDIT,
+            "modules/services/blackbox.nix": {"blackbox-observability"},
+            "hosts/blizzard/monitoring/blackbox.nix": {"blackbox-observability"},
+        }.items():
+            with self.subTest(path=path):
+                plan = self.selected(path)
+                self.assertFalse(plan["evaluate"])
+                self.assertFalse(plan["full"])
+                self.assertEqual(
+                    set(plan["checks"]), consumers | {"grafana-alerts", "formatting"}
+                )
 
     def test_deployment_schema_keeps_full_runtime_evaluation(self):
         plan = self.selected("lib/deployment-record.schema.json")
@@ -198,7 +323,7 @@ class SelectionTests(unittest.TestCase):
         plan = self.selected(
             "vms/matrix-storage.nix", "tests/crowdsec_http.py", "README.md"
         )
-        self.assertTrue(plan["evaluate"])
+        self.assertFalse(plan["evaluate"])
         self.assertTrue(plan["crowdsec"])
         self.assertEqual(set(plan["checks"]), ci.MATRIX | ci.CROWDSEC | {"formatting"})
 
@@ -216,14 +341,22 @@ class SelectionTests(unittest.TestCase):
             "vms/base.nix",
             "modules/core/users.nix",
             "home/programs/fastfetch.nix",
+            "hosts/kaizer/kwallet-tpm.nix",
+            "hosts/blizzard/security/host-access-audit.nix",
+            "hosts/snowfall/host-access-audit.nix",
+            "hosts/blizzard/monitoring/service-access-audit.nix",
+            "hosts/blizzard/monitoring/security-log-archive.nix",
+            "hosts/snowfall/security-log-archive.nix",
             "hosts/blizzard/services/media.nix",
             "modules/services/prometheus.nix",
+            "modules/services/cloudflare-metrics.nix",
             "modules/services/grafana.nix",
             "modules/services/traefik.nix",
             "tests/new-test.py",
             ".github/scripts/flake_ci.py",
             ".github/tests/test_flake_ci.py",
             ".github/workflows/flake-check.yml",
+            ".github/workflows/affected-checks.yml",
             "assets/runtime.conf",
             "../README.md",
             "unmapped\nfile.py",
@@ -246,7 +379,7 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(
                     set(plan["checks"]), {"architecture-inventory", "formatting"}
                 )
-                self.assertEqual(plan["evaluate"], path.endswith(".nix"))
+                self.assertFalse(plan["evaluate"])
                 self.assertFalse(plan["full"])
 
     def test_crowdsec_inputs_select_runtime_fixtures(self):
@@ -264,16 +397,21 @@ class SelectionTests(unittest.TestCase):
         plan = self.selected("hosts/blizzard/security/crowdsec.nix")
         self.assertTrue((ci.CROWDSEC | ci.MATRIX).issubset(plan["checks"]))
 
-    def test_jellyfin_builds_both_contracts(self):
+    def test_real_jellyfin_settings_require_global_evaluation(self):
         plan = self.selected("vms/jellyfin-settings.nix")
-        self.assertTrue(ci.JELLYFIN.issubset(plan["checks"]))
+        self.assertTrue(plan["full"])
         self.assertTrue(plan["evaluate"])
+
+    def test_jellyfin_builds_both_contracts(self):
+        plan = self.selected("vms/jellyfin.nix")
+        self.assertTrue(ci.JELLYFIN.issubset(plan["checks"]))
+        self.assertFalse(plan["evaluate"])
 
     def test_lifecycle_definition_selects_both_runners(self):
         plan = self.selected("tests/microvm-lifecycle.nix")
         self.assertTrue(plan["lifecycle"])
         self.assertTrue(plan["grouped"])
-        self.assertTrue(plan["evaluate"])
+        self.assertFalse(plan["evaluate"])
         self.assertEqual(set(plan["checks"]), {"formatting", ci.LIFECYCLE})
 
     def test_sandfly_checks_select_their_consumers(self):
@@ -289,7 +427,7 @@ class SelectionTests(unittest.TestCase):
                 self.assertFalse(plan["full"])
         plan = self.selected("tests/sandfly-runtime.nix")
         self.assertEqual(set(plan["checks"]), {"formatting", "sandfly-runtime"})
-        self.assertTrue(plan["evaluate"])
+        self.assertFalse(plan["evaluate"])
         self.assertFalse(plan["full"])
 
     def test_full_run_discovers_future_checks(self):
@@ -342,12 +480,148 @@ class SelectionTests(unittest.TestCase):
 
 
 class GateTests(unittest.TestCase):
+    GATE_JOBS = ("flake-check", "coverage-result")
+
+    def test_required_checks_are_strict_and_bound_to_github_actions(self):
+        self.assertEqual(set(REQUIRED_SETTINGS), {"strict", "checks"})
+        self.assertIs(REQUIRED_SETTINGS["strict"], True)
+        self.assertCountEqual(
+            REQUIRED_SETTINGS["checks"],
+            [
+                {"context": "format", "app_id": 15368},
+                {"context": "flake-check", "app_id": 15368},
+                {"context": "full-suite", "app_id": 15368},
+            ],
+        )
+
     def needs(self, plan):
         return {
             "classify": {"result": "success", "outputs": {"plan": json.dumps(plan)}},
             "grouped": {"result": "success" if plan["grouped"] else "skipped"},
             "lifecycle": {"result": "success" if plan["lifecycle"] else "skipped"},
         }
+
+    def check_workflow_steps(self, source):
+        # Inspect the individual step, so another step's condition cannot
+        # hide a skipped command. The classifier runs without a YAML package.
+        def job_steps(job):
+            rest = source.split(f"\n    {job}:\n", 1)[1]
+            block = re.split(r"^    \S", rest, maxsplit=1, flags=re.M)[0]
+            self.assertNotIn("continue-on-error:", block)
+            header, steps = block.split("\n        steps:\n", 1)
+            if job in self.GATE_JOBS:
+                self.assertIn("        if: always()", header.splitlines(), job)
+            return steps
+
+        def required(job, command, condition=None):
+            steps = job_steps(job)
+            matches = [
+                step
+                for step in re.split(r"^            - ", steps, flags=re.M)
+                if (
+                    f"              run: {command}" in step.splitlines()
+                    or f"                  {command}" in step.splitlines()
+                )
+            ]
+            self.assertEqual(len(matches), 1, job)
+            conditions = re.findall(r"^ *if: *(.*)$", matches[0], re.M)
+            self.assertEqual(conditions, [condition] if condition else [], job)
+            return matches[0]
+
+        self.assertCountEqual(
+            classifier_mapping(source),
+            [(key, key) for key in ("plan", *CLASSIFIER_FLAGS, "reused")],
+        )
+
+        cli = "python3 -B .github/scripts/flake_ci.py"
+        for gate in self.GATE_JOBS:
+            commands = re.findall(r"^ +(?:- )?run: (.+)$", job_steps(gate), re.M)
+            self.assertEqual(len(commands), 1, gate)
+            self.assertTrue(commands[0].startswith(f"{cli} gate "), gate)
+            required(gate, commands[0])
+
+        crowdsec = "needs.classify.outputs.crowdsec == 'true'"
+        steps = job_steps("grouped")
+        previous = steps.index(f"run: {cli} build")
+        prepare = required("grouped", f"{cli} prepare-crowdsec", crowdsec)
+        self.assertLess(previous, steps.index(prepare))
+        previous = steps.index(prepare)
+        for command in (
+            '    kill "$SSH_AGENT_PID" || true',
+            r'''printf 'SSH_AUTH_SOCK=\nSSH_AGENT_PID=\n' >> "$GITHUB_ENV"''',
+            "env -u SSH_AUTH_SOCK -u SSH_AGENT_PID python3 tests/crowdsec_bouncer_runtime.py "
+            '--traefik "$TRAEFIK/bin/traefik" --plugin "$BOUNCER"',
+            "env -u SSH_AUTH_SOCK -u SSH_AGENT_PID python3 tests/crowdsec_logs_runtime.py "
+            '--alloy "$ALLOY/bin/alloy" --victorialogs "$VICTORIALOGS/bin/victoria-logs" '
+            '--config "$RUNNER_TEMP/crowdsec.alloy" --settings "$SETTINGS"',
+            "env -u SSH_AUTH_SOCK -u SSH_AGENT_PID python3 tests/crowdsec_appsec_runtime.py "
+            '--package "$CROWDSEC" --settings "$SETTINGS"',
+        ):
+            required("grouped", command, crowdsec)
+            position = steps.index(command)
+            self.assertLess(previous, position)
+            previous = position
+
+        required("lifecycle", f"{cli} lifecycle")
+        required(
+            "grouped",
+            "bash .github/scripts/evaluate-flake-outputs.sh",
+            "needs.classify.outputs.evaluate == 'true'",
+        )
+        required("grouped", f"{cli} build")
+        grouped = source.split("\n    grouped:\n")[1].split("        steps:")[0]
+        self.assertIn(
+            "            PLAN: ${{ needs.classify.outputs.plan }}", grouped.splitlines()
+        )
+
+    def test_worker_contract_rejects_missing_or_miswired_crowdsec_output(self):
+        source = (ROOT / ".github/workflows/flake-check.yml").read_text()
+        output = "            crowdsec: ${{ steps.select.outputs.crowdsec }}\n"
+        for replacement in (
+            "",
+            "            crowdsec: ${{ steps.select.outputs.full }}\n",
+        ):
+            with (
+                self.subTest(replacement=replacement),
+                self.assertRaises(AssertionError),
+            ):
+                self.check_workflow_steps(source.replace(output, replacement))
+
+    def test_required_worker_commands_run_and_propagate_failures(self):
+        source = (ROOT / ".github/workflows/flake-check.yml").read_text()
+        self.check_workflow_steps(source)
+        condition = "if: needs.classify.outputs.crowdsec == 'true'"
+        for match in re.finditer(re.escape(condition), source):
+            with self.subTest(offset=match.start()), self.assertRaises(AssertionError):
+                self.check_workflow_steps(
+                    source[: match.start()] + "if: false" + source[match.end() :]
+                )
+        for command in re.findall(
+            r"^ +env -u .*crowdsec_.*_runtime\.py .*$", source, re.M
+        ):
+            with self.subTest(command=command), self.assertRaises(AssertionError):
+                self.check_workflow_steps(source.replace(command, command + " || true"))
+        for option in ("if: false", "continue-on-error: true"):
+            with self.subTest(option=option):
+                run = "              run: python3 -B .github/scripts/flake_ci.py build"
+                disabled = source.replace(run, f"              {option}\n{run}")
+                with self.assertRaises(AssertionError):
+                    self.check_workflow_steps(disabled)
+
+    def test_gate_steps_cannot_skip_or_ignore_failures(self):
+        source = (ROOT / ".github/workflows/flake-check.yml").read_text()
+        self.check_workflow_steps(source)
+        run = "              run: python3 -B .github/scripts/flake_ci.py gate "
+        for gate in self.GATE_JOBS:
+            start = source.index(f"\n    {gate}:\n")
+            index = source.index(run, start)
+            for option in ("if: false", "continue-on-error: true"):
+                with self.subTest(gate=gate, option=option):
+                    disabled = (
+                        source[:index] + f"              {option}\n" + source[index:]
+                    )
+                    with self.assertRaises(AssertionError):
+                        self.check_workflow_steps(disabled)
 
     def test_full_targeted_and_noop_expected_results_succeed(self):
         for plan in (
@@ -356,6 +630,45 @@ class GateTests(unittest.TestCase):
             ci.classify([]),
         ):
             self.assertEqual(ci.gate_errors(self.needs(plan)), [])
+
+    def test_full_gate_rejects_successful_partial_and_noop_plans(self):
+        for plan in (ci.classify(["README.md"]), ci.classify([])):
+            with self.subTest(plan=plan):
+                self.assertTrue(ci.gate_errors(self.needs(plan), require_full=True))
+        self.assertEqual(
+            ci.gate_errors(self.needs(ci.make_plan(full=True)), require_full=True), []
+        )
+
+    def test_full_gate_rejects_failed_cancelled_or_skipped_selected_work(self):
+        for job in ("classify", "grouped", "lifecycle"):
+            for result in ("failure", "cancelled", "skipped"):
+                with self.subTest(job=job, result=result):
+                    needs = self.needs(ci.make_plan(full=True))
+                    needs[job]["result"] = result
+                    self.assertTrue(ci.gate_errors(needs, require_full=True))
+
+    def test_cli_full_gate_cannot_be_satisfied_by_successful_affected_checks(self):
+        for plan, expected_code in (
+            (ci.classify(["README.md"]), 1),
+            (ci.make_plan(full=True), 0),
+        ):
+            with self.subTest(plan=plan):
+                result = subprocess.run(
+                    [
+                        sys.executable,
+                        "-B",
+                        str(ROOT / ".github/scripts/flake_ci.py"),
+                        "gate",
+                        "--full",
+                    ],
+                    env=os.environ
+                    | {
+                        "NEEDS": json.dumps(self.needs(plan)),
+                        "GITHUB_RUN_ATTEMPT": "1",
+                    },
+                    capture_output=True,
+                )
+                self.assertEqual(result.returncode, expected_code, result.stderr)
 
     def test_selected_skips_failures_cancellations_and_missing_jobs_fail(self):
         for job in ("grouped", "lifecycle"):
@@ -389,11 +702,71 @@ class GateTests(unittest.TestCase):
         self.assertTrue(ci.gate_errors(needs))
 
 
+class DiffIsolationTests(unittest.TestCase):
+    def test_diff_fixture_leaves_callers_repository_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            outer = Path(tmp)
+            env = {
+                "PATH": os.environ["PATH"],
+                "HOME": tmp,
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_CONFIG_GLOBAL": os.devnull,
+            }
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", tmp, *args], env=env)
+
+            git("init", "-q")
+            git("config", "user.name", "Outer fixture")
+            git("config", "user.email", "outer")
+            git("config", "commit.gpgsign", "true")
+            git("config", "gpg.program", "false")
+            git("commit", "--no-gpg-sign", "--allow-empty", "-qm", "baseline")
+            (outer / "pending").write_text("staged")
+            git("add", "pending")
+            (outer / "pending").write_text("unstaged")
+
+            def state():
+                return (
+                    git("config", "--local", "--list"),
+                    git("rev-parse", "HEAD"),
+                    git("ls-files", "--stage"),
+                    git("status", "--porcelain"),
+                    (outer / "pending").read_text(),
+                )
+
+            before = state()
+            env.update(
+                GIT_DIR=str(outer / ".git"),
+                GIT_COMMON_DIR=str(outer / ".git"),
+                GIT_WORK_TREE=tmp,
+                GIT_INDEX_FILE=str(outer / ".git/index"),
+            )
+            with patch.dict(os.environ, env, clear=True):
+                result = DiffTests(
+                    "test_formatter_push_promotes_even_a_mapped_pr_diff"
+                ).run()
+                self.assertEqual(dict(os.environ), env)
+            self.assertEqual(state(), before)
+            self.assertTrue(result.wasSuccessful(), result.errors + result.failures)
+
+
 class DiffTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.repo = Path(self.temp.name)
+        # Scope every Git invocation, including the classifier and its CLI.
+        environment = patch.dict(
+            os.environ,
+            PATH=os.environ["PATH"],
+            HOME=self.temp.name,
+            GIT_CONFIG_NOSYSTEM="1",
+            GIT_CONFIG_GLOBAL=os.devnull,
+            clear=True,
+        )
+        environment.start()
+        self.addCleanup(environment.stop)
         self.git("init", "-q")
         self.git("config", "user.email", "ci-test@example.invalid")
         self.git("config", "user.name", "CI test")
@@ -417,8 +790,22 @@ class DiffTests(unittest.TestCase):
 
     def commit(self):
         self.git("add", "-A")
-        self.git("commit", "-qm", "fixture")
+        self.git("commit", "--no-gpg-sign", "-qm", "fixture")
         return self.git("rev-parse", "HEAD")
+
+    def test_formatter_push_promotes_even_a_mapped_pr_diff(self):
+        self.write("README.md", "formatted")
+        head = self.commit()
+        event = {
+            "action": "synchronize",
+            "pull_request": {"base": {"sha": self.initial}, "head": {"sha": head}},
+        }
+        self.assertFalse(ci.event_plan("pull_request", event, self.repo)["full"])
+        source = (ROOT / ".github/workflows/auto-format.yml").read_text()
+        subject = re.search(r'git commit -m "([^"]+)"', source)[1]
+        self.git("commit", "--no-gpg-sign", "--amend", "-qm", subject)
+        event["pull_request"]["head"]["sha"] = self.git("rev-parse", "HEAD")
+        self.assertTrue(ci.event_plan("pull_request", event, self.repo)["full"])
 
     def test_push_covers_every_commit_and_deleted_inputs(self):
         self.write("tests/crowdsec_http.py", "one")
@@ -462,18 +849,28 @@ class DiffTests(unittest.TestCase):
         plan = ci.classify(paths)
         self.assertTrue((ci.CROWDSEC | {"cloudflare-metrics"}).issubset(plan["checks"]))
 
-    def test_deletion_of_nix_input_retains_global_evaluation(self):
-        path = "vms/jellyfin-settings.nix"
+    def test_deletion_of_nix_input_retains_affected_checks(self):
+        path = "vms/jellyfin.nix"
         self.write(path, "{}")
         base = self.commit()
         (self.repo / path).unlink()
         head = self.commit()
         plan = ci.event_plan("push", {"before": base, "after": head}, self.repo)
-        self.assertTrue(plan["evaluate"])
+        self.assertFalse(plan["evaluate"])
         self.assertTrue(ci.JELLYFIN.issubset(plan["checks"]))
 
     def test_cli_outputs_and_gate_use_the_same_selection(self):
-        self.write("docs/new-guide.md", "documentation")
+        self.check_cli_selection("docs/new-guide.md", ["formatting"], "false")
+
+    def test_cli_outputs_and_gate_use_the_same_selection_for_crowdsec(self):
+        self.check_cli_selection(
+            "tests/crowdsec_http.py",
+            ["crowdsec-http", "crowdsec-observability", "formatting"],
+            "true",
+        )
+
+    def check_cli_selection(self, path, checks, crowdsec):
+        self.write(path, "fixture")
         head = self.commit()
         event_file = self.repo / "event.json"
         event_file.write_text(json.dumps({"before": self.initial, "after": head}))
@@ -500,15 +897,21 @@ class DiffTests(unittest.TestCase):
         outputs = dict(
             line.split("=", 1) for line in output_file.read_text().splitlines()
         )
+        self.assertEqual(set(outputs), {"plan", *CLASSIFIER_FLAGS})
+        source = (ROOT / ".github/workflows/flake-check.yml").read_text()
+        outputs = classifier_outputs(source, outputs)
         plan = json.loads(outputs["plan"])
-        self.assertEqual(plan["checks"], ["formatting"])
-        for key in ("grouped", "lifecycle", "evaluate", "crowdsec"):
+        self.assertCountEqual(plan["checks"], checks)
+        self.assertEqual(outputs["crowdsec"], crowdsec)
+        for key in CLASSIFIER_FLAGS:
             self.assertEqual(outputs[key], str(plan[key]).lower())
         needs = {
             "classify": {"result": "success", "outputs": outputs},
             "grouped": {"result": "success"},
             "lifecycle": {"result": "skipped"},
         }
+        # An affected-only plan may still retry its selected worker.
+        env["GITHUB_RUN_ATTEMPT"] = "2"
         env["NEEDS"] = json.dumps(needs)
         command = [
             sys.executable,
@@ -531,12 +934,80 @@ class DiffTests(unittest.TestCase):
             0,
         )
 
+    def test_full_workflow_cannot_classify_a_mapped_push_as_partial(self):
+        self.write("docs/new-guide.md", "documentation")
+        head = self.commit()
+        event_file = self.repo / "event.json"
+        event_file.write_text(json.dumps({"before": self.initial, "after": head}))
+        for expected_sha, expected_code in ((head, 0), (self.initial, 1)):
+            with self.subTest(expected_sha=expected_sha):
+                result = subprocess.run(
+                    [
+                        sys.executable,
+                        "-B",
+                        str(ROOT / ".github/scripts/flake_ci.py"),
+                        "classify",
+                        "--full",
+                    ],
+                    cwd=self.repo,
+                    env=os.environ
+                    | {
+                        "GITHUB_EVENT_NAME": "push",
+                        "GITHUB_EVENT_PATH": str(event_file),
+                        "GITHUB_SHA": head,
+                        "GITHUB_RUN_ATTEMPT": "2",
+                        "EXPECTED_SHA": expected_sha,
+                        "GITHUB_OUTPUT": "",
+                        "GITHUB_STEP_SUMMARY": "",
+                    },
+                    text=True,
+                    capture_output=True,
+                )
+                self.assertEqual(result.returncode, expected_code, result.stderr)
+                if expected_code == 0:
+                    plan = json.loads(result.stdout)
+                    self.assertTrue(plan["full"])
+                    self.assertEqual(plan["attempt"], "2")
+                    self.assertTrue(plan["evaluate"])
+                    self.assertTrue(plan["lifecycle"])
+                else:
+                    self.assertEqual(result.stdout, "")
+
     def test_unavailable_history_and_new_branch_fail_closed(self):
         for base in ("f" * 40, "0" * 40, "--help"):
             plan = ci.event_plan(
                 "push", {"before": base, "after": self.initial}, self.repo
             )
             self.assertTrue(plan["full"])
+
+    def test_dispatch_rejects_a_branch_that_moved_before_the_run_started(self):
+        event_file = self.repo / "event.json"
+        event_file.write_text("{}")
+        output_file = self.repo / "outputs"
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(ROOT / ".github/scripts/flake_ci.py"),
+                "classify",
+            ],
+            cwd=self.repo,
+            env=os.environ
+            | {
+                "GITHUB_EVENT_NAME": "workflow_dispatch",
+                "GITHUB_EVENT_PATH": str(event_file),
+                "EXPECTED_SHA": self.initial,
+                "GITHUB_SHA": "f" * 40,
+                "GITHUB_OUTPUT": str(output_file),
+                "GITHUB_STEP_SUMMARY": "",
+            },
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("requested revision", result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertFalse(output_file.exists())
 
 
 class FixturePreparationTests(unittest.TestCase):
