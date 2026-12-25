@@ -31,6 +31,8 @@ jobs:
         outputs:
             plan: ${{ steps.select.outputs.plan }}
             full: ${{ steps.select.outputs.full }}
+            deployment: ${{ steps.select.outputs.deployment }}
+            runtime: ${{ steps.select.outputs.runtime }}
             grouped: ${{ steps.select.outputs.grouped }}
             lifecycle: ${{ steps.select.outputs.lifecycle }}
             evaluate: ${{ steps.select.outputs.evaluate }}
@@ -58,35 +60,36 @@ jobs:
         if: needs.classify.outputs.grouped == 'true' && !needs.classify.outputs.reused && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         runs-on: ubuntu-latest
         timeout-minutes: 90
-        env:
-            PLAN: ${{ needs.classify.outputs.plan }}
         steps:
-            - name: Access private repository
+            - &ssh-agent
+              name: Access private repository
               uses: webfactory/ssh-agent@v0.10.0
               with:
                   ssh-private-key: ${{ secrets.SSH_DEPLOY_KEY }}
 
-            - name: Checkout repository
+            - &checkout
+              name: Checkout repository
               uses: actions/checkout@v7.0.1
               with:
                   persist-credentials: false
 
-            - name: Install Nix
+            - &install-nix
+              name: Install Nix
               uses: DeterminateSystems/nix-installer-action@v23
 
-            - name: Setup Nix cache
+            - &nix-cache
+              name: Setup Nix cache
               uses: DeterminateSystems/magic-nix-cache-action@v15
               with:
                   use-flakehub: false
 
-            - name: Evaluate flake outputs sequentially
-              if: needs.classify.outputs.evaluate == 'true'
-              run: bash .github/scripts/evaluate-flake-outputs.sh
-
-            - name: Build selected checks sequentially
+            - &build-checks
+              name: Build selected checks for this worker sequentially
+              env:
+                  PLAN: ${{ needs.classify.outputs.plan }}
               run: python3 -B .github/scripts/flake_ci.py build
 
-            # All Nix work finishes before credentials are removed. These paths
+            # All local Nix work finishes before credentials are removed. These paths
             # and generated settings are prepared while SSH is still available.
             - name: Prepare CrowdSec integration fixture paths
               if: needs.classify.outputs.crowdsec == 'true'
@@ -115,30 +118,53 @@ jobs:
                   env -u SSH_AUTH_SOCK -u SSH_AGENT_PID python3 tests/crowdsec_logs_runtime.py --alloy "$ALLOY/bin/alloy" --victorialogs "$VICTORIALOGS/bin/victoria-logs" --config "$RUNNER_TEMP/crowdsec.alloy" --settings "$SETTINGS"
                   env -u SSH_AUTH_SOCK -u SSH_AGENT_PID python3 tests/crowdsec_appsec_runtime.py --package "$CROWDSEC" --settings "$SETTINGS"
 
+    evaluate:
+        needs: classify
+        if: needs.classify.outputs.evaluate == 'true' && !needs.classify.outputs.reused && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        runs-on: ubuntu-latest
+        timeout-minutes: 90
+        steps:
+            - *ssh-agent
+            - *checkout
+            - *install-nix
+            - *nix-cache
+            - name: Evaluate flake outputs sequentially
+              run: bash .github/scripts/evaluate-flake-outputs.sh
+
+    deployment:
+        needs: classify
+        if: needs.classify.outputs.deployment == 'true' && !needs.classify.outputs.reused && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        runs-on: ubuntu-latest
+        timeout-minutes: 90
+        steps:
+            - *ssh-agent
+            - *checkout
+            - *install-nix
+            - *nix-cache
+            - *build-checks
+
+    runtime:
+        needs: classify
+        if: needs.classify.outputs.runtime == 'true' && !needs.classify.outputs.reused && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        runs-on: ubuntu-latest
+        timeout-minutes: 90
+        steps:
+            - *ssh-agent
+            - *checkout
+            - *install-nix
+            - *nix-cache
+            - *build-checks
+
     lifecycle:
         needs: classify
         if: needs.classify.outputs.lifecycle == 'true' && !needs.classify.outputs.reused && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         runs-on: ubuntu-latest
         timeout-minutes: 90
         steps:
-            - name: Access private repository
-              uses: webfactory/ssh-agent@v0.10.0
-              with:
-                  ssh-private-key: ${{ secrets.SSH_DEPLOY_KEY }}
-
-            - name: Checkout repository
-              uses: actions/checkout@v7.0.1
-              with:
-                  persist-credentials: false
-
-            - name: Install Nix
-              uses: DeterminateSystems/nix-installer-action@v23
-
-            - name: Setup Nix cache
-              uses: DeterminateSystems/magic-nix-cache-action@v15
-              with:
-                  use-flakehub: false
-
+            - *ssh-agent
+            - *checkout
+            - *install-nix
+            - *nix-cache
             - name: Build MicroVM lifecycle check
               run: python3 -B .github/scripts/flake_ci.py lifecycle
 
@@ -146,7 +172,7 @@ jobs:
     # and give partial, fork and manual runs separate names.
     flake-check:
         name: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.classify.outputs.full == 'true' && 'flake-check' || 'affected-checks' }}
-        needs: [classify, grouped, lifecycle]
+        needs: [classify, evaluate, deployment, runtime, grouped, lifecycle]
         if: always()
         runs-on: ubuntu-latest
         steps:
@@ -162,7 +188,7 @@ jobs:
 
     coverage-result:
         name: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.classify.outputs.full == 'true' && 'full-suite' || 'affected-checks-only' }}
-        needs: [classify, grouped, lifecycle]
+        needs: [classify, evaluate, deployment, runtime, grouped, lifecycle]
         if: always()
         runs-on: ubuntu-latest
         steps:
