@@ -113,9 +113,14 @@ Spend review effort on things that actually matter for this repo:
 
 ### 3.5 CI & validation
 
-- If a change touches `.nix`, `flake.lock`, or `treefmt.nix`, expect
-  `Flake Check` and `Configuration Validation` to run. If a PR disables,
-  skips, or works around those workflows, flag it.
+- Check [CI selection](../docs/reference-ci.md#conditional-flake-check).
+  Mapped Nix changes can receive only affected feedback. Configuration
+  Validation runs for matching PRs targeting `main`, so a stacked PR can
+  legitimately skip the host matrix. Shared inputs such as `flake.lock`
+  require full validation.
+- Before merge, verify the current head has successful `format`, `flake-check`
+  and `full-suite` results on the PR. Affected feedback and manual dispatches
+  cannot demonstrate merge readiness.
 - Do not request the author to run `nix flake check` locally — it
   requires SSH access to the private `nix-secrets` flake that most
   contributors and the Copilot sandbox do not have. CI is the source of
