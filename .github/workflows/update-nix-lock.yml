@@ -9,12 +9,18 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  checks: read
+  actions: read
   contents: write
   pull-requests: write
 
 jobs:
   lockfile:
+    outputs:
+      pr-number: ${{ steps.update-flake-lock.outputs.pull-request-number }}
+      validated-sha: ${{ steps.required-checks.outputs.validated-sha }}
+      validated-base: ${{ steps.required-checks.outputs.validated-base }}
+      flake-attempt: ${{ steps.required-checks.outputs.flake-attempt }}
+      host-attempt: ${{ steps.required-checks.outputs.host-attempt }}
     runs-on: ubuntu-latest
     steps:
       - name: Setup SSH for private repositories
@@ -115,6 +121,7 @@ jobs:
             await comment({ github, context, header, body, issueNumber })
 
       - name: Wait for required checks before auto-merge
+        id: required-checks
         if: ${{ steps.update-flake-lock.outputs.pull-request-url != '' }}
         env:
           PR_NUMBER: ${{ steps.update-flake-lock.outputs.pull-request-number }}
@@ -131,10 +138,28 @@ jobs:
             exit 0
           fi
 
-          PR_SHA=$(gh pr view "$PR_NUMBER" --json headRefOid --jq '.headRefOid')
-          timeout_at=$(( $(date +%s) + 3600 ))
+          pr_snapshot() {
+            gh pr view "$PR_NUMBER" --json headRefOid,baseRefOid --jq '[.headRefOid, .baseRefOid] | join(" ")'
+          }
+
+          snapshot=$(pr_snapshot)
+          read -r PR_SHA PR_BASE <<< "$snapshot"
+          timeout_at=$(( $(date +%s) + 7200 ))
 
           echo "Waiting for required checks on PR #${PR_NUMBER} (${PR_SHA})..."
+
+          latest_run() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?head_sha=$PR_SHA&event=pull_request&per_page=100" --paginate --slurp |
+              python3 -B "$GITHUB_WORKSPACE/.github/scripts/flake_ci.py" latest-run \
+                --lock-workflow "$1" --snapshot "$PR_NUMBER" "$PR_SHA" "$PR_BASE"
+          }
+
+          attempt_jobs() {
+            local attempt
+            attempt=$(jq -er '"\(.id)/attempts/\(.run_attempt)"' <<< "$1")
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$attempt/jobs?per_page=100" |
+              jq '[.[].jobs[]]'
+          }
 
           while true; do
             now=$(date +%s)
@@ -143,65 +168,153 @@ jobs:
               exit 1
             fi
 
-            checks_json=$(gh api "/repos/${GITHUB_REPOSITORY}/commits/${PR_SHA}/check-runs")
+            latest_snapshot=$(pr_snapshot)
+            if [ "$latest_snapshot" != "$snapshot" ]; then
+              snapshot=$latest_snapshot
+              read -r PR_SHA PR_BASE <<< "$snapshot"
+              echo "PR changed; waiting for checks on ${PR_SHA} instead."
+            fi
 
-            flake_conclusion=$(echo "$checks_json" | jq -r '[.check_runs[] | select(.name == "flake-check") | .conclusion] | last // ""')
-            discover_conclusion=$(echo "$checks_json" | jq -r '[.check_runs[] | select(.name == "discover-hosts") | .conclusion] | last // ""')
-            validate_total=$(echo "$checks_json" | jq '[.check_runs[] | select(.name | startswith("validate ("))] | length')
-            validate_pending=$(echo "$checks_json" | jq '[.check_runs[] | select(.name | startswith("validate (")) | select(.status != "completed" or .conclusion == null)] | length')
-            validate_failed=$(echo "$checks_json" | jq '[.check_runs[] | select(.name | startswith("validate (")) | select(.status == "completed" and .conclusion != "success")] | length')
+            # Check names alone can combine successes from different runs or retries.
+            run=$(latest_run flake-check.yml)
+            suite=pending
+            if jq -e '.status == "completed"' <<< "$run" > /dev/null; then
+              suite=$(attempt_jobs "$run" | jq -r --argjson run "$run" '
+                def passed($name): any(.name == $name and .conclusion == "success");
+                if $run.conclusion == "success" and passed("flake-check") and passed("full-suite") then "success"
+                else "failed" end')
+            fi
 
-            echo "flake-check=${flake_conclusion:-pending}, discover-hosts=${discover_conclusion:-pending}, validate jobs=${validate_total}, validate pending=${validate_pending}, validate failed=${validate_failed}"
+            validation=$(latest_run validate-config.yml)
+            matrix=pending
+            if jq -e '.status == "completed"' <<< "$validation" > /dev/null; then
+              hosts=$(gh api -H "Accept: application/vnd.github.raw+json" \
+                "repos/$GITHUB_REPOSITORY/contents/lib/physical-hosts.json?ref=$PR_SHA" |
+                python3 -B "$GITHUB_WORKSPACE/.github/scripts/discover_hosts.py" --registry /dev/stdin)
+              matrix=$(attempt_jobs "$validation" | jq -r --argjson run "$validation" --argjson hosts "$hosts" '
+                (["discover-hosts"] + ($hosts | map("validate (\(.))")) | sort) as $expected |
+                map(select(.name == "discover-hosts" or (.name | startswith("validate (")))) |
+                if $run.conclusion != "success" or (map(.name) | sort) != $expected then "failed"
+                elif any(.status != "completed" or .conclusion == null) then "pending"
+                elif all(.conclusion == "success") then "success"
+                else "failed" end')
+            fi
 
-            if [ "$flake_conclusion" = "success" ] \
-              && [ "$discover_conclusion" = "success" ] \
-              && [ "$validate_total" -gt 0 ] \
-              && [ "$validate_pending" -eq 0 ] \
-              && [ "$validate_failed" -eq 0 ]; then
+            echo "Flake Check suite=$suite, Configuration Validation matrix=$matrix"
+            case "$suite:$matrix" in
+              failed:*|*:failed|success:success) ;;
+              *) sleep 30; continue ;;
+            esac
+
+            # Discard both decisions if either attempt or the PR snapshot changed.
+            current=$(latest_run flake-check.yml)
+            current_validation=$(latest_run validate-config.yml)
+            latest_snapshot=$(pr_snapshot)
+            if [ "$current" != "$run" ] ||
+              [ "$current_validation" != "$validation" ] ||
+              [ "$latest_snapshot" != "$snapshot" ]; then
+              sleep 30
+              continue
+            fi
+
+            if [ "$suite" = "success" ] && [ "$matrix" = "success" ]; then
               {
                 echo "### ✅ Required checks passed"
                 echo
                 echo "- Flake Check: success"
+                echo "- Full suite: success"
                 echo "- Configuration Validation: success for all hosts"
               } >> "$GITHUB_STEP_SUMMARY"
+              {
+                echo "validated-sha=$PR_SHA"
+                echo "validated-base=$PR_BASE"
+                echo "flake-attempt=$run"
+                echo "host-attempt=$validation"
+              } >> "$GITHUB_OUTPUT"
               break
             fi
 
-            if [ -n "$flake_conclusion" ] && [ "$flake_conclusion" != "success" ]; then
-              echo "Flake Check did not succeed (conclusion: $flake_conclusion)." >&2
+            if [ "$suite" = "failed" ]; then
+              echo "Latest Flake Check attempt did not pass both required gates." >&2
               exit 1
             fi
 
-            if [ -n "$discover_conclusion" ] && [ "$discover_conclusion" != "success" ]; then
-              echo "Configuration Validation discovery did not succeed (conclusion: $discover_conclusion)." >&2
-              exit 1
-            fi
-
-            if [ "$discover_conclusion" = "success" ] && [ "$validate_total" -eq 0 ]; then
-              echo "Configuration Validation discovery succeeded, but no host validation jobs were found." >&2
-              exit 1
-            fi
-
-            if [ "$validate_failed" -gt 0 ]; then
-              echo "One or more host validation jobs failed." >&2
-              exit 1
-            fi
-
-            sleep 30
+            echo "Discovery or host validation jobs failed or did not match the inventory." >&2
+            exit 1
           done
 
-      - name: Auto-merge GitHub bot PRs
-        if: ${{ steps.update-flake-lock.outputs.pull-request-url != '' }}
-        run: |
-          if [ -n "$PR_URL" ]; then
-            gh pr merge --auto --merge "$PR_URL"
-          else
-            {
-              echo "### Warning: Auto-merge skipped"
-              echo
-              echo "The update-flake-lock step reported a pull-request URL, but PR_URL was empty when attempting to auto-merge."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+  # Keep the long poll out of the queue so a new review can disable auto-merge.
+  auto-merge:
+    needs: lockfile
+    if: needs.lockfile.outputs.validated-sha != ''
+    concurrency:
+      group: auto-merge-${{ needs.lockfile.outputs.pr-number }}
+      queue: max
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the run selector from the updater revision
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts/flake_ci.py
+          sparse-checkout-cone-mode: false
+
+      - name: Enable auto-merge for the validated lock PR
         env:
-          PR_URL: ${{ steps.update-flake-lock.outputs.pull-request-url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ needs.lockfile.outputs.pr-number }}
+          PR_SHA: ${{ needs.lockfile.outputs.validated-sha }}
+          PR_BASE: ${{ needs.lockfile.outputs.validated-base }}
+          FLAKE_ATTEMPT: ${{ needs.lockfile.outputs.flake-attempt }}
+          HOST_ATTEMPT: ${{ needs.lockfile.outputs.host-attempt }}
+        run: |
+          set -euo pipefail
+
+          # A retry can supersede either validated attempt while this job queues.
+          latest_run() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?head_sha=$PR_SHA&event=pull_request&per_page=100" --paginate --slurp |
+              python3 -B "$GITHUB_WORKSPACE/.github/scripts/flake_ci.py" latest-run \
+                --lock-workflow "$1" --snapshot "$PR_NUMBER" "$PR_SHA" "$PR_BASE"
+          }
+          flake=$(latest_run flake-check.yml)
+          hosts=$(latest_run validate-config.yml)
+          if [[ $flake != "$FLAKE_ATTEMPT" || $hosts != "$HOST_ATTEMPT" ]]; then
+            echo "Validation changed. Start Update Lockfile on current main with Run workflow or wait for its next scheduled run."
+            exit 0
+          fi
+
+          pr="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
+          latest=$(gh api --paginate --slurp "$pr/reviews?per_page=100" |
+            jq -c --arg sha "$PR_SHA" '
+              if type != "array" or length == 0 or any(.[]; type != "array")
+              then error("Missing review history") end |
+              [.[][] | select(.user.type == "Bot" and
+                .user.login == "copilot-pull-request-reviewer[bot]" and
+                .commit_id == $sha and .submitted_at)] | last')
+          if [[ $latest != null ]]; then
+            state=$(jq -er '.state' <<< "$latest")
+            if [[ $state != COMMENTED && $state != APPROVED ]]; then
+              echo "Latest Copilot review does not permit auto-merge."
+              exit 0
+            fi
+            id=$(jq -er '.id' <<< "$latest")
+            count=$(gh api --paginate --slurp "$pr/reviews/$id/comments?per_page=100" |
+              jq -e 'if type != "array" or length == 0 or any(.[]; type != "array")
+                then error("Missing comments") end | map(length) | add')
+            if ((count > 0)); then
+              echo "Latest Copilot review has inline comments."
+              exit 0
+            fi
+          fi
+
+          live=$(gh api "$pr")
+          if ! jq -e --arg repo "$GITHUB_REPOSITORY" --arg head "$PR_SHA" --arg base "$PR_BASE" '
+            .state == "open" and .draft == false and .head.repo.full_name == $repo and
+            .head.ref == "update_flake_lock_action" and .head.sha == $head and
+            .base.ref == "main" and .base.sha == $base
+          ' <<< "$live" > /dev/null; then
+            echo "The validated lock PR changed. Skipping auto-merge."
+            exit 0
+          fi
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --merge --match-head-commit "$PR_SHA"
