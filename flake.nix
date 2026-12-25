@@ -221,6 +221,9 @@
           inherit pkgs hmStable;
         };
 
+        steam-sdr = import ./tests/steam-sdr.nix { inherit nixpkgs system; };
+        steam-sdr-runtime = import ./tests/steam-sdr-runtime.nix { inherit pkgs; };
+
         google-drive = import ./tests/google-drive.nix {
           inherit pkgs hmStable;
           sopsModule = inputs.sops-nix.homeManagerModules.sops;

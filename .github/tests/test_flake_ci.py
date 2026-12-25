@@ -62,6 +62,21 @@ class CheckDeclarationTests(unittest.TestCase):
 
 
 class SelectionTests(unittest.TestCase):
+    def test_steam_sdr_inputs_select_the_affected_checks(self):
+        both = ["steam-sdr", "steam-sdr-runtime"]
+        for path, checks in {
+            "scripts/steam-sdr.nix": both,
+            "scripts/steam-sdr.py": both,
+            "tests/steam_sdr_test.py": ["steam-sdr"],
+            "tests/steam-sdr.nix": ["steam-sdr"],
+            "tests/steam-sdr-runtime.nix": ["steam-sdr-runtime"],
+        }.items():
+            with self.subTest(path=path):
+                plan = self.selected(path)
+                self.assertFalse(plan["full"])
+                self.assertEqual(plan["evaluate"], path.endswith(".nix"))
+                self.assertEqual(plan["checks"], ["formatting", *checks])
+
     def test_signon_runtime_probe_selects_drive_check(self):
         plan = self.selected("tests/google_drive_signon_test.py")
         self.assertEqual(set(plan["checks"]), {"formatting", "google-drive"})
