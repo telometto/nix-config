@@ -1,0 +1,17 @@
+{
+  "strict": true,
+  "checks": [
+    {
+      "context": "format",
+      "app_id": 15368
+    },
+    {
+      "context": "flake-check",
+      "app_id": 15368
+    },
+    {
+      "context": "full-suite",
+      "app_id": 15368
+    }
+  ]
+}
