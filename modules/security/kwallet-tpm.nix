@@ -7,13 +7,16 @@
 let
   cfg = config.sys.security.kwalletTpm;
   inherit (config.services) displayManager;
+  autologinService =
+    if displayManager.plasma-login-manager.enable then "plasmalogin-autologin" else "sddm-autologin";
   loginKwallet = config.security.pam.services.login.kwallet;
   package = pkgs.callPackage ../../packages/kwallet-tpm {
+    inherit autologinService;
     allowedUsers = cfg.users;
     systemd = config.systemd.package;
     inherit (cfg) pcrs;
   };
-  auth = config.security.pam.services.sddm-autologin.rules.auth;
+  auth = config.security.pam.services.${autologinService}.rules.auth;
   baseOrder = auth.permit.order;
   handoffNames = [
     "kwallet-tpm-token"
@@ -23,7 +26,7 @@ let
 in
 {
   options.sys.security.kwalletTpm = {
-    enable = lib.mkEnableOption "TPM-backed KWallet unlocking during SDDM automatic login";
+    enable = lib.mkEnableOption "TPM-backed KWallet unlocking during Plasma automatic login";
     users = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
@@ -50,9 +53,9 @@ in
       {
         assertion =
           config.services.desktopManager.plasma6.enable
-          && displayManager.sddm.enable
+          && (displayManager.plasma-login-manager.enable != displayManager.sddm.enable)
           && displayManager.autoLogin.enable;
-        message = "sys.security.kwalletTpm: requires Plasma 6 and SDDM automatic login.";
+        message = "sys.security.kwalletTpm: requires Plasma 6 with automatic login via Plasma Login Manager or SDDM.";
       }
       {
         assertion =
@@ -67,7 +70,7 @@ in
       }
       {
         assertion = lib.elem displayManager.autoLogin.user cfg.users;
-        message = "sys.security.kwalletTpm: the SDDM automatic-login user must be allowlisted.";
+        message = "sys.security.kwalletTpm: the automatic-login user must be allowlisted.";
       }
       {
         assertion = lib.elem 4 cfg.pcrs && lib.elem 7 cfg.pcrs;
@@ -95,7 +98,7 @@ in
 
     # NixOS PAM rules are experimental. Their ordering/shape must be checked
     # on nixpkgs updates; tests/kwallet-tpm.nix pins the rendered stack contract.
-    security.pam.services.sddm-autologin.rules.auth = {
+    security.pam.services.${autologinService}.rules.auth = {
       kwallet-tpm-token = {
         order = baseOrder + 10;
         # A failed/missing decrypt skips only the adjacent optional wallet hook.
