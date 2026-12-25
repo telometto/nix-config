@@ -1,28 +1,41 @@
 name: Flake Check
+run-name: Flake Check ${{ github.event.pull_request.number || github.event_name }} @ ${{ github.event.pull_request.base.sha || github.sha }}
 on:
     workflow_dispatch:
+        inputs:
+            expected_sha:
+                description: "Expected branch commit (optional; rejects a moved branch)"
+                required: false
+                type: string
     pull_request:
+        types: [opened, synchronize, reopened, ready_for_review, auto_merge_enabled]
     push:
         branches: [main]
     schedule:
         - cron: "17 2 * * *"
 
 concurrency:
-    group: flake-check-${{ github.event_name }}-${{ github.ref }}
-    cancel-in-progress: ${{ github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
+    # Serialize requests before looking up completed validation for this PR.
+    group: flake-check-${{ github.event_name }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.number || github.ref_name }}-${{ github.event.pull_request.head.sha || github.sha }}
+    queue: max
 
 permissions:
     contents: read
 
 jobs:
     classify:
+        permissions:
+            contents: read
+            actions: read
         runs-on: ubuntu-latest
         outputs:
             plan: ${{ steps.select.outputs.plan }}
+            full: ${{ steps.select.outputs.full }}
             grouped: ${{ steps.select.outputs.grouped }}
             lifecycle: ${{ steps.select.outputs.lifecycle }}
             evaluate: ${{ steps.select.outputs.evaluate }}
             crowdsec: ${{ steps.select.outputs.crowdsec }}
+            reused: ${{ steps.select.outputs.reused }}
         steps:
             - name: Checkout complete history
               uses: actions/checkout@v7.0.1
@@ -35,11 +48,14 @@ jobs:
 
             - name: Select requirements from the complete diff
               id: select
-              run: python3 -B .github/scripts/flake_ci.py classify
+              env:
+                  EXPECTED_SHA: ${{ inputs.expected_sha }}
+                  GH_TOKEN: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' && github.event.pull_request.head.repo.full_name == github.repository && secrets.GITHUB_TOKEN || '' }}
+              run: python3 -B .github/scripts/flake_ci.py classify ${{ github.event_name == 'pull_request' && '--pr' || '--full' }}
 
     grouped:
         needs: classify
-        if: needs.classify.outputs.grouped == 'true'
+        if: needs.classify.outputs.grouped == 'true' && !needs.classify.outputs.reused && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         runs-on: ubuntu-latest
         timeout-minutes: 90
         env:
@@ -101,7 +117,7 @@ jobs:
 
     lifecycle:
         needs: classify
-        if: needs.classify.outputs.lifecycle == 'true'
+        if: needs.classify.outputs.lifecycle == 'true' && !needs.classify.outputs.reused && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         runs-on: ubuntu-latest
         timeout-minutes: 90
         steps:
@@ -126,9 +142,10 @@ jobs:
             - name: Build MicroVM lifecycle check
               run: python3 -B .github/scripts/flake_ci.py lifecycle
 
-    # Keep the name exactly: update-nix-lock waits for it on the PR head SHA.
+    # A skipped required check can count as passing. Always run both gates,
+    # and give partial, fork and manual runs separate names.
     flake-check:
-        name: flake-check
+        name: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.classify.outputs.full == 'true' && 'flake-check' || 'affected-checks' }}
         needs: [classify, grouped, lifecycle]
         if: always()
         runs-on: ubuntu-latest
@@ -141,4 +158,20 @@ jobs:
             - name: Require every selected job to succeed
               env:
                   NEEDS: ${{ toJSON(needs) }}
-              run: python3 -B .github/scripts/flake_ci.py gate
+              run: python3 -B .github/scripts/flake_ci.py gate ${{ (github.event_name != 'pull_request' || needs.classify.outputs.full == 'true') && '--full' || '' }}
+
+    coverage-result:
+        name: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.classify.outputs.full == 'true' && 'full-suite' || 'affected-checks-only' }}
+        needs: [classify, grouped, lifecycle]
+        if: always()
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout gate
+              uses: actions/checkout@v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Require all selected work and the declared coverage
+              env:
+                  NEEDS: ${{ toJSON(needs) }}
+              run: python3 -B .github/scripts/flake_ci.py gate ${{ (github.event_name != 'pull_request' || needs.classify.outputs.full == 'true') && '--full' || '' }}
