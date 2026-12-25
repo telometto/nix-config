@@ -294,7 +294,7 @@ manually.
 ```mermaid
 flowchart LR
     F["sys.desktop.flavor"]
-    F -->|"kde"| KS[modules/desktop/flavors/kde.nix\nSDDM + Plasma]
+    F -->|"kde"| KS[modules/desktop/flavors/kde.nix\nPlasma Login Manager + Plasma]
     F -->|"gnome"| GS[modules/desktop/flavors/gnome.nix\nGDM + GNOME]
     F -->|"hyprland"| HS[modules/desktop/flavors/hyprland.nix]
     F -->|"cosmic"| CS[modules/desktop/flavors/cosmic.nix\nno HM auto-enable]
