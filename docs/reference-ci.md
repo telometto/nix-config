@@ -162,17 +162,25 @@ choose **Configuration Validation → Run workflow** and select the child branch
 Formatting selection follows the current treefmt extensions and excludes
 workflow YAML and lockfiles; a full run always builds formatting.
 
-The `grouped` job first runs `evaluate-flake-outputs.sh` when selected. It keeps
-each output evaluation in a separate Nix process to bound memory. It then builds
-short checks sequentially on that runner for cache reuse. The
-`microvm-lifecycle` check runs concurrently on its own runner whenever selected.
-Its QEMU configuration and lifecycle coverage are unchanged.
+Full runs start five independent jobs after classification. Each uses its own
+`ubuntu-latest` runner and Nix store. Mapped changes start only the workers
+needed for the selected checks.
 
-Full runs discover the current `checks.x86_64-linux` attribute names from Nix
-and build every declaration, including future checks, formatting, and
-`jellyfin-microvm`. Lifecycle is excluded from the grouped loop because its
-separate job builds it. The Jellyfin MicroVM check evaluates assertions and
-builds a marker; it does not boot a guest.
+| Worker | Responsibility |
+|--------|----------------|
+| `evaluate` | Run `evaluate-flake-outputs.sh` with a separate Nix process per output to bound memory |
+| `deployment` | Build `deploy-activate`, `deploy-schema`, `controlled-deployment` and `deployment-provenance` |
+| `runtime` | Build checks ending in `-runtime` and `beets-import` |
+| `grouped` | Build all remaining checks and run the CrowdSec fixtures when selected |
+| `lifecycle` | Build `microvm-lifecycle` with its existing QEMU configuration |
+
+On full runs, `deployment`, `runtime` and `grouped` each discover the current
+`checks.x86_64-linux` attribute names from Nix. They apply the same routing
+rules so every declaration, including a new check absent from the dependency
+map, goes to exactly one build worker. Each worker builds sequentially to
+limit disk pressure and reuse dependencies. The `grouped` worker includes
+formatting and `jellyfin-microvm`. The latter evaluates assertions and builds a
+marker without booting a guest.
 
 For CrowdSec selections, all grouped Nix builds and fixture preparation finish
 with private-input SSH available. The workflow then stops the agent, clears its
@@ -376,8 +384,12 @@ workers while other work is pending, and discard stale lock update results.
 Auto Format fixtures cover formatter and push failures, unchanged files, and
 the pushed revision passed to full validation and auto-merge. Use current CI
 for Linux Nix evaluation, builds, credentials, and runner behavior.
-Parallelism may reduce wall time but can increase runner minutes. No timing
-improvement has been measured for this workflow.
+
+To measure hosted performance, compare equivalent full runs before and after
+the split with cold and warm caches. Record elapsed time to both gates,
+individual worker durations, total runner minutes, cache throttling and
+available disk space. Check that each declared check built exactly once and
+that a mapped change skipped every unneeded worker.
 
 The reusable MicroVM library is a required, locked public flake input; normal
 CI and checkouts do not need a sibling repository. Its package, upstream
@@ -405,7 +417,7 @@ These scheduled runs supplement event and manual triggers:
 **Daily**
 
 - **`flake-check.yml`** (02:17 UTC) — Full output evaluation and every declared
-  check, with lifecycle on a separate runner and all three CrowdSec fixtures.
+  check across five workers, including all three CrowdSec fixtures.
 
 - **`health-check.yml`** (06:00) — Full host build to catch regressions that
   slipped through PR checks. On failure, opens an `infrastructure` / `urgent`
