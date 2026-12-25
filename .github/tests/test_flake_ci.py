@@ -25,6 +25,8 @@ SPEC.loader.exec_module(ci)
 
 CLASSIFIER_FLAGS = (
     "full",
+    "deployment",
+    "runtime",
     "grouped",
     "lifecycle",
     "evaluate",
@@ -430,29 +432,91 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(plan["evaluate"])
         self.assertFalse(plan["full"])
 
-    def test_full_run_discovers_future_checks(self):
-        with patch.object(
-            ci,
-            "nix",
-            return_value=json.dumps(
-                [
-                    "formatting",
-                    ci.LIFECYCLE,
-                    "future-contract",
-                ]
+    def test_full_workers_build_every_declared_and_future_check_once(self):
+        declared = declared_check_names((ROOT / "flake.nix").read_text())
+        declared.update({"future-contract", "future-runtime"})
+        plan = ci.make_plan(full=True)
+        self.assertTrue(all(plan[job] for job in ci.WORKERS))
+        built = {}
+        for job in ("deployment", "runtime", "grouped", "lifecycle"):
+            command = "lifecycle" if job == "lifecycle" else "build"
+            with (
+                patch.dict(os.environ, PLAN=json.dumps(plan), GITHUB_JOB=job),
+                patch.object(sys, "argv", ["flake_ci.py", command]),
+                patch.object(
+                    ci, "nix", return_value=json.dumps(sorted(declared))
+                ) as nix,
+                patch("builtins.print"),
+            ):
+                ci.main()
+            built[job] = [
+                call.args[1].removeprefix(f".#checks.{ci.SYSTEM}.")
+                for call in nix.call_args_list
+                if call.args[0] == "build"
+            ]
+        self.assertCountEqual(
+            [check for checks in built.values() for check in checks], declared
+        )
+        self.assertEqual(built["lifecycle"], [ci.LIFECYCLE])
+        self.assertCountEqual(
+            built["deployment"],
+            [
+                "deploy-activate",
+                "deploy-schema",
+                "controlled-deployment",
+                "deployment-provenance",
+            ],
+        )
+        self.assertCountEqual(
+            built["runtime"],
+            [check for check in declared if check.endswith("-runtime")]
+            + ["beets-import"],
+        )
+        self.assertTrue((ci.CROWDSEC | {"future-contract"}) <= set(built["grouped"]))
+
+    def test_selective_workers_build_only_their_own_checks(self):
+        cases = (
+            (["README.md"], {"grouped": ["formatting"]}),
+            (
+                ["tests/beets-import.nix"],
+                {"runtime": ["beets-import"], "grouped": ["formatting"]},
             ),
-        ):
-            self.assertEqual(
-                ci.grouped_checks(ci.make_plan(full=True)),
-                ["formatting", "future-contract"],
-            )
+            (
+                ["tests/deployment_prepare_test.py", "tests/sandfly-runtime.nix"],
+                {
+                    "deployment": ["controlled-deployment"],
+                    "runtime": ["sandfly-runtime"],
+                    "grouped": ["formatting"],
+                },
+            ),
+        )
+        for paths, expected in cases:
+            with (
+                self.subTest(paths=paths),
+                patch.object(ci, "nix", side_effect=AssertionError),
+            ):
+                plan = self.selected(*paths)
+                selected = {job for job in ci.WORKERS if plan[job]}
+                self.assertEqual(selected, set(expected))
+                for job in selected:
+                    self.assertEqual(ci.worker_checks(plan, job), expected[job])
+
+    def test_build_rejects_unselected_unknown_or_empty_worker(self):
+        for job in ("deployment", "runtime", "lifecycle", "evaluate", "unknown"):
+            with self.subTest(job=job), self.assertRaises(ValueError):
+                ci.worker_checks(self.selected("README.md"), job)
+        with patch.object(ci, "nix", return_value='["formatting"]'):
+            with self.assertRaises(ValueError):
+                ci.worker_checks(ci.make_plan(full=True), "runtime")
 
     def test_selective_builds_do_not_discover_unselected_outputs(self):
         plan = self.selected("tests/crowdsec_http.py")
         with patch.object(
             ci, "nix", side_effect=AssertionError("unnecessary evaluation")
         ):
-            self.assertEqual(set(ci.grouped_checks(plan)), ci.CROWDSEC | {"formatting"})
+            self.assertEqual(
+                set(ci.worker_checks(plan, "grouped")), ci.CROWDSEC | {"formatting"}
+            )
 
     def test_manual_nightly_and_missing_event_history_are_full(self):
         for event_name in (
@@ -464,10 +528,9 @@ class SelectionTests(unittest.TestCase):
         ):
             self.assertTrue(ci.event_plan(event_name, {})["full"])
 
-    def test_no_changed_files_can_skip_both_workers(self):
+    def test_no_changed_files_can_skip_all_workers(self):
         plan = self.selected()
-        self.assertFalse(plan["grouped"])
-        self.assertFalse(plan["lifecycle"])
+        self.assertFalse(any(plan[worker] for worker in ci.WORKERS))
 
     def test_exact_mappings_exist_and_reference_declared_checks(self):
         for path, checks in ci.DEPENDENCIES.items():
@@ -497,9 +560,28 @@ class GateTests(unittest.TestCase):
     def needs(self, plan):
         return {
             "classify": {"result": "success", "outputs": {"plan": json.dumps(plan)}},
-            "grouped": {"result": "success" if plan["grouped"] else "skipped"},
-            "lifecycle": {"result": "success" if plan["lifecycle"] else "skipped"},
+            **{
+                job: {"result": "success" if plan[job] else "skipped"}
+                for job in ci.WORKERS
+            },
         }
+
+    def test_both_workflow_gates_wait_for_all_five_independent_workers(self):
+        source = (ROOT / ".github/workflows/flake-check.yml").read_text()
+        workers = {"evaluate", "deployment", "runtime", "grouped", "lifecycle"}
+        self.assertEqual(set(ci.WORKERS), workers)
+        for job in workers:
+            self.assertIn(f"{job}: ${{{{ steps.select.outputs.{job} }}}}", source)
+            self.assertIn(
+                f"    {job}:\n        needs: classify\n"
+                f"        if: needs.classify.outputs.{job} == 'true'",
+                source,
+            )
+        for gate in self.GATE_JOBS:
+            block = source.split(f"\n    {gate}:\n", 1)[1].split("        steps:", 1)[0]
+            jobs = re.search(r"needs: \[([^\]]+)\]", block)[1].split(", ")
+            self.assertEqual(set(jobs), {"classify", *workers})
+            self.assertIn("if: always()", block)
 
     def check_workflow_steps(self, source):
         # Inspect the individual step, so another step's condition cannot
@@ -563,16 +645,17 @@ class GateTests(unittest.TestCase):
             previous = position
 
         required("lifecycle", f"{cli} lifecycle")
-        required(
-            "grouped",
-            "bash .github/scripts/evaluate-flake-outputs.sh",
-            "needs.classify.outputs.evaluate == 'true'",
-        )
-        required("grouped", f"{cli} build")
-        grouped = source.split("\n    grouped:\n")[1].split("        steps:")[0]
+        required("evaluate", "bash .github/scripts/evaluate-flake-outputs.sh")
+        build = required("grouped", f"{cli} build")
+        self.assertEqual(build.splitlines()[0], "&build-checks")
         self.assertIn(
-            "            PLAN: ${{ needs.classify.outputs.plan }}", grouped.splitlines()
+            "              env:\n"
+            "                  PLAN: ${{ needs.classify.outputs.plan }}\n",
+            build,
         )
+        for worker in ("deployment", "runtime"):
+            steps = job_steps(worker)
+            self.assertEqual(steps.splitlines().count("            - *build-checks"), 1)
 
     def test_worker_contract_rejects_missing_or_miswired_crowdsec_output(self):
         source = (ROOT / ".github/workflows/flake-check.yml").read_text()
@@ -640,7 +723,7 @@ class GateTests(unittest.TestCase):
         )
 
     def test_full_gate_rejects_failed_cancelled_or_skipped_selected_work(self):
-        for job in ("classify", "grouped", "lifecycle"):
+        for job in ("classify", *ci.WORKERS):
             for result in ("failure", "cancelled", "skipped"):
                 with self.subTest(job=job, result=result):
                     needs = self.needs(ci.make_plan(full=True))
@@ -671,7 +754,7 @@ class GateTests(unittest.TestCase):
                 self.assertEqual(result.returncode, expected_code, result.stderr)
 
     def test_selected_skips_failures_cancellations_and_missing_jobs_fail(self):
-        for job in ("grouped", "lifecycle"):
+        for job in ci.WORKERS:
             for result in ("skipped", "failure", "cancelled", "missing"):
                 with self.subTest(job=job, result=result):
                     needs = self.needs(ci.make_plan(full=True))
@@ -692,9 +775,10 @@ class GateTests(unittest.TestCase):
             needs = self.needs(ci.classify([]))
             needs["classify"]["outputs"]["plan"] = encoded
             self.assertTrue(ci.gate_errors(needs))
-        plan = ci.make_plan(full=True)
-        plan["lifecycle"] = False
-        self.assertTrue(ci.gate_errors(self.needs(plan)))
+        for worker in ci.WORKERS:
+            plan = ci.make_plan(full=True)
+            plan[worker] = False
+            self.assertTrue(ci.gate_errors(self.needs(plan)))
 
     def test_unselected_worker_must_skip(self):
         needs = self.needs(ci.classify([]))
@@ -907,6 +991,9 @@ class DiffTests(unittest.TestCase):
             self.assertEqual(outputs[key], str(plan[key]).lower())
         needs = {
             "classify": {"result": "success", "outputs": outputs},
+            "evaluate": {"result": "skipped"},
+            "deployment": {"result": "skipped"},
+            "runtime": {"result": "skipped"},
             "grouped": {"result": "success"},
             "lifecycle": {"result": "skipped"},
         }
