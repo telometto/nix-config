@@ -4,18 +4,17 @@ on:
   pull_request_review:
     types: [ submitted ]
 
-concurrency:
-  group: copilot-auto-merge-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
-
-permissions:
-  pull-requests: write
-  contents: write
-  issues: write
+# Let newer reviews disable auto-merge while a clean review waits for validation.
+# Only queue the validation requests and the final auto-merge changes.
+permissions: {}
 
 jobs:
   gate:
-    name: gate
+    permissions:
+      pull-requests: read
+    outputs:
+      clean: ${{ steps.count.outputs.clean }}
+      count: ${{ steps.count.outputs.count }}
     runs-on: ubuntu-latest
     if: |
       github.event.review.user.login == 'copilot-pull-request-reviewer[bot]' &&
@@ -33,7 +32,10 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           REVIEW_ID: ${{ github.event.review.id }}
         run: |
-          n=$(gh api --paginate --slurp "repos/${REPO}/pulls/${PR}/reviews/${REVIEW_ID}/comments?per_page=100" --jq 'map(length) | add // 0')
+          set -euo pipefail
+          n=$(gh api --paginate --slurp "repos/${REPO}/pulls/${PR}/reviews/${REVIEW_ID}/comments?per_page=100" |
+            jq -e 'if type != "array" or length == 0 or any(.[]; type != "array")
+              then error("Missing comments") end | map(length) | add')
           echo "count=${n}" >> "$GITHUB_OUTPUT"
           if [ "$n" -eq 0 ]; then
             echo "clean=true" >> "$GITHUB_OUTPUT"
@@ -41,43 +43,132 @@ jobs:
             echo "clean=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Enable auto-merge
-        id: enable-auto-merge
-        if: steps.count.outputs.clean == 'true'
-        continue-on-error: true
+  request-full:
+    needs: gate
+    if: needs.gate.outputs.clean == 'true'
+    concurrency:
+      group: request-full-${{ github.event.review.commit_id }}
+      queue: max
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    runs-on: ubuntu-latest
+    outputs:
+      requested-sha: ${{ steps.full-suite.outputs.requested-sha }}
+      requested-base: ${{ steps.full-suite.outputs.requested-base }}
+      requested-base-ref: ${{ steps.full-suite.outputs.requested-base-ref }}
+    steps:
+      - name: Checkout full-suite request helper
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/request-full-suite.sh
+            .github/scripts/flake_ci.py
+          sparse-checkout-cone-mode: false
+
+      - name: Require the trusted request helper after bootstrap
+        run: |
+          if [[ ! -f .github/scripts/request-full-suite.sh || ! -f .github/scripts/flake_ci.py ]]; then
+            echo "::error::Full validation automation is not installed on main yet. Check the PR gates manually."
+            exit 1
+          fi
+
+      - name: Request full validation before auto-merge
+        id: full-suite
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
-        run: gh pr merge "$PR" --auto --merge
+          EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
+          EXPECTED_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          EXPECTED_SHA: ${{ github.event.review.commit_id }}
+        run: bash .github/scripts/request-full-suite.sh "$PR"
 
-      - name: Disable auto-merge
-        id: disable-auto-merge
-        if: steps.count.outputs.clean == 'false'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR: ${{ github.event.pull_request.number }}
-        run: gh pr merge "$PR" --disable-auto
-
-      - name: Upsert status comment
+  merge:
+    concurrency:
+      group: auto-merge-${{ github.event.pull_request.number }}
+      queue: max
+    needs: [gate, request-full]
+    if: |
+      !cancelled() && needs.gate.result == 'success' &&
+      (needs.gate.outputs.clean == 'false' ||
+       (needs.gate.outputs.clean == 'true' && needs.request-full.result == 'success'))
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    env:
+      REVIEW_SHA: ${{ github.event.review.commit_id }}
+    steps:
+      - name: Apply the latest review and update status
         uses: actions/github-script@v9.0.0
         env:
-          INLINE_COUNT: ${{ steps.count.outputs.count }}
-          CLEAN: ${{ steps.count.outputs.clean }}
-          REVIEW_SHA: ${{ github.event.review.commit_id }}
-          MERGE_OUTCOME: ${{ steps.enable-auto-merge.outcome }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VALIDATED_SHA: ${{ needs.request-full.outputs.requested-sha }}
+          VALIDATED_BASE: ${{ needs.request-full.outputs.requested-base }}
+          VALIDATED_BASE_REF: ${{ needs.request-full.outputs.requested-base-ref }}
+          INLINE_COUNT: ${{ needs.gate.outputs.count }}
+          CLEAN: ${{ needs.gate.outputs.clean }}
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
+            const pr = { ...context.repo, pull_number: context.issue.number };
+            const review = context.payload.review;
+            const revision = process.env.REVIEW_SHA;
+            const repo = process.env.GITHUB_REPOSITORY;
+
+            async function currentPull() {
+              // GitHub lists reviews chronologically. A later submission can
+              // supersede this event even when the head hasn't changed.
+              const reviews = await github.paginate(github.rest.pulls.listReviews, {
+                ...pr, per_page: 100,
+              });
+              const latest = reviews.findLast(r =>
+                r.user?.id === review.user.id && r.commit_id === revision && r.submitted_at
+              );
+              if (latest?.id !== review.id || latest.state === 'DISMISSED') return null;
+              if (clean && !['COMMENTED', 'APPROVED'].includes(latest.state)) return null;
+
+              const { data: live } = await github.rest.pulls.get(pr);
+              if (clean && (
+                process.env.VALIDATED_SHA !== revision ||
+                !process.env.VALIDATED_BASE || !process.env.VALIDATED_BASE_REF ||
+                live.base?.sha !== process.env.VALIDATED_BASE ||
+                live.base?.ref !== process.env.VALIDATED_BASE_REF
+              )) return null;
+              return live.state === 'open' && live.draft === false &&
+                live.head.repo?.full_name === repo && live.head.sha === revision ? live : null;
+            }
+
             const count = process.env.INLINE_COUNT;
             const clean = process.env.CLEAN === 'true';
-            const sha = (process.env.REVIEW_SHA || '').slice(0, 7);
-            const mergeOutcome = process.env.MERGE_OUTCOME;
+            const sha = revision.slice(0, 7);
+            const flags = clean
+              ? ['--auto', '--merge', '--match-head-commit', revision]
+              : ['--disable-auto'];
+            const pull = await currentPull();
+            if (!pull) return;
+            // Only the incremental updater can verify the required host matrix.
+            const defer = clean && pull.head.ref === 'update_flake_lock_action';
+            const exitCode = defer ? null : await exec.exec('gh', [
+              'pr', 'merge', String(pr.pull_number), '--repo', repo, ...flags,
+            ], { ignoreReturnCode: true });
 
             let verdict;
             if (!clean) {
-              verdict = `:speech_balloon: Latest review on \`${sha}\` left **${count}** inline comment(s). Auto-merge not armed yet — push fixes and resolve threads.`;
-            } else if (mergeOutcome === 'success') {
+              if (exitCode !== 0) {
+                // A concurrent disable can make gh fail even when the PR is safe.
+                const { data: live } = await github.rest.pulls.get(pr);
+                if (live.auto_merge !== null) {
+                  throw new Error('Could not confirm auto-merge is disabled.');
+                }
+              }
+              verdict = `:speech_balloon: Latest review on \`${sha}\` left **${count}** inline comment(s). Auto-merge disabled. Push fixes and resolve threads.`;
+            } else if (defer) {
+              verdict = `Latest review on \`${sha}\` left **no inline comments**. The lockfile updater controls auto-merge after validation.`;
+            } else if (exitCode === 0) {
               verdict = `:white_check_mark: Latest review on \`${sha}\` left **no inline comments**. Auto-merge armed.`;
             } else {
               verdict = `:white_check_mark: Latest review on \`${sha}\` left **no inline comments**, but auto-merge could not be enabled — check repo settings or permissions.`;
@@ -93,6 +184,8 @@ jobs:
               per_page: 100,
             });
             const prior = existing.find(c => c.user.id === 41898282 && c.body.startsWith(header));
+
+            if (!await currentPull()) return;
 
             if (prior) {
               await github.rest.issues.updateComment({
