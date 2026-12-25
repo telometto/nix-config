@@ -7,6 +7,7 @@
   makeWrapper,
   writeText,
   allowedUsers,
+  autologinService ? "sddm-autologin",
   pcrs ? [
     4
     7
@@ -25,6 +26,7 @@ let
     }
   );
   header = writeText "kwallet-tpm-config.h" ''
+    #define AUTOLOGIN_SERVICE ${builtins.toJSON autologinService}
     #define CREDENTIAL_DIRECTORY ${builtins.toJSON credentialDirectory}
     #define CREDENTIAL_POLICY ${builtins.toJSON policy}
     #define SYSTEMD_CREDS "${systemd}/bin/systemd-creds"
