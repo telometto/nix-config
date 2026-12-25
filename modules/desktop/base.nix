@@ -8,6 +8,7 @@ let
       xserver.enable = lib.mkForce false;
       displayManager = {
         gdm.enable = lib.mkForce false;
+        plasma-login-manager.enable = lib.mkForce false;
         sddm.enable = lib.mkForce false;
       };
     };
