@@ -100,6 +100,19 @@ ______________________________________________________________________
 
 ______________________________________________________________________
 
+### KDE login
+
+The KDE flavor uses Plasma Login Manager on Wayland. NixOS supplies the
+Plasma session and honors `services.displayManager.autoLogin` per host.
+On first setup, KWin starts with Num Lock enabled at the greeter. Existing
+greeter keyboard settings take precedence.
+
+To return to SDDM, set `services.displayManager.sddm.enable = true;` on the
+host. This disables the Plasma Login default and enables the Pixel Sakura
+theme, its Qt dependencies and fonts. To use SDDM without the theme, set
+`sys.desktop.sddmTheme.enable = false;` as well. Both managers support
+[TPM-backed KWallet unlocking](../docs/kwallet-tpm.md).
+
 ### Libvirt GUI snapshots
 
 `sys.virtualisation.libvirtd.enable` provides preferred QCOW2 UEFI firmware
