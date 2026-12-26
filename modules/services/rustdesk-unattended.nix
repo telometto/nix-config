@@ -33,6 +33,8 @@ in
       ];
       path = with pkgs; [ gawk ];
       environment = {
+        # The service forwards its DRM opt-in to a fresh Wayland greeter.
+        RUSTDESK_DRM_CAPTURE = "Y";
         PULSE_LATENCY_MSEC = "60";
         PIPEWIRE_LATENCY = "1024/48000";
       };
