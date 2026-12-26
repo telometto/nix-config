@@ -284,6 +284,9 @@ class EnrollmentTests(unittest.TestCase):
 
 
 class PamTests(unittest.TestCase):
+    service = "plasmalogin-autologin"
+    other_service = "sddm-autologin"
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(prefix="kwallet-pam-test-")
@@ -327,6 +330,7 @@ class PamTests(unittest.TestCase):
         cls.driver = cls.base / "pam-driver"
         header = cls.base / "config.h"
         header.write_text(
+            f"#define AUTOLOGIN_SERVICE {json.dumps(cls.service)}\n"
             "#define CREDENTIAL_OWNER_UID geteuid()\n"
             f"#define CREDENTIAL_DIRECTORY {json.dumps(str(cls.directory))}\n"
             f"#define SYSTEMD_CREDS {json.dumps(str(cls.helper))}\n"
@@ -444,11 +448,12 @@ class PamTests(unittest.TestCase):
         mode=None,
         *,
         user="fixture",
-        service="sddm-autologin",
+        service=None,
         denied=False,
         seed=False,
         bridge=None,
     ):
+        service = service or self.service
         if mode:
             self.credential.write_text(mode)
             self.credential.chmod(0o600)
@@ -545,7 +550,12 @@ class PamTests(unittest.TestCase):
         self.assertEqual(marker.read_text(), "killed")
 
     def test_unauthorized_user_or_service_never_decrypts(self):
-        for args in ({"user": "unlisted"}, {"service": "login"}):
+        for args in (
+            {"user": "unlisted"},
+            {"service": "login"},
+            {"service": self.service.removesuffix("-autologin")},
+            {"service": self.other_service},
+        ):
             with self.subTest(args=args):
                 output = self.attempt("success", **args)
                 self.assertIn("seen=- after=clear", output)
@@ -572,6 +582,11 @@ class PamTests(unittest.TestCase):
         self.credential.symlink_to(target)
         self.assertIn("seen=- after=clear", self.attempt())
         self.assertFalse((self.base / "call").exists())
+
+
+class SddmPamTests(PamTests):
+    service = "sddm-autologin"
+    other_service = "plasmalogin-autologin"
 
 
 if __name__ == "__main__":
