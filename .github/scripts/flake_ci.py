@@ -59,6 +59,7 @@ CHECKS = {
     "ollama-startup",
     "package-scopes",
     "rustdesk-config",
+    "rustdesk-greeter",
     "seerr",
     "service-families",
     "unpackerr",
@@ -128,6 +129,7 @@ DEPENDENCIES = {
     "packages/kwallet-tpm/default.nix": {"kwallet-tpm"},
     "packages/kwallet-tpm/pam_kwallet_tpm.c": {"kwallet-tpm"},
     "packages/kwallet-tpm/enroll.py": {"kwallet-tpm"},
+    "tests/rustdesk-greeter-env.patch": {"rustdesk-config"},
     "tests/kwallet_tpm_test.py": {"kwallet-tpm"},
     "tests/kwallet_tpm_pam_fixture.c": {"kwallet-tpm"},
     "modules/services/scripts/cloudflare_metrics.py": {"cloudflare-metrics"},
@@ -183,8 +185,12 @@ DEPENDENCIES = {
 }
 # A check definition is consumed only by that check. CrowdSec definitions and
 # Python fixtures select both contracts plus all three external runtime fixtures.
-# deploy-rs generates its definitions from the pinned input, not tests/*.nix.
-for check in CHECKS - {"formatting", "cloudflare-metrics"} - GENERATED_DEPLOY_CHECKS:
+# The deploy-rs and RustDesk greeter checks come from pinned inputs.
+for check in (
+    CHECKS
+    - {"formatting", "cloudflare-metrics", "rustdesk-greeter"}
+    - GENERATED_DEPLOY_CHECKS
+):
     DEPENDENCIES[f"tests/{check}.nix"] = CROWDSEC if check in CROWDSEC else {check}
 for fixture in (
     "http",
