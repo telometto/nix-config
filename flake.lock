@@ -944,11 +944,11 @@
     },
     "nixpkgs-rustdesk": {
       "locked": {
-        "lastModified": 1798233658,
-        "narHash": "sha256-mImgb5AefPEpNZ16CSZh5wYpxPlCKSmqtoWjPZLIgfQ=",
+        "lastModified": 1798276059,
+        "narHash": "sha256-5O+kbW+yY2P6c5uuCV3tFN7btWLdecP6QRgczfDmsXk=",
         "owner": "telometto",
         "repo": "nixpkgs",
-        "rev": "7b7fc67422cbe602bc3dc1ee811d4c71149a245c",
+        "rev": "68385355d55c07977e81400c9d237bd949313cdf",
         "type": "github"
       },
       "original": {
