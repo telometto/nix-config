@@ -5,6 +5,6 @@ in
 {
   sys.services.rustdeskUnattended = {
     enable = true;
-    package = rustdeskPkgs.rustdesk-flutter-unattended-wayland;
+    package = rustdeskPkgs.rustdesk-flutter;
   };
 }

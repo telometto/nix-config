@@ -2,7 +2,7 @@
   description = "NixOS configuration with auto-imported modules";
 
   inputs = {
-    # RustDesk nightly until the package is merged into nixpkgs.
+    # Keep the fork until our primary channel includes the DRM build and Plasma Login fix.
     nixpkgs-rustdesk.url = "github:telometto/nixpkgs/add-rustdesk-nightly";
 
     # Primary channel - most packages come from here
@@ -121,6 +121,7 @@
       system = "x86_64-linux";
       inherit (nixpkgs) lib;
       pkgs = nixpkgs.legacyPackages.${system};
+      rustdeskPkgs = inputs.nixpkgs-rustdesk.legacyPackages.${system};
       hmStable = inputs.hm-stable;
       sopsModule = inputs.sops-nix.nixosModules.sops;
       deployLib = inputs.deploy-rs.lib.${system};
@@ -367,10 +368,8 @@
 
         kwallet-tpm = import ./tests/kwallet-tpm.nix { inherit pkgs; };
 
-        rustdesk-config = import ./tests/rustdesk-config.nix {
-          inherit pkgs;
-          rustdeskPkgs = inputs.nixpkgs-rustdesk.legacyPackages.${system};
-        };
+        rustdesk-config = import ./tests/rustdesk-config.nix { inherit pkgs rustdeskPkgs; };
+        rustdesk-greeter = rustdeskPkgs.rustdesk-flutter.tests.greeter;
 
         sandfly-target = import ./tests/sandfly-target.nix {
           inherit

@@ -1,8 +1,20 @@
-# RustDesk on Kaizer
+# RustDesk on Kaizer and Snowfall
 
-Kaizer uses the pinned RustDesk unattended Wayland package and Blizzard's
-RustDesk backend over Tailscale. Snowfall uses the same upstream package
-without Kaizer's managed backend layer.
+Kaizer and Snowfall use `rustdesk-flutter` from the pinned `nixpkgs-rustdesk`
+input. [The packaging notes](rustdesk-upstream-wayland.md) explain when to
+retire this input. Only Kaizer adds managed settings for Blizzard over
+Tailscale.
+
+The unattended service sets `RUSTDESK_DRM_CAPTURE=Y` on both hosts. RustDesk
+explicitly passes it to a Wayland greeter even without a saved preference.
+A desktop server started by the service can also inherit it through
+`sudo -E`. In that case capture stays enabled even if the desktop preference
+is off. If the launcher filters the variable, the desktop server uses its
+saved preference. Independently launched GUIs do not inherit the unit's
+environment and use their own environment and preferences.
+
+To return control to saved preferences, remove the service setting and
+restart the service. Display wake defaults to on.
 
 ## Direct-IP desktop access
 
@@ -91,18 +103,35 @@ For a server-key rotation:
    changes. Do not assume dual-key acceptance; a mismatch interrupts access.
 1. Confirm Blizzard is using the replacement keypair, activate the matching
    Kaizer generation, and verify its SOPS-triggered service restart. Restart
-   desktop GUIs, then perform both acceptance checks below.
+   desktop GUIs, then run the acceptance checks below.
 1. Retire the previous server keypair only after those checks pass. If they
    fail, restore the old server keypair and matching client input together.
 
 ## Acceptance checks
 
-Run after initial provisioning, a package change, a restart or key rotation:
+### Both hosts
 
-- Check `systemctl status rustdesk.service` and
-  `journalctl -u rustdesk.service -b` for credential, provisioning and
-  process-start errors. Check owner/mode with
-  `stat -c '%U %a' /run/rustdesk/server-options`; expect `root 644`.
+Keep independent SSH or console access throughout. After a package change
+or deployment, check `systemctl status rustdesk.service` and
+`journalctl -u rustdesk.service -b` for startup errors. Test each transition
+in order on each host. Restarting first can hide a failed logout transition.
+On Kaizer, use Blizzard to cover the backend checks below in the same run.
+
+1. Log out of the desktop. **Before restarting the service**, connect to
+   the greeter and verify video, keyboard and pointer input.
+1. While still at the greeter, restart `rustdesk.service` over SSH or from
+   the console. Reconnect and verify video, keyboard and pointer input.
+1. Log in and verify video, keyboard and pointer input on the desktop.
+
+### Kaizer only
+
+After provisioning, a package change, a restart or key rotation, check the
+service journal for credential and provisioning errors. Verify that
+`stat -c '%U %a' /run/rustdesk/server-options` reports `root 644`.
+
+Use Blizzard for the connection checks below. If you already used Blizzard
+for all three transitions above, you can skip the second logout and restart.
+
 - In a desktop session, confirm ID Server and Relay Server select Blizzard
   and the Key matches its active public key. Establish a real connection
   through that backend and verify video, keyboard and pointer input.
@@ -114,11 +143,16 @@ Run after initial provisioning, a package change, a restart or key rotation:
   without depending on root-to-greeter identity synchronization. Preserve
   existing identities on a deployed machine.
 
+### Automated coverage
+
 The synthetic flake check `rustdesk-config` covers writer failures, an empty
 root/greeter options map, stale desktop saves, runtime key replacement,
 unrelated options, disabled-service evaluation and absent Home Manager.
-It compiles the pinned configuration getters, not the full Flutter client;
-real backend registration and access require the checks above.
+It checks the service setting on both hosts, verifies Kaizer's full patch
+list and tests its getters and greeter launch code. The fixture models both
+filtered and preserved service environments without running `sudo`.
+`rustdesk-greeter` runs the original tests on Snowfall's unmodified package.
+Real backend registration, video and input require the checks above.
 
 ## Capture prior settings and roll back
 
