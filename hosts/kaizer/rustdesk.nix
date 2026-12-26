@@ -16,7 +16,7 @@ in
 {
   sys.services.rustdeskUnattended = {
     enable = true;
-    package = rustdeskPkgs.rustdesk-flutter-unattended-wayland.overrideAttrs (previous: {
+    package = rustdeskPkgs.rustdesk-flutter.overrideAttrs (previous: {
       patches = (previous.patches or [ ]) ++ [ ./rustdesk-managed-settings.patch ];
     });
   };
