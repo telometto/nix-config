@@ -314,7 +314,7 @@ static int eligible(pam_handle_t *pamh, const char **username) {
     const char *service = NULL;
     if (geteuid() != CREDENTIAL_OWNER_UID ||
         pam_get_item(pamh, PAM_SERVICE, (const void **)&service) != PAM_SUCCESS ||
-        !service || strcmp(service, "sddm-autologin") != 0 ||
+        !service || strcmp(service, AUTOLOGIN_SERVICE) != 0 ||
         pam_get_item(pamh, PAM_USER, (const void **)username) != PAM_SUCCESS ||
         !*username)
         return 0;
