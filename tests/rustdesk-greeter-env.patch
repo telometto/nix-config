@@ -1,0 +1,32 @@
+--- a/greeter_test.py
++++ b/greeter_test.py
+@@ -75,6 +75,9 @@
+     let child = try_start_server_(Some(&desktop)).unwrap().unwrap();
+     assert_eq!(desktop.is_login_wayland(), login, "service classification: {args:?}");
+-    // A fresh account has no synced option. Only the forwarded setting can enable DRM.
++    // A fresh account has no synced option. Model both sudo launch paths.
+     env::remove_var("SERVICE_DRM");
++    if args.get(5).map(String::as_str) != Some("preserve") {
++        env::remove_var("RUSTDESK_DRM_CAPTURE");
++    }
+     for (key, value) in child { env::set_var(key, value); }
+     assert_eq!(drm_capture_enabled(), capture, "fresh server: {args:?}");
+@@ -137,2 +140,18 @@
+             check=True,
+         )
++
++    # The service sets only the environment variable, with no saved preference.
++    # Greeters get an explicit assignment. Desktops depend on inheritance.
++    for account, launch, login, capture in [
++        ("plasmalogin", "filter", "true", "true"),
++        ("sddm", "filter", "true", "true"),
++        ("desktop", "filter", "false", "false"),
++        ("plasmalogin", "preserve", "true", "true"),
++        ("sddm", "preserve", "true", "true"),
++        ("desktop", "preserve", "false", "true"),
++    ]:
++        subprocess.run(
++            [executable, account, "wayland", login, capture, launch],
++            env={"RUSTDESK_DRM_CAPTURE": "Y"},
++            check=True,
++        )
