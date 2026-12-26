@@ -21,7 +21,7 @@ in
     });
   };
 
-  # All client processes read the same runtime layer, including a fresh SDDM
+  # All client processes read the same runtime layer, including a fresh login
   # greeter and independently launched GUIs. Never rewrite their profile files.
   systemd.services.rustdesk = lib.mkIf config.sys.services.rustdeskUnattended.enable {
     serviceConfig = {

@@ -153,7 +153,7 @@ The server's private key never belongs in this client input.
 
 The helper publishes the hostname and public key to a root-owned, mode `0644`
 file under `/run/rustdesk`. All RustDesk contexts read this shared layer,
-including SDDM; the helper does not open user profiles. See the
+including the login greeter. The helper does not open user profiles. See the
 [RustDesk runbook](rustdesk.md) for restart, key rotation, rollback and runtime
 acceptance checks.
 
