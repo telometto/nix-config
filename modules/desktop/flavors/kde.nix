@@ -5,46 +5,37 @@
   ...
 }:
 let
-  flavor = config.sys.desktop.flavor or "none";
-  is = v: flavor == v;
-  SDDM_THEME = "pixel_sakura";
-  SDDM_ASTRONAUT = pkgs.sddm-astronaut.override {
-    embeddedTheme = SDDM_THEME;
-  };
+  inherit (config.services) displayManager;
+  greeterConfig = "${config.users.users.plasmalogin.home}/.config";
+  inputDefaults = pkgs.writeText "kcminputrc" ''
+    [Keyboard]
+    NumLock=0
+  '';
   signonRuntime = pkgs.callPackage ../../../packages/kde-signon { };
 in
 {
-  config = lib.mkIf (is "kde") {
+  config = lib.mkIf (config.sys.desktop.flavor == "kde") {
+    assertions = [
+      {
+        assertion = !(displayManager.plasma-login-manager.enable && displayManager.sddm.enable);
+        message = "Select only one of Plasma Login Manager and SDDM.";
+      }
+    ];
+
+    # KWin reads Num Lock from the greeter account. Seed only missing settings
+    # so Plasma's login screen settings can still sync a custom kcminputrc.
+    systemd.tmpfiles.rules = lib.mkIf displayManager.plasma-login-manager.enable [
+      "d ${greeterConfig} 0755 plasmalogin plasmalogin - -"
+      "C ${greeterConfig}/kcminputrc 0644 plasmalogin plasmalogin - ${inputDefaults}"
+    ];
+
     services = {
       xserver.enable = lib.mkDefault false;
       desktopManager.plasma6.enable = lib.mkDefault true;
 
-      displayManager.sddm = {
-        enable = lib.mkDefault true;
-
-        wayland = {
-          enable = lib.mkDefault true;
-          compositor = lib.mkDefault "kwin";
-        };
-        autoNumlock = lib.mkDefault true;
-        /**
-          Available themes:
-          astronaut
-          black_hole
-          cyberpunk
-          hyprland_kath
-          jake_the_dog
-          japanese_aesthetic
-          pixel_sakura
-          post-apocalyptic_hacker
-          purple_leaves
-        */
-        theme = "sddm-astronaut-theme";
-        extraPackages = with pkgs.kdePackages; [
-          qtsvg
-          qtmultimedia
-          qtvirtualkeyboard
-        ];
+      displayManager = {
+        plasma-login-manager.enable = lib.mkDefault (!displayManager.sddm.enable);
+        sddm.autoNumlock = lib.mkDefault true;
       };
     };
 
@@ -62,7 +53,6 @@ in
         ++ [
           # Prefer the wrapped D-Bus runtime over an unwrapped signond package.
           (lib.hiPrio signonRuntime)
-          SDDM_ASTRONAUT
         ];
 
       plasma6.excludePackages = with pkgs.kdePackages; [
@@ -71,14 +61,6 @@ in
         khelpcenter
       ];
     };
-
-    fonts.fontconfig.localConf = ''
-      <?xml version="1.0"?>
-      <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
-      <fontconfig>
-        <dir>/run/current-system/sw/share/sddm/themes/sddm-astronaut-theme/Fonts</dir>
-      </fontconfig>
-    '';
 
     programs = {
       kdeconnect.enable = lib.mkDefault true;
