@@ -64,32 +64,33 @@ in
       virtualisation.enable = lib.mkDefault true;
 
       ## Pull specific packages from different nixpkgs inputs
-      # overlays = {
-      #   fromInputs = {
-      #     nixpkgs = [
-      #       "pipx"
-      #       "openrazer"
-      #     ];
+      overlays = {
+        fromInputs = {
+          #   nixpkgs = [
+          #     "pipx"
+          #     "openrazer"
+          #   ];
 
-      #     nixpkgs-beta = [ ];
-      #     nixpkgs-unstable = [
-      #       "atuin"
-      #       "tailscale"
-      #       "vesktop"
-      #     ];
+          #   nixpkgs-beta = [ ];
+          nixpkgs-unstable = [
+            "mat2"
+            #     "tailscale"
+            #     "vesktop"
+          ];
 
-      #     nixpkgs-stable-small = [
-      #       "atuin"
-      #       "brave-origin"
-      #       "tailscale"
-      #     ];
+          #    nixpkgs-stable-small = [
+          #      "mat2"
+          #     "brave-origin"
+          #     "tailscale"
+          #    ];
 
-      #     nixpkgs-unstable-small = [
-      #       "atuin"
-      #       "brave-origin"
-      #       "tailscale"
-      #     ];
-      #   };
+          #   nixpkgs-unstable-small = [
+          #     "atuin"
+          #     "brave-origin"
+          #     "tailscale"
+          #   ];
+        };
+      };
 
       #   ## Add custom overlays
       #   custom = [
