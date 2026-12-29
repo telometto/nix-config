@@ -4,6 +4,6 @@
 {
   # User-specific packages for frankie on snowfall
   home.packages = with pkgs; [
-    polychromatic # Razer configuration tool
+    # polychromatic # Razer configuration tool
   ];
 }

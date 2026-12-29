@@ -15,7 +15,7 @@ in
 
   # User-specific packages for admin on snowfall
   home.packages = with pkgs; [
-    polychromatic # Razer configuration tool
+    # polychromatic # Razer configuration tool
     tuxguitar # Guitar tablature editor and player
     # pgadmin4-desktopmode # PostgreSQL administration tool; TODO: temporarily disabled due to build issues
     vorta # Borg backup GUI
@@ -39,7 +39,7 @@ in
     bubblewrap
     chatgpt
     gh-stack
-    ladybird
+    # ladybird
   ]
   /*
     ++ (with sweethome3d; [
