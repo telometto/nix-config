@@ -112,6 +112,10 @@ in
           "ladybird"
         ];
 
+        # Remove once the locked nixpkgs includes the JPEG XL orientation fix
+        # from https://github.com/NixOS/nixpkgs/pull/605339 and mat2 builds.
+        nixpkgs-unstable-small = [ "mat2" ];
+
         # nixpkgs-stable-small = [ "openblas" ];
       };
     };
