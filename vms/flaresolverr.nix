@@ -9,11 +9,9 @@ in
     (import ./mkMicrovmConfig.nix reg)
   ];
 
-  networking.firewall.allowedTCPPorts = [ reg.port ];
-
   sys.services.flaresolverr = {
     enable = true;
     inherit (reg) port;
-    openFirewall = false;
+    openFirewall = true;
   };
 }
