@@ -368,6 +368,8 @@
 
         kwallet-tpm = import ./tests/kwallet-tpm.nix { inherit pkgs; };
 
+        yubikey = import ./tests/yubikey.nix { inherit pkgs snowfall VARS; };
+
         rustdesk-config = import ./tests/rustdesk-config.nix { inherit pkgs rustdeskPkgs; };
         rustdesk-greeter = rustdeskPkgs.rustdesk-flutter.tests.greeter;
 

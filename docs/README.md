@@ -70,6 +70,8 @@ flowchart LR
 
 - [kwallet-tpm.md](kwallet-tpm.md) — TPM-backed KWallet automatic unlocking, local enrollment and recovery.
 
+- [how-to-yubikey.md](how-to-yubikey.md) — Enroll a YubiKey for Snowfall screen unlock and sudo, test password fallback and revoke a lost key.
+
 - [rustdesk.md](rustdesk.md) —
   Provision Kaizer's backend, rotate server keys, verify greeter access and roll back
 

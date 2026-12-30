@@ -3,44 +3,53 @@
 {
   config,
   lib,
+  osConfig,
   pkgs,
   VARS,
   ...
 }:
 let
   onlineAccounts = VARS.onlineAccounts.${config.home.username} or { };
+  yubikey = osConfig.sys.hardware.yubikey.enable;
 in
 {
   imports = [ ./zeno-desktop-ssh.nix ];
 
+  # Use pcscd for OpenPGP alongside Yubico Authenticator. SSH keeps its own agent.
+  services.gpg-agent.enableScDaemon = lib.mkIf yubikey true;
+  programs.gpg.scdaemonSettings.disable-ccid = lib.mkIf yubikey true;
+
   # User-specific packages for admin on snowfall
-  home.packages = with pkgs; [
-    # polychromatic # Razer configuration tool
-    tuxguitar # Guitar tablature editor and player
-    # pgadmin4-desktopmode # PostgreSQL administration tool; TODO: temporarily disabled due to build issues
-    vorta # Borg backup GUI
-    hugo # static website engine
-    signal-desktop
-    # logseq # Issues with Electron
-    # kdePackages.krdc
-    teams-for-linux
-    meld
-    # rustdesk-flutter
-    lmstudio
-    podman-desktop
-    zola
-    rendercv
-    uv
-    filen-desktop
-    filen-cli
-    nodejs
-    annotation-mono
-    jellyfin-desktop
-    bubblewrap
-    chatgpt
-    gh-stack
-    # ladybird
-  ]
+  home.packages =
+    with pkgs;
+    [
+      # polychromatic # Razer configuration tool
+      tuxguitar # Guitar tablature editor and player
+      # pgadmin4-desktopmode # PostgreSQL administration tool; TODO: temporarily disabled due to build issues
+      vorta # Borg backup GUI
+      hugo # static website engine
+      signal-desktop
+      # logseq # Issues with Electron
+      # kdePackages.krdc
+      teams-for-linux
+      meld
+      # rustdesk-flutter
+      lmstudio
+      podman-desktop
+      zola
+      rendercv
+      uv
+      filen-desktop
+      filen-cli
+      nodejs
+      annotation-mono
+      jellyfin-desktop
+      bubblewrap
+      chatgpt
+      gh-stack
+      # ladybird
+    ]
+    ++ lib.optional yubikey yubioath-flutter
   /*
     ++ (with sweethome3d; [
       application
