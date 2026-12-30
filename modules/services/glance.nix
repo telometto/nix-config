@@ -34,6 +34,12 @@ in
       description = "Path to a Glance environment file.";
     };
 
+    secretNames = lib.mkOption {
+      type = lib.types.listOf (lib.types.strMatching "[a-z_]+");
+      default = [ ];
+      description = "Keys under glance/ in the dedicated encrypted Glance file.";
+    };
+
     settings = lib.mkOption {
       type = lib.types.attrs;
       default = { };
@@ -61,6 +67,10 @@ in
       name = "glance";
       inherit cfg config;
       inherit (cfg) port;
+      # Never let localhost resolution select a second, IPv6 listener.
+      extraDynamicConfig = lib.optionalAttrs (cfg.host == "127.0.0.1") {
+        services.glance.loadBalancer.servers = [ { url = "http://127.0.0.1:${toString cfg.port}"; } ];
+      };
     };
 
     networking.firewall.allowedTCPPorts = lib.mkIf cfg.openFirewall [ cfg.port ];
