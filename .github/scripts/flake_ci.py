@@ -36,6 +36,7 @@ SNOWFALL = {
     "user-accounts",
     "victoriametrics",
     "package-scopes",
+    "yubikey",
 }
 GENERATED_DEPLOY_CHECKS = {"deploy-schema", "deploy-activate"}
 DEPLOYMENT = GENERATED_DEPLOY_CHECKS | {
@@ -86,6 +87,7 @@ CHECKS = {
     "jellyfin-microvm",
     "libvirt-firmware",
     "kwallet-tpm",
+    "yubikey",
     "sandfly-target",
     "sandfly-runtime",
     "scrutiny",
