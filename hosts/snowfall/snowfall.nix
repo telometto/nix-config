@@ -50,6 +50,13 @@ in
 
     desktop.flavor = "kde";
 
+    hardware.yubikey = {
+      enable = true;
+      sudo = true;
+      kdeUnlock = true;
+      readers = [ VARS.users.zeno.user ];
+    };
+
     users = {
       zeno.enable = true;
       frankie.enable = false;
