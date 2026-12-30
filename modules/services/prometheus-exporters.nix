@@ -155,24 +155,12 @@ in
         }
       ];
 
-      systemd.services.prometheus-nvidia-gpu-exporter = {
-        description = "Prometheus NVIDIA GPU Exporter";
-        wantedBy = [ "multi-user.target" ];
-        after = [ "network.target" ];
-        serviceConfig = {
-          Type = "simple";
-          ExecStart = "${cfg.nvidia.package}/bin/nvidia_gpu_exporter --web.listen-address=:${toString cfg.nvidia.port}";
-          Restart = "on-failure";
-          RestartSec = "5s";
-          # Run as root to access nvidia-smi
-          DynamicUser = false;
-          User = "root";
-        };
-        # Ensure nvidia-smi is available in PATH
-        path = [ nvidiaPackage.bin or nvidiaPackage ];
+      services.prometheus.exporters.nvidia-gpu = {
+        enable = true;
+        inherit (cfg.nvidia) package port openFirewall;
+        # Preserve the exporter's wildcard :port listener.
+        listenAddress = "";
       };
-
-      networking.firewall.allowedTCPPorts = lib.mkIf cfg.nvidia.openFirewall [ cfg.nvidia.port ];
     })
   ];
 }
