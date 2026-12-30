@@ -214,6 +214,7 @@ class SelectionTests(unittest.TestCase):
                         "user-accounts",
                         "victoriametrics",
                         "package-scopes",
+                        "yubikey",
                         "formatting",
                     },
                 )
