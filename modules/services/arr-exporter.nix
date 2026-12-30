@@ -118,7 +118,7 @@ let
       services.prometheus.exporters."exportarr-${name}" = {
         enable = true;
 
-        inherit (scfg) port listenAddress;
+        inherit (scfg) port listenAddress openFirewall;
         url = "http://127.0.0.1:${toString scfg.arrPort}";
         apiKeyFile = keyFile;
         environment = scfg.extraEnvironment;
@@ -128,8 +128,6 @@ let
         requires = [ "${keyseedSvc}.service" ];
         after = [ "${keyseedSvc}.service" ];
       };
-
-      networking.firewall.allowedTCPPorts = lib.mkIf scfg.openFirewall [ scfg.port ];
     };
 in
 {
