@@ -52,11 +52,6 @@ in
 
   boot.kernelPackages = lib.mkForce pkgs.linuxPackages;
 
-  networking.firewall.allowedTCPPorts = [
-    reg.port
-    httpsPort
-  ];
-
   systemd = {
     network.networks."19-podman" = {
       matchConfig.Name = "veth*";
@@ -99,7 +94,7 @@ in
         networkMode = "bridge";
         timeZone = "Europe/Oslo";
         title = "Brave";
-        openFirewall = false;
+        openFirewall = true;
 
         customUserFile = config.sys.secrets.braveUser;
         passwordFile = config.sys.secrets.bravePassword;
