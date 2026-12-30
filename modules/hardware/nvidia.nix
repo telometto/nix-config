@@ -72,8 +72,6 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    boot.kernelParams = lib.mkIf cfg.fbdev [ "nvidia-drm.fbdev=1" ];
-
     hardware = {
       nvidia-container-toolkit.enable = lib.mkIf cfg.containerToolkit true;
 
@@ -84,6 +82,8 @@ in
 
       nvidia = {
         modesetting.enable = cfg.modesetting;
+        # NixOS already sets this for modesetting on drivers from 545 onward.
+        moduleParams.nvidia-drm.fbdev = lib.mkIf cfg.fbdev (lib.mkDefault 1);
 
         powerManagement = {
           inherit (cfg.powerManagement) enable finegrained;
