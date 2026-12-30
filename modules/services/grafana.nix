@@ -198,6 +198,7 @@ in
   config = lib.mkIf cfg.enable {
     services.grafana = {
       enable = true;
+      inherit (cfg) openFirewall;
       # Prometheus is a separate plugin in current Grafana releases. Supply its
       # backend declaratively because automatic plugin downloads are disabled.
       declarativePlugins = [ prometheusPlugin ] ++ cfg.plugins;
@@ -267,8 +268,6 @@ in
       name = "grafana-dashboards/${name}.json";
       value.source = path;
     }) cfg.provision.dashboards;
-
-    networking.firewall.allowedTCPPorts = lib.mkIf cfg.openFirewall [ cfg.port ];
 
     systemd.services.grafana = lib.mkIf cfg.oidc.enable {
       # Activation-script mode installs secrets before services start and has no producer unit.
