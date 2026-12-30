@@ -175,13 +175,18 @@ Set `sys.services.cross-seed.enable = true` in
 filesystem prerequisites are ready. The initial permissions-policy rollout
 requires a **Blizzard host deployment**: it installs the host directory rule
 and updates qBittorrent's VM as well as cross-seed. From Snowfall, deploy the
-current checkout, including the new host module:
+current checkout, including the new host module. Set `BLIZZARD_SSH_TARGET`
+to your SSH destination for Blizzard first. Keep `--builders ''` during the
+[first rollout](controlled-deployment.md#first-rollout-on-avalanche-and-blizzard)
+so the running daemon cannot delegate this build back to Snowfall.
 
 ```bash
 cd "$HOME/.versioncontrol/github/projects/personal/nix-config"
 NIX_SSHOPTS='-F /dev/null' nixos-rebuild switch \
   --flake "path:$PWD#blizzard" \
-  --target-host zeno@192.168.2.100 \
+  --builders '' \
+  --build-host "${BLIZZARD_SSH_TARGET:?Set the Blizzard SSH destination}" \
+  --target-host "$BLIZZARD_SSH_TARGET" \
   --ask-sudo-password
 ```
 

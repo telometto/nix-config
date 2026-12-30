@@ -126,7 +126,21 @@
       sopsModule = inputs.sops-nix.nixosModules.sops;
       deployLib = inputs.deploy-rs.lib.${system};
       deploy-rs = inputs.deploy-rs.packages.${system}.deploy-rs;
+      deployApp = pkgs.writeShellApplication {
+        name = "deploy-blizzard";
+        text = ''
+          revision=${lib.escapeShellArg (self.rev or "")}
+          if [[ -z "$revision" || $# -ne 2 || $1 != --checked-revision || $2 != "$revision" ]]; then
+            echo "Run from a clean checkout with --checked-revision <full SHA validated separately>" >&2
+            exit 2
+          fi
+          # The default preflight builds deploy-activate (and Blizzard) locally.
+          # Keep the validated commit pinned when deploy-rs re-evaluates the flake.
+          exec ${deploy-rs}/bin/deploy --skip-checks "git+file:.?rev=$revision#blizzard"
+        '';
+      };
 
+      physicalHosts = builtins.fromJSON (builtins.readFile ./lib/physical-hosts.json);
       configurations = self.nixosConfigurations;
       inherit (configurations) blizzard kaizer snowfall;
       matrix = configurations.matrix-synapse-vm;
@@ -174,8 +188,7 @@
     in
     {
       nixosConfigurations = import ./lib/host-configurations.nix {
-        physicalHosts = builtins.fromJSON (builtins.readFile ./lib/physical-hosts.json);
-        inherit mkHost microvmConfigurations;
+        inherit physicalHosts mkHost microvmConfigurations;
       };
 
       formatter.${system} = treefmtEval.config.build.wrapper;
@@ -187,7 +200,7 @@
       };
       apps.${system}.deploy = {
         type = "app";
-        program = "${deploy-rs}/bin/deploy";
+        program = lib.getExe deployApp;
       };
       packages.${system} = {
         inherit deploy-rs;
@@ -195,7 +208,21 @@
         deployment-record = pkgs.callPackage ./packages/deployment-record { };
       };
       checks.${system} = {
-        inherit (deployChecks) deploy-schema deploy-activate;
+        inherit (deployChecks) deploy-schema;
+        deploy-activate =
+          let
+            # A target can still delegate a remote build through its own daemon.
+            distributedHosts = builtins.filter (
+              name:
+              let
+                inherit (configurations.${name}.config) nix;
+              in
+              nix.distributedBuilds || nix.buildMachines != [ ] || nix.sshServe.enable
+            ) physicalHosts;
+          in
+          assert lib.assertMsg (distributedHosts == [ ])
+            "Unexpected distributed builders or Nix SSH serving on ${lib.concatStringsSep ", " distributedHosts}";
+          deployChecks.deploy-activate;
         controlled-deployment = import ./tests/controlled-deployment.nix {
           inherit pkgs;
           deployInput = inputs.deploy-rs;

@@ -162,7 +162,7 @@ home/
                       <username>-<hostname>.nix — specific user on one host
 
 hosts/
-├── snowfall/         desktop/KDE, AMD GPU, Prometheus+Grafana+Traefik+Cloudflare, distributed-builds
+├── snowfall/         desktop/KDE, AMD GPU, Prometheus+Grafana+Traefik+Cloudflare
 ├── blizzard/         server, ZFS+NFS+Samba, MicroVM host, Tailscale subnet router, CrowdSec, k3s
 ├── avalanche/        desktop/GNOME, ThinkPad P51, nixos-hardware, iwlwifi patches
 └── kaizer/           desktop/KDE, two users, NVIDIA, Java Temurin 8/17/21, per-user localization
@@ -560,7 +560,7 @@ ______________________________________________________________________
 
 | Host | Role | Desktop | Key features |
 |------|------|---------|--------------|
-| `snowfall` | desktop | KDE | AMD GPU, openrazer, distributed-builds server, Prometheus + Grafana + Traefik + Cloudflare tunnel |
+| `snowfall` | desktop | KDE | AMD GPU, openrazer, Prometheus + Grafana + Traefik + Cloudflare tunnel |
 | `blizzard` | server | none | ZFS + NFS + Samba, full monitoring stack, MicroVM host, Tailscale subnet router (192.168.2.0/24 + 10.100.0.0/24), CrowdSec |
 | `avalanche` | desktop | GNOME | ThinkPad P51, nixos-hardware, iwlwifi BT coexistence patches |
 | `kaizer` | desktop | KDE | Two users (gianluca + luke; frankie disabled), lanzaboote **disabled**, NVIDIA, Java Temurin 8/17/21, per-user localization |
