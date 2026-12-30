@@ -34,7 +34,7 @@ ______________________________________________________________________
 | [boot/](boot/) | Plymouth splash (`sys.boot.plymouth.*`), Lanzaboote / Secure Boot (`sys.boot.lanzaboote.*`) | `sys.boot.plymouth.enable`, `sys.boot.lanzaboote.enable` |
 | [core/](core/) | Cross-cutting essentials: roles, users, Home Manager integration, sops, overlays, distributed builds, nixpkgs settings, locale, packages | `sys.users.*`, `sys.home.*`, `sys.nix.*` |
 | [desktop/](desktop/) | `base.nix` declares `sys.desktop.flavor` enum; `flavors/{gnome,kde,hyprland,cosmic}.nix` implement each flavour | `sys.desktop.flavor` |
-| [hardware/](hardware/) | NVIDIA driver config (`sys.hardware.nvidia.*`) | `sys.hardware.nvidia.enable` |
+| [hardware/](hardware/) | NVIDIA drivers and [YubiKey support](../docs/how-to-yubikey.md) | `sys.hardware.nvidia.enable`, `sys.hardware.yubikey.enable` |
 | [networking/](networking/) | `base.nix`, `networkd.nix`, `networkmanager.nix` | `sys.networking.networkd.enable`, `sys.networking.networkmanager.enable` |
 | [programs/](programs/) | System-wide programs: ssh, gaming, java, gnupg, jellyfin-gpu, nix-ld, python-venv, mtr | `sys.programs.gaming.enable` |
 | [security/](security/) | Secret-path declarations, TPM-backed KWallet unlocking, OpenSSH hardening, dedicated Sandfly scan listeners/accounts, disabled execution metadata collection, and disabled host ingress guards | `sys.secrets.*`, `sys.security.kwalletTpm.*`, `sys.security.sandflyTarget.*`, `sys.security.executionAudit.*`, `sys.security.hostIngress.*` |
