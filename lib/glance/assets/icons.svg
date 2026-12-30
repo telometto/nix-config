@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <style>path {display:none} path:target {display:block}</style>
+  <path id="jellyfin" stroke="#d3869b" d="M12 3 22 20H2Z M12 11l3 5H9Z"/>
+  <path id="overseerr" stroke="#83a598" d="M2 5h20v14H2z M8 2v6m8-6v6M8 14l3 3 5-6"/>
+  <path id="immich" stroke="#fb4934" d="M3 3h18v18H3z M3 17l5-6 5 6 3-4 5 6 M15 8h1"/>
+  <path id="searx" stroke="#83a598" d="M15 15l6 6M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0"/>
+  <path id="pocket-id" stroke="#fabd2f" d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>
+  <path id="gitea" stroke="#b8bb26" d="M5 3v18m0-6q13 0 13-10M3 3h4m9 2h4M3 21h4"/>
+  <path id="sonarr" stroke="#83a598" d="M3 6h18v14H3z M7 2l5 4 5-4m-8 9h6"/>
+  <path id="radarr" stroke="#fabd2f" d="M3 5h18v14H3z M3 10h18M7 5l3 5m3-5 3 5"/>
+  <path id="bazarr" stroke="#8ec07c" d="M2 5h20v14H2z M6 12h5m4 0h3M6 15h12"/>
+  <path id="readarr" stroke="#fb4934" d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/>
+  <path id="prowlarr" stroke="#fe8019" d="M12 3v18M6 6a9 9 0 0 0 0 12M18 6a9 9 0 0 1 0 12M9 9q-3 3 0 6m6-6q3 3 0 6"/>
+  <path id="qbittorrent" stroke="#83a598" d="M12 3v13m-5-5 5 5 5-5M3 16v5h18v-5"/>
+  <path id="sabnzbd" stroke="#fabd2f" d="M3 4h18v16H3z M3 14h5l2 3h4l2-3h5M12 7v6m-3-3 3 3 3-3"/>
+</svg>
