@@ -23,7 +23,7 @@ in
       openSteamLanPorts = lib.mkOption {
         type = lib.types.bool;
         default = false;
-        description = "Whether to enable LAN ports for Steam.";
+        description = "Open the firewall for Steam Local Network Game Transfers when Steam is enabled.";
       };
     };
 
@@ -47,6 +47,7 @@ in
 
       steam = lib.mkIf cfg.steam.enable {
         enable = true;
+        localNetworkGameTransfers.openFirewall = cfg.steam.openSteamLanPorts;
         extest.enable = lib.mkDefault true;
         protontricks.enable = lib.mkDefault true;
         gamescopeSession.enable = lib.mkForce true;
@@ -69,29 +70,14 @@ in
       };
     };
 
-    networking.firewall = lib.mkMerge [
-      (lib.mkIf cfg.steam.openSteamLanPorts rec {
-        allowedTCPPorts = [ 27040 ];
-        allowedUDPPorts = allowedTCPPorts;
-
-        allowedTCPPortRanges = [
-          {
-            from = 27031;
-            to = 27036;
-          }
-        ];
-        allowedUDPPortRanges = allowedTCPPortRanges;
-      })
-
-      (lib.mkIf cfg.openWc3Ports rec {
-        allowedTCPPortRanges = [
-          {
-            from = 6112;
-            to = 6119;
-          }
-        ];
-        allowedUDPPortRanges = allowedTCPPortRanges;
-      })
-    ];
+    networking.firewall = lib.mkIf cfg.openWc3Ports rec {
+      allowedTCPPortRanges = [
+        {
+          from = 6112;
+          to = 6119;
+        }
+      ];
+      allowedUDPPortRanges = allowedTCPPortRanges;
+    };
   };
 }
