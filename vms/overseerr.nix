@@ -8,8 +8,6 @@ in
     (import ./mkMicrovmConfig.nix reg)
   ];
 
-  networking.firewall.allowedTCPPorts = [ reg.port ];
-
   microvmServices = {
     seerr.enable = true;
     # Seerr uses the existing Overseerr disk and a static service account.
@@ -21,7 +19,7 @@ in
 
   services.seerr = {
     inherit (reg) port;
-    openFirewall = false;
+    openFirewall = true;
   };
 
   services.seerr.configDir = "/var/lib/overseerr";
