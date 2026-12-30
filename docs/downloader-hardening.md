@@ -51,7 +51,7 @@ password/hash, private input or actual service config was inspected.
 | --- | --- | --- |
 | Physical-host human owner | Key-only OpenSSH, no root login/X11; wheel and normal sudo | Preserve accepted passworded human sudo and LAN/manual/console recovery. Name required agent/TCP/stream-local tunnels before changing forwarding policy; R-07 owns sources |
 | Nix daemon trust | `root` and `@wheel` are explicitly trusted | Accepted root-equivalent Nix authority stays. Native allowed-users/sandbox/build-user settings and actual effective access still need recording; absent local settings are not proof of disabled sandboxing |
-| Blizzard → Snowfall builder | Existing ordinary-user builder and key pathname | Separate noninteractive build authority from routine human sudo. Key ownership/restrictions and whether to pause/change the builder require a decision; no key was opened or authority changed |
+| Blizzard → Snowfall builder | Removed from the host declarations, including Snowfall's Nix SSH build service | Verify rollout on both hosts and check for any remaining builder key authorization before declaring access retired. Source removal alone cannot confirm live revocation |
 | Guest administrator | Public library supplies admin, public-key login and wheel; passworded-sudo defaults | A policy value does not prove a usable password/recovery mechanism. Verify the intended normal private provisioning path without publishing credentials |
 | Firefly/importer guests | Explicit passwordless-wheel overrides | Existing exceptions remain; owner, necessity and recovery mechanism need acceptance before any tightening |
 | Sandfly account | Dedicated source-restricted listener and unrestricted passwordless sudo | Existing reviewed root-equivalent scanning exception stays. Tailnet policy readiness flag does not prove live ACL correctness |
@@ -61,13 +61,13 @@ password/hash, private input or actual service config was inspected.
 
 Owners are [SSH hardening](../modules/security/ssh-hardening.nix),
 [Nix policy](../modules/core/nix.nix), [host security](../modules/core/security.nix),
-[Blizzard builder](../hosts/blizzard/blizzard.nix),
+[Blizzard](../hosts/blizzard/blizzard.nix) and [Snowfall](../hosts/snowfall/snowfall.nix),
 [guest baseline](../vms/base.nix), [library adapter](../vms/mkMicrovmConfig.nix),
 [Firefly](../vms/firefly.nix), [importer](../vms/firefly-importer.nix) and
 [Sandfly](../modules/security/sandfly-target.nix). Reconciliation of
 [draft #7228](https://github.com/telometto/nix-config/pull/7228) retains the current
-adapter and accepted authority. Its proposed builder pause is not silently
-adopted, and its early auto-upgrade disablement remains behind R-12 cutover.
+adapter and accepted authority. The host changes remove the builder declaration
+independently of that draft. Auto-upgrade disablement remains behind R-12 cutover.
 
 ## Validation and remaining acceptance
 
@@ -102,7 +102,7 @@ Collect denied-operation and loss evidence through R-02 and apply R-07's access
 contract. R-12's source/health/rollback/console acceptance precedes deployment.
 
 Questions for `codex/r13-downloader-service-hardening`: any additional real
-write/helper/device/privilege needs, required operator SSH tunnels, builder key
-authority/pause policy, and the owner/recovery mechanism for existing guest
+write/helper/device/privilege needs, required operator SSH tunnels, confirmation
+of builder access retirement, and the owner/recovery mechanism for existing guest
 sudo exceptions. These remain soft policy gates; no access policy was changed
 to guess the answer.
