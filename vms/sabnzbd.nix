@@ -26,13 +26,11 @@ in
 
   nixpkgs.config.allowUnfree = true;
 
-  networking.firewall.allowedTCPPorts = [ reg.port ];
-
   sys.services.sabnzbd = {
     enable = true;
     inherit (reg) port;
     dataDir = "/var/lib/sabnzbd";
     sandbox.extraReadWritePaths = [ mediaStorage.guestPath ];
-    openFirewall = false;
+    openFirewall = true;
   };
 }
