@@ -20,7 +20,7 @@ assert
     "-o"
     "ForwardAgent=no"
   ];
-  remoteBuild = false;
+  remoteBuild = true;
   autoRollback = true;
   magicRollback = true;
   activationTimeout = 600;
