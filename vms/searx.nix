@@ -22,7 +22,7 @@ in
     ))
   ];
 
-  networking.firewall.allowedTCPPorts = [ reg.port ];
+  services.searx.openFirewall = true;
 
   systemd = {
     tmpfiles.rules = [
