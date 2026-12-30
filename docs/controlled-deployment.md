@@ -17,8 +17,47 @@ public Tailnet IPv4 constant and existing owner-role username reference. It
 creates no duplicate host, account, key, sudo rule or Nix trust policy. SSH uses
 the ordinary user; the system profile activates as root through interactive
 passworded sudo. Strict host-key checking and no agent forwarding are explicit.
-The controller builds the configuration; existing Nix distributed-build
-configuration is independent of deployment control.
+With `remoteBuild = true`, deploy-rs asks Blizzard to build the configuration
+it will activate. Until the new generation is active, Blizzard's running Nix
+daemon can still delegate builds to Snowfall.
+
+### First rollout on Avalanche and Blizzard
+
+On Blizzard, check `systemctl status nixos-upgrade.service` and
+`systemctl list-timers --all nixos-upgrade.timer` before starting. Wait for
+any running upgrade to finish. Once the service is idle, run `shutdown --show`
+on Blizzard. If a reboot is pending, wait for Blizzard to come back online
+and repeat all three checks before starting the rebuild.
+
+Allow enough time to build and reboot before the next monthly upgrade.
+That upgrade can still delegate to Snowfall and replace the generation
+selected for the next boot.
+
+Pass `--builders ''` to `nixos-rebuild` on both hosts until the generation
+that removes Snowfall is active. For remote rebuilds, set `--build-host` and
+`--target-host` to the same destination. With the updated Zsh alias, set
+`MACH` to the flake host name and `TARGET` to its SSH destination in the
+same shell before running the alias. For example, from the repository root
+with `BLIZZARD_SSH_TARGET` set to Blizzard's SSH destination, run
+
+```zsh
+MACH=blizzard &&
+TARGET="${BLIZZARD_SSH_TARGET:?Set the Blizzard SSH destination}" &&
+targetNrb --builders ''
+```
+
+A `boot` rebuild only selects the next generation. Repeat the override on
+every build before reboot. Immediately before rebooting, run
+`readlink -f /nix/var/nix/profiles/system` on the target and compare it with
+the intended system store path from the build. If they differ, stop and
+resolve the mismatch before rebooting.
+
+Before using the controlled deployment app, verify that Blizzard is running
+the generation with no distributed builders and that its daemon has no
+configured build machines. The app rejects extra arguments, so use the
+manual rebuild path above for this transition.
+
+### Activation and rollback
 
 The pinned [CLI implementation](https://github.com/serokell/deploy-rs/blob/34e1c5895f8bfd00e2dfb12548c0041407dce717/src/cli.rs)
 adds password-input/prompt flags to its **default** sudo command for
@@ -35,12 +74,28 @@ limits, not measured Blizzard limits. SSH confirmation does not prove applicatio
 health, data compatibility, reboot or console recovery. Future acceptance must
 record effective settings because CLI overrides can weaken the declaration.
 
-`packages.x86_64-linux.deploy-rs` and `apps.x86_64-linux.deploy` expose the pin.
-Building/evaluating them does not deploy. Do not invoke the deploy app against
-Blizzard before the gates below and separate deployment authorization. Snowfall
-ownership is a workflow policy; the output alone cannot prevent another machine
-with equivalent authority from attempting deployment. R-07 supplies the access
-contract; accepted LAN/manual and console recovery must remain available.
+`packages.x86_64-linux.deploy-rs` exposes the unmodified pinned tool. Its
+[default preflight](https://github.com/serokell/deploy-rs/blob/34e1c5895f8bfd00e2dfb12548c0041407dce717/src/cli.rs#L1087-L1099)
+runs `nix flake check` on the controller. Even with remote builds enabled,
+`deploy-activate` can therefore build Blizzard's entire system on Snowfall.
+
+Use `apps.x86_64-linux.deploy` for controlled deployment. **Do not run this
+app before the gates below and separate deployment authorization.** First verify
+and retain evidence of a successful full flake check for the exact commit on a
+separate private-input-capable runner, including `deploy-schema` and
+`deploy-activate`. A selective run alone is insufficient. From the clean
+repository root, supply the full commit SHA from that evidence as `checked_rev`:
+
+```bash
+nix run .#deploy -- --checked-revision "$checked_rev"
+```
+
+The app compares the supplied SHA with `self.rev` and passes a revision-pinned
+local Git flake for Blizzard to deploy-rs with `--skip-checks`. It rejects a
+missing or mismatched revision and extra arguments. The operator verifies the
+evidence and authorization. The app does not query CI or enforce controller
+identity. R-07 supplies the access contract. Keep LAN/manual and console
+recovery available.
 
 Clean flakes supply `system.configurationRevision=self.rev`; dirty checkouts
 do not invent a clean revision. Record actual current and booted closures
@@ -110,17 +165,25 @@ automated by this preparation.
 
 ## Validation boundary
 
-CI now discovers every deployment node/profile and evaluates its activation
-derivation. The pinned `deploy-schema` and `deploy-activate` checks are added
-alongside existing checks. They validate schema and activation entry points;
-they do not execute activation. Building Blizzard's activation package can build
-its full system closure and requires private-input-capable CI.
+CI discovers every deployment node/profile and evaluates its activation
+derivation. The `deploy-schema` and `deploy-activate` checks validate the schema
+and activation entry points without executing activation. `deploy-activate`
+also checks that every physical host has an empty build machine list,
+distributed builds disabled and Nix SSH serving disabled. Building Blizzard's
+activation package can build its full system closure and requires
+private-input-capable CI.
 
 The public `controlled-deployment` check packages the real pinned activator
 around an inert payload. It checks the actual deploy schema/entry points,
 normal-user/interactive-sudo policy, timeouts, host-key/agent settings, exact
 configuration reference, clean/dirty revision behavior and the root-only
-runtime-directory rule. A waiter-only fixture plants forged readiness and
+runtime-directory rule. It also exercises the exported `deploy-activate` check
+with synthetic configurations for every physical host. After confirming the
+local-build baseline passes, it enables distributed builds, adds a build
+machine and enables Nix SSH serving in separate cases for each host. Each
+change must fail the check. A stub records the exported app's arguments and checks
+that only a matching clean revision reaches deploy-rs with the pinned target
+and local preflight disabled. A waiter-only fixture plants forged readiness and
 cancellation markers in synthetic shared temporary storage and verifies that
 the private waiter ignores them while accepting markers in its own directory.
 It runs no activation and does not impersonate a target user. Five synthetic
@@ -129,10 +192,9 @@ publication, no overwrite, CLI boundaries and packaged CLI operation. The real
 CI evaluator has synthetic success/failure fixtures. The deployer package's
 27 upstream unit tests also pass. None proves target sudo, health or rollback.
 
-No local root-flake evaluation or private input access was performed. Current
-CI is the source of truth for full host evaluation. The synthetic activation
-payload is built and inspected only; no disposable SSH deployment or actual
-activation was run.
+The public fixture runs without private inputs. Current CI is the source of
+truth for full host evaluation. The fixture builds and inspects the synthetic
+payload without an SSH deployment or activation.
 
 ## Decisions and acceptance before cutover
 
