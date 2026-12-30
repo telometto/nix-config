@@ -1,6 +1,12 @@
 { lib, ... }:
 {
   options.sys.secrets = {
+    glanceFiles = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      description = "Glance key names mapped to root-readable runtime paths.";
+    };
+
     rustdeskServerPublicKeyFile = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
