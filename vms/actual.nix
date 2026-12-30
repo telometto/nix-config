@@ -11,9 +11,11 @@ in
   microvmServices.actual.enable = true;
   microvmServices.volumes.actual.image = "actual-state.img";
 
-  networking.firewall.allowedTCPPorts = [ reg.port ];
-  services.actual.settings = {
-    inherit (reg) port;
-    dataDir = "/var/lib/actual";
+  services.actual = {
+    openFirewall = true;
+    settings = {
+      inherit (reg) port;
+      dataDir = "/var/lib/actual";
+    };
   };
 }
