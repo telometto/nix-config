@@ -46,6 +46,7 @@ in
   config = lib.mkIf cfg.enable {
     services.glance = {
       enable = true;
+      inherit (cfg) openFirewall;
       environmentFile = lib.mkIf (cfg.environmentFile != null) cfg.environmentFile;
       settings = lib.recursiveUpdate {
         server = {
@@ -62,8 +63,6 @@ in
       inherit cfg config;
       inherit (cfg) port;
     };
-
-    networking.firewall.allowedTCPPorts = lib.mkIf cfg.openFirewall [ cfg.port ];
 
     assertions = [
       {
