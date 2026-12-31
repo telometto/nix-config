@@ -835,11 +835,11 @@
     },
     "nix-secrets": {
       "locked": {
-        "lastModified": 1796921030,
-        "narHash": "sha256-AUKM/ZL//cPYiKx6V4/EnbdzChoCco1EU46v/HHiG5g=",
+        "lastModified": 1798709753,
+        "narHash": "sha256-iERE0oGBEOfAzQBsKGjyDLMaK4e7pc93XAqSCfoiwSk=",
         "ref": "refs/heads/master",
-        "rev": "e59d9f521b9546a2f59593b9fb810c3044269520",
-        "revCount": 153,
+        "rev": "1536dfb57b259046abdb1d7865743b5fe8786e6a",
+        "revCount": 156,
         "type": "git",
         "url": "ssh://git@github.com/telometto/nix-secrets.git"
       },
@@ -928,11 +928,11 @@
     },
     "nixpkgs-master": {
       "locked": {
-        "lastModified": 1798707136,
-        "narHash": "sha256-tLcOJ0mEuoYHPl3cR7ImUtQHwqDoOhtw4MJHInhH1mg=",
+        "lastModified": 1798717902,
+        "narHash": "sha256-g1pNHr3JVmty3X6jAVqhQT7AehRSMe70GVREP4e2Cho=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "fd0e8a74fb582cbd0eb49a9d71ecaf30e8ba13b5",
+        "rev": "f757402e8e788b1244ece4473d52876e97bb2e1f",
         "type": "github"
       },
       "original": {
@@ -1059,11 +1059,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798704753,
-        "narHash": "sha256-fD+gz8Gb9XqHdH2xZUfX5Yuf9t7kDSwDW+nzgsf+C5Y=",
+        "lastModified": 1798717969,
+        "narHash": "sha256-rcYdNJWanaWLWiuYFSq4x2F/ofQmBeEB0cQsqvJWm0c=",
         "owner": "nix-community",
         "repo": "NUR",
-        "rev": "67d1a4de84bec7ceb3fd8c005ee51fc15d13efb7",
+        "rev": "39a3d7bdbca5f8413c538035cf640de38b0890b2",
         "type": "github"
       },
       "original": {
