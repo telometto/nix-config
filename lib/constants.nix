@@ -15,6 +15,7 @@
   # namespaces so service ownership is explicit at call sites.
   ports = {
     host = {
+      glance = 604;
       sandflySsh = 2222;
       scrutiny = 11001;
       ombi = 11003;
@@ -35,7 +36,6 @@
       seaweedfsFiler = 11020;
       seaweedfsS3 = 11021;
       seaweedfsMetrics = 11022;
-      glance = 11064;
       jellyfin = 11072;
     };
 
