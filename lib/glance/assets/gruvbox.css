@@ -1,0 +1,33 @@
+/* Gruvbox Dark Medium. Use Glance's own typography and mobile layout. */
+:root {
+  --color-background: #282828;
+  --color-widget-background: #3c3836;
+  --color-widget-background-hsl-values: 20, 5%, 22%;
+  --color-widget-background-highlight: #504945;
+  --color-widget-content-border: #504945;
+  --color-separator: #504945;
+  --color-popover-background: #32302f;
+  --color-popover-border: #665c54;
+  --color-text-highlight: #fbf1c7;
+  --color-text-paragraph: #ebdbb2;
+  --color-text-base: #ebdbb2;
+  --color-text-base-muted: #d5c4a1;
+  --color-text-subdue: #bdae93;
+  --color-primary: #fabd2f;
+  --color-positive: #b8bb26;
+  --color-negative: #fb4934;
+  --border-radius: 8px;
+}
+
+.widget-content a:hover, .bookmarks-link, .readings dd { color: #83a598; }
+.warning { color: #fe8019; }
+.readings {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.6rem 1rem;
+}
+.readings dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

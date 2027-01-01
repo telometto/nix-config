@@ -434,6 +434,8 @@
           inherit pkgs;
         };
 
+        glance = import ./tests/glance.nix { inherit pkgs; };
+
         unpackerr = import ./tests/unpackerr.nix { inherit pkgs; };
 
         service-families = import ./tests/service-families.nix {

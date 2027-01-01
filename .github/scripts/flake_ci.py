@@ -52,6 +52,7 @@ CHECKS = {
     "beets-import",
     "codex-mutable-settings",
     "cross-seed",
+    "glance",
     "grafana-alerts",
     "grafana-plugins",
     "kde-options",
@@ -107,6 +108,7 @@ CHECKS = {
 # common VM infrastructure deliberately remain unmapped.
 # The deployment record schema defines runtime image types and stays unmapped.
 DEPENDENCIES = {
+    "tests/glance_test.py": {"glance"},
     "hosts/snowfall/packages.nix": SNOWFALL,
     "home/overrides/user/zeno-snowfall.nix": SNOWFALL,
     "scripts/google_drive_provider.py": {"google-drive"},

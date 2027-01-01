@@ -20,6 +20,9 @@ let
   hasBorg = config.services.borgbackup.jobs != { };
   hasPaperless = config.services.paperless.enable or false;
   hasSearx = config.services.searx.enable or false;
+  glanceKeys = lib.optionals (sysServices.glance.enable or false) (
+    sysServices.glance.secretNames or [ ]
+  );
   hasGrafana = sysServices.grafana.enable or false;
   hasGrafanaCloud = sysServices.grafanaCloud.enable or false;
   hasVictoriaMetrics = sysServices.victoriametrics.enable or false;
@@ -90,6 +93,11 @@ in
       // whenEnabled hasSearx {
         "general/searxSecretKey" = { };
       }
+      // lib.genAttrs (map (key: "glance/${key}") glanceKeys) (_: {
+        sopsFile = inputs.nix-secrets.secrets.glanceFile;
+        mode = "0400";
+        restartUnits = [ "glance.service" ];
+      })
       // whenEnabled hasGrafana {
         "grafana/secret_key" = {
           owner = "grafana";
@@ -243,7 +251,10 @@ in
   # Bridge SOPS -> sys.secrets (legacy path mapping) as runtime path strings
   # Only expose paths for secrets that are actually defined
   sys.secrets =
-    whenEnabled hasTailscale {
+    whenEnabled (glanceKeys != [ ]) {
+      glanceFiles = lib.genAttrs glanceKeys (key: secretPath "glance/${key}");
+    }
+    // whenEnabled hasTailscale {
       tsKeyFile = secretPath "general/tsKeyFilePath";
     }
     // whenEnabled (hasTailscale && isKaizer) {
