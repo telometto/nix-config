@@ -112,6 +112,24 @@ class CheckDeclarationTests(unittest.TestCase):
 
 
 class SelectionTests(unittest.TestCase):
+    def test_glance_fixtures_select_only_glance_and_formatting(self):
+        for path in ("tests/glance.nix", "tests/glance_test.py"):
+            with self.subTest(path=path):
+                plan = self.selected(path)
+                self.assertFalse(plan["full"])
+                self.assertEqual(set(plan["checks"]), {"glance", "formatting"})
+
+    def test_glance_runtime_changes_keep_full_validation(self):
+        for path in (
+            "lib/glance/default.nix",
+            "lib/glance/media.nix",
+            "hosts/blizzard/services/glance.nix",
+            "modules/services/glance.nix",
+            "vms/jellyfin-settings.nix",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(self.selected(path)["full"])
+
     def test_signon_runtime_probe_selects_drive_check(self):
         plan = self.selected("tests/google_drive_signon_test.py")
         self.assertEqual(set(plan["checks"]), {"formatting", "google-drive"})
