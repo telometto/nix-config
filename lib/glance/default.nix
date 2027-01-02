@@ -83,7 +83,8 @@ let
       name:
       service name
       // {
-        check-url = localUrl name;
+        # SearXNG's bot filter rejects Glance on the homepage but exempts /healthz.
+        check-url = localUrl name + lib.optionalString (name == "searx") "/healthz";
       }
     ) (active names);
   };
