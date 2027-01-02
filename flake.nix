@@ -473,6 +473,8 @@
 
         user-registry = import ./tests/user-registry.nix { inherit pkgs; };
 
+        upstream-module-options = import ./tests/upstream-module-options.nix { inherit pkgs; };
+
         role-defaults = import ./tests/role-defaults.nix { inherit pkgs; };
 
         kde-options = import ./tests/kde-options.nix {

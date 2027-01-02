@@ -80,6 +80,8 @@ flowchart LR
 
 #### Reference
 
+- [upstream-module-audit.md](upstream-module-audit.md) —
+  Upstream replacements, retained customizations and verification checklist
 - [reference-architecture.md](reference-architecture.md) —
   Quick reference for options and patterns
 - [CONTEXT.md](../CONTEXT.md) —

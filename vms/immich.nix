@@ -41,8 +41,6 @@ in
     };
   };
 
-  networking.firewall.allowedTCPPorts = [ reg.port ];
-
   systemd.tmpfiles.rules = [
     "d /var/lib/immich 0700 immich immich -"
     "d /var/lib/postgresql 0700 postgres postgres -"

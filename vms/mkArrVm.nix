@@ -30,12 +30,11 @@ in
     };
   };
 
-  networking.firewall.allowedTCPPorts = [ reg.port ];
   systemd.tmpfiles.rules = lib.optional (name != "sonarr") "d ${dataDir} 0700 ${name} ${name} -";
 
   services.${name} = {
     inherit dataDir;
-    openFirewall = false;
+    openFirewall = true;
   }
   // lib.setAttrByPath (spec.portOption or [
     "settings"

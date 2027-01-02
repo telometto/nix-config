@@ -20,23 +20,9 @@ let
 in
 {
   options.services.traefik = {
-    static.settings = lib.mkOption {
-      type = lib.types.attrs;
+    dynamic.files = lib.mkOption {
+      type = lib.types.attrsOf dynamicFileType;
       default = { };
-    };
-
-    dynamic = {
-      # TODO: dead code - upstream uses providers.file.filename, not directory.
-      # Remove if the upstream module is never refactored to support directory-based dynamic config.
-      dir = lib.mkOption {
-        type = lib.types.str;
-        default = "${config.services.traefik.dataDir}/dynamic";
-      };
-
-      files = lib.mkOption {
-        type = lib.types.attrsOf dynamicFileType;
-        default = { };
-      };
     };
 
     publicationPolicyMiddlewares = lib.mkOption {
@@ -121,13 +107,9 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf config.services.traefik.enable {
-      services.traefik = {
-        staticConfigOptions = config.services.traefik.static.settings;
-
-        dynamicConfigOptions = lib.mkMerge (
-          lib.mapAttrsToList (_: fileCfg: fileCfg.settings) config.services.traefik.dynamic.files
-        );
-      };
+      services.traefik.dynamicConfigOptions = lib.mkMerge (
+        lib.mapAttrsToList (_: fileCfg: fileCfg.settings) config.services.traefik.dynamic.files
+      );
     })
 
     (lib.mkIf cfg.enable {
@@ -135,9 +117,7 @@ in
         enable = true;
         inherit (cfg) dataDir;
 
-        dynamic.dir = "${cfg.dataDir}/dynamic";
-
-        static.settings = lib.recursiveUpdate (
+        staticConfigOptions = lib.recursiveUpdate (
           {
             log.level = cfg.logLevel;
             inherit (cfg) entryPoints;

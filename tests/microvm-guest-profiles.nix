@@ -164,7 +164,10 @@ let
     in
     cfg.microvmServices.${name}.enable
     && service.enable
-    && !service.openFirewall
+    && service.openFirewall
+    && lib.elem registry.${name}.port cfg.networking.firewall.allowedTCPPorts
+    && cfg.services.prometheus.exporters."exportarr-${name}".openFirewall
+    && lib.hasInfix "--dport ${toString cfg.sys.services.arrExporter.${name}.port} " cfg.networking.firewall.extraCommands
     && service.dataDir == "/var/lib/${name}"
     &&
       (if name == "bazarr" then service.settings.general.port else service.settings.server.port)
@@ -216,6 +219,25 @@ in
         "qbittorrent"
         "sabnzbd"
       ];
+  servicePorts =
+    lib.all
+      (
+        name:
+        let
+          cfg = cfgs.${name};
+        in
+        cfg.services.${profile name}.openFirewall
+        && lib.elem registry.${name}.port cfg.networking.firewall.allowedTCPPorts
+      )
+      [
+        "actual"
+        "ombi"
+        "overseerr"
+        "tautulli"
+      ];
+  flaresolverrPort =
+    cfgs.prowlarr.services.flaresolverr.openFirewall
+    && lib.elem registry.flaresolverr.port cfgs.prowlarr.networking.firewall.allowedTCPPorts;
   actualState =
     stateMatches "actual" "/var/lib/private/actual" 10240
     && actual.services.actual.settings.dataDir == "/var/lib/actual"
@@ -242,10 +264,7 @@ in
     && pocketIdUnit.Group == "pocket-id"
     && pocketIdUnit.WorkingDirectory == "/var/lib/pocket-id";
   arrStateAndOwnership = lib.all arrMatches arrNames;
-  ombiState =
-    stateMatches "ombi" "/var/lib/ombi" 10240
-    && cfgs.ombi.services.ombi.port == 11041
-    && !cfgs.ombi.services.ombi.openFirewall;
+  ombiState = stateMatches "ombi" "/var/lib/ombi" 10240 && cfgs.ombi.services.ombi.port == 11041;
   tautulliState =
     stateMatches "tautulli" "/var/lib/tautulli" 10240
     && cfgs.tautulli.services.tautulli.port == 11042

@@ -61,11 +61,6 @@ in
 
   boot.kernelPackages = lib.mkForce pkgs.linuxPackages;
 
-  networking.firewall.allowedTCPPorts = [
-    reg.port
-    httpsPort
-  ];
-
   systemd = {
     network.networks."19-podman" = {
       matchConfig.Name = "veth*";
@@ -115,7 +110,7 @@ in
         networkMode = "bridge";
         timeZone = "Europe/Oslo";
         title = "Firefox";
-        openFirewall = false;
+        openFirewall = true;
 
         fileTransfer = {
           enable = true;

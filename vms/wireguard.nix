@@ -130,7 +130,6 @@ in
     firewall = {
       allowPing = true;
       trustedInterfaces = [ guestInterface ];
-      allowedUDPPorts = [ reg.port ];
       extraCommands = wireguardFirewallSetup;
       extraStopCommands = "";
     };

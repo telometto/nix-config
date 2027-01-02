@@ -80,7 +80,7 @@ in
   services.traefik = {
     enable = true;
 
-    static.settings = {
+    staticConfigOptions = {
       accessLog = {
         format = "json";
         fields.headers = {

@@ -31,14 +31,6 @@ in
     ))
   ];
 
-  networking.firewall = {
-    allowedTCPPorts = [
-      reg.port
-      torrentPort
-    ];
-    allowedUDPPorts = [ torrentPort ];
-  };
-
   # New downloads use the shared media group; account/state ownership stays private.
   systemd.services.qbittorrent.serviceConfig = {
     Group = lib.mkForce "users";
@@ -51,7 +43,7 @@ in
     inherit torrentPort;
     dataDir = "/var/lib/qbittorrent";
     sandbox.extraReadWritePaths = [ mediaStorage.guestPath ];
-    openFirewall = false;
+    openFirewall = true;
 
     alternativeWebUI = {
       enable = true;
