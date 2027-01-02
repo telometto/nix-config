@@ -542,8 +542,12 @@ let
         or error("\($fixture): unexpected Glance users")) and
       all($widgets[]; .type != "search") and
       ([.pages[0].columns[].widgets[].groups[]?.links[] | select(.title == "SearXNG").url] == [$search]) and
-      any($widgets[].sites[]?; .title == "SearXNG" and .url == $search and
-        ."check-url" == "http://${endpoint "searx"}") and
+      (all(.pages[:2][]; any(.columns[].widgets[].sites[]?;
+        .title == "SearXNG" and .url == $search and ."check-url" == "http://${endpoint "searx"}/healthz"))
+        or error("\($fixture): expected SearXNG health checks on Home and Homelab")) and
+      all($widgets[].sites[]? | select(.title != "SearXNG");
+        (."check-url" | endswith("/healthz") | not)
+        or error("\($fixture): unexpected /healthz probe for \(.title)")) and
       (.server.proxied == false and .server.host == "127.0.0.1" and .server.port == ${toString cfg.settings.server.port}) and
       (.pages[0].columns[2].widgets[0] | .location == "Fixture, Test" and ."hide-location") and
       ([.. | objects | select(has("_secret"))] | length == 0)' ${name}.json
